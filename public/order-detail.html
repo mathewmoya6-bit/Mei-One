@@ -1,0 +1,803 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071a2f">
+  <meta name="description" content="View your MEI One marketplace order, payment and delivery tracking details.">
+
+  <title>Order Details | MEI One</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/styles.css">
+
+  <style>
+    :root {
+      --mei-navy: #071a2f;
+      --mei-green: #00d68f;
+      --mei-text: #172337;
+      --mei-muted: #64748b;
+      --mei-border: #e5eaf0;
+      --mei-bg: #f5f7fa;
+      --mei-card: #ffffff;
+      --mei-radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--mei-bg);
+      color: var(--mei-text);
+      font-family: Inter, Arial, sans-serif;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+    }
+
+    .order-topbar {
+      background: var(--mei-navy);
+      color: #fff;
+    }
+
+    .order-topbar-inner {
+      max-width: 1180px;
+      margin: auto;
+      padding: 16px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -.6px;
+    }
+
+    .brand span {
+      color: var(--mei-green);
+    }
+
+    .top-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: #e2e8f0;
+    }
+
+    .top-links a:hover {
+      color: var(--mei-green);
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 30px auto 60px;
+      padding: 0 22px;
+    }
+
+    .page-heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .page-heading h1 {
+      margin: 0 0 7px;
+      font-size: clamp(24px, 4vw, 32px);
+      letter-spacing: -.8px;
+    }
+
+    .page-heading p {
+      margin: 0;
+      color: var(--mei-muted);
+      font-size: 14px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 14px;
+      background: #fff;
+      border: 1px solid var(--mei-border);
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .back-link:hover {
+      border-color: var(--mei-green);
+    }
+
+    .notice {
+      padding: 13px 15px;
+      margin-bottom: 18px;
+      border-radius: 11px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .notice[hidden] {
+      display: none;
+    }
+
+    .notice-info {
+      background: #eaf3ff;
+      color: #174b86;
+    }
+
+    .notice-success {
+      background: #e8fff4;
+      color: #087448;
+    }
+
+    .notice-warning {
+      background: #fff7e6;
+      color: #8a5b00;
+    }
+
+    .notice-error {
+      background: #fff0f0;
+      color: #a12626;
+    }
+
+    .loading-panel,
+    .unavailable-panel {
+      background: #fff;
+      border: 1px solid var(--mei-border);
+      border-radius: var(--mei-radius);
+      padding: 35px 22px;
+      text-align: center;
+      color: var(--mei-muted);
+    }
+
+    .loading-panel {
+      font-size: 14px;
+    }
+
+    .unavailable-panel h2 {
+      color: var(--mei-text);
+      margin: 0 0 10px;
+    }
+
+    .unavailable-panel p {
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    .primary-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 17px;
+      border-radius: 10px;
+      background: var(--mei-navy);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 12px;
+    }
+
+    .primary-link:hover {
+      background: #102d4e;
+    }
+
+    .order-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .main-column,
+    .side-column {
+      display: grid;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .panel {
+      background: var(--mei-card);
+      border: 1px solid var(--mei-border);
+      border-radius: var(--mei-radius);
+      overflow: hidden;
+    }
+
+    .panel-heading {
+      padding: 17px 20px;
+      border-bottom: 1px solid var(--mei-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-heading h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .panel-body {
+      padding: 20px;
+    }
+
+    .order-number {
+      font-size: 20px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    .muted {
+      color: var(--mei-muted);
+      font-size: 12px;
+    }
+
+    .order-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px 20px;
+      flex-wrap: wrap;
+      margin-top: 9px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 11px;
+      border-radius: 30px;
+      background: #eef2f7;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .35px;
+    }
+
+    .status-pending {
+      background: #fff4d9;
+      color: #8a5b00;
+    }
+
+    .status-confirmed {
+      background: #e9f3ff;
+      color: #185b9d;
+    }
+
+    .status-processing,
+    .status-ready {
+      background: #f0eaff;
+      color: #6541a8;
+    }
+
+    .status-shipped,
+    .status-dispatched,
+    .status-out_for_delivery {
+      background: #e7f5ff;
+      color: #08618d;
+    }
+
+    .status-delivered,
+    .status-completed {
+      background: #e5fff1;
+      color: #087448;
+    }
+
+    .status-cancelled,
+    .status-refunded {
+      background: #ffeaea;
+      color: #a12626;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .summary-box {
+      padding: 13px;
+      background: #f7f9fc;
+      border-radius: 11px;
+      min-width: 0;
+    }
+
+    .summary-box span {
+      display: block;
+      color: var(--mei-muted);
+      font-size: 11px;
+      margin-bottom: 7px;
+    }
+
+    .summary-box strong {
+      display: block;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .order-product {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      padding: 15px 0;
+      border-bottom: 1px solid var(--mei-border);
+    }
+
+    .order-product:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .order-product:first-child {
+      padding-top: 0;
+    }
+
+    .product-info {
+      min-width: 0;
+    }
+
+    .product-info strong {
+      display: block;
+      font-size: 13px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .product-info span {
+      display: block;
+      color: var(--mei-muted);
+      font-size: 12px;
+      margin-top: 5px;
+    }
+
+    .product-price {
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 15px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--mei-border);
+      font-size: 13px;
+    }
+
+    .info-row:last-child {
+      border-bottom: 0;
+    }
+
+    .info-row span:first-child {
+      color: var(--mei-muted);
+      flex: 0 0 42%;
+    }
+
+    .info-row strong {
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+
+    .total-row {
+      margin-top: 8px;
+      padding-top: 15px;
+      border-top: 1px solid var(--mei-border);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      font-weight: 800;
+      font-size: 17px;
+    }
+
+    .tracking-box {
+      background: #f7f9fc;
+      border-radius: 12px;
+      padding: 15px;
+    }
+
+    .tracking-box p {
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 7px 0 0;
+      overflow-wrap: anywhere;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 0;
+    }
+
+    .timeline-event {
+      position: relative;
+      padding: 0 0 19px 23px;
+      border-left: 2px solid #dce5ed;
+      margin-left: 6px;
+    }
+
+    .timeline-event:last-child {
+      border-left-color: transparent;
+      padding-bottom: 0;
+    }
+
+    .timeline-event::before {
+      content: "";
+      position: absolute;
+      left: -7px;
+      top: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--mei-green);
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px #b8ead7;
+    }
+
+    .timeline-event strong {
+      display: block;
+      font-size: 13px;
+    }
+
+    .timeline-event span {
+      display: block;
+      color: var(--mei-muted);
+      font-size: 11px;
+      margin-top: 5px;
+    }
+
+    .timeline-event p {
+      margin: 6px 0 0;
+      color: #475569;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .empty-state {
+      color: var(--mei-muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .page-footer {
+      text-align: center;
+      color: var(--mei-muted);
+      font-size: 11px;
+      padding: 28px 10px 0;
+    }
+
+    @media (max-width: 850px) {
+      .order-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .side-column {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 580px) {
+      .page {
+        margin-top: 20px;
+        padding: 0 13px;
+      }
+
+      .order-topbar-inner {
+        padding: 14px;
+      }
+
+      .top-links {
+        gap: 13px;
+      }
+
+      .panel-heading,
+      .panel-body {
+        padding: 15px;
+      }
+
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .side-column {
+        grid-template-columns: 1fr;
+      }
+
+      .order-product {
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="order-topbar">
+    <div class="order-topbar-inner">
+      <a class="brand" href="marketplace.html">
+        MEI<span> One</span>
+      </a>
+
+      <nav class="top-links" aria-label="Main navigation">
+        <a href="marketplace.html">Marketplace</a>
+        <a href="marketplace-orders.html">My Orders</a>
+        <a href="customer-dashboard.html">My Account</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <div class="page-heading">
+      <div>
+        <h1>Order Details</h1>
+        <p>View your purchase, payment and delivery information.</p>
+      </div>
+
+      <a class="back-link" href="marketplace-orders.html">
+        ← Back to My Orders
+      </a>
+    </div>
+
+    <div
+      id="orderNotice"
+      class="notice notice-info"
+      role="status"
+      aria-live="polite"
+      hidden
+    ></div>
+
+    <section
+      id="orderLoading"
+      class="loading-panel"
+      aria-live="polite"
+    >
+      Loading your order details...
+    </section>
+
+    <section
+      id="orderUnavailable"
+      class="unavailable-panel"
+      hidden
+    >
+      <h2>Order unavailable</h2>
+      <p id="orderUnavailableMessage">
+        We could not load this order.
+      </p>
+
+      <a class="primary-link" href="marketplace-orders.html">
+        Return to My Orders
+      </a>
+    </section>
+
+    <section id="orderContent" hidden>
+
+      <div class="order-layout">
+
+        <div class="main-column">
+
+          <!-- ORDER SUMMARY -->
+          <section class="panel">
+            <div class="panel-body">
+
+              <div class="muted">ORDER NUMBER</div>
+
+              <div
+                id="detailOrderNumber"
+                class="order-number"
+              >—</div>
+
+              <div class="order-meta">
+                <span
+                  id="detailOrderStatus"
+                  class="status-badge"
+                >—</span>
+
+                <span class="muted">
+                  Placed:
+                  <strong id="detailOrderDate">—</strong>
+                </span>
+              </div>
+
+              <div class="summary-grid">
+
+                <div class="summary-box">
+                  <span>Shop</span>
+                  <strong id="detailShopName">—</strong>
+                </div>
+
+                <div class="summary-box">
+                  <span>Payment</span>
+                  <strong id="detailPaymentStatus">—</strong>
+                </div>
+
+                <div class="summary-box">
+                  <span>Currency</span>
+                  <strong id="detailCurrency">KES</strong>
+                </div>
+
+              </div>
+
+            </div>
+          </section>
+
+          <!-- PRODUCTS -->
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Items Ordered</h2>
+              <span id="detailItemCount" class="muted">—</span>
+            </div>
+
+            <div class="panel-body">
+              <div id="detailProducts">
+                <p class="empty-state">Loading products...</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- DELIVERY DETAILS -->
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Delivery Information</h2>
+            </div>
+
+            <div class="panel-body">
+
+              <div class="info-row">
+                <span>Recipient</span>
+                <strong id="detailCustomerName">—</strong>
+              </div>
+
+              <div class="info-row">
+                <span>Phone</span>
+                <strong id="detailCustomerPhone">—</strong>
+              </div>
+
+              <div class="info-row">
+                <span>Delivery address</span>
+                <strong id="detailDeliveryAddress">—</strong>
+              </div>
+
+              <div class="info-row">
+                <span>Instructions</span>
+                <strong id="detailCustomerNotes">—</strong>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- ORDER HISTORY -->
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Order Progress</h2>
+            </div>
+
+            <div class="panel-body">
+              <div id="detailTimeline" class="timeline">
+                <p class="empty-state">Loading order history...</p>
+              </div>
+            </div>
+          </section>
+
+        </div>
+
+        <aside class="side-column">
+
+          <!-- TOTALS -->
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Order Summary</h2>
+            </div>
+
+            <div class="panel-body">
+
+              <div class="info-row">
+                <span>Subtotal</span>
+                <strong id="detailSubtotal">—</strong>
+              </div>
+
+              <div class="info-row">
+                <span>Delivery fee</span>
+                <strong id="detailDeliveryFee">—</strong>
+              </div>
+
+              <div class="total-row">
+                <span>Total</span>
+                <strong id="detailTotal">—</strong>
+              </div>
+
+              <p class="muted" style="line-height:1.6;margin:14px 0 0">
+                Payment confirmation and any refund are subject to the
+                marketplace payment process.
+              </p>
+
+            </div>
+          </section>
+
+          <!-- SHIPMENT TRACKING -->
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Shipment Tracking</h2>
+            </div>
+
+            <div class="panel-body">
+
+              <div class="tracking-box">
+                <div class="muted">DELIVERY CARRIER</div>
+                <p id="detailCarrier">Awaiting shipment information</p>
+
+                <div class="muted" style="margin-top:15px">
+                  TRACKING NUMBER
+                </div>
+                <p id="detailTrackingNumber">Not yet available</p>
+              </div>
+
+              <p class="muted" style="line-height:1.6;margin:13px 0 0">
+                Tracking details will appear here once the seller dispatches
+                your order and records the shipment information.
+              </p>
+
+            </div>
+          </section>
+
+        </aside>
+
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;margin-top:18px">
+        <button
+          id="refreshOrder"
+          type="button"
+          class="back-link"
+        >
+          ↻ Refresh Order
+        </button>
+      </div>
+
+    </section>
+
+    <footer class="page-footer">
+      © <span id="ordersYear"></span> MEI One Marketplace.
+      A division of MEI Press Holdings Ltd.
+    </footer>
+
+  </main>
+
+  <script>
+    document.getElementById("ordersYear").textContent =
+      new Date().getFullYear();
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/order-detail.js"></script>
+
+</body>
+</html>
