@@ -1,0 +1,986 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071a2f">
+  <meta name="description" content="MEI One marketplace M-Pesa payment audit dashboard.">
+  <title>M-Pesa Payment Audit | MEI One Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --navy: #071a2f;
+      --navy2: #102a46;
+      --green: #00d68f;
+      --green2: #00ff88;
+      --bg: #f3f6fa;
+      --white: #fff;
+      --text: #172b43;
+      --muted: #718096;
+      --border: #e2e8f0;
+      --red: #dc3545;
+      --orange: #d97706;
+      --blue: #2563eb;
+      --shadow: 0 8px 28px rgba(7,26,47,.07);
+      font-family: Inter, system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    button, select, input { font: inherit; }
+
+    .topbar {
+      min-height: 68px;
+      background: var(--navy);
+      color: white;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -.5px;
+    }
+
+    .brand span { color: var(--green2); }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .secure {
+      background: rgba(0,214,143,.12);
+      border: 1px solid rgba(0,214,143,.35);
+      color: #8fffd2;
+      padding: 7px 10px;
+      border-radius: 20px;
+    }
+
+    main {
+      max-width: 1500px;
+      margin: auto;
+      padding: 28px 22px 60px;
+    }
+
+    .heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0;
+      color: var(--navy);
+      font-size: clamp(23px,3vw,31px);
+      letter-spacing: -1px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+
+    .actions {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 9px;
+      padding: 11px 15px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: .15s;
+    }
+
+    .btn-primary {
+      background: var(--navy);
+      color: white;
+    }
+
+    .btn-primary:hover { background: var(--navy2); }
+
+    .btn-secondary {
+      background: white;
+      color: var(--navy);
+      border: 1px solid var(--border);
+    }
+
+    .btn:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .notice {
+      background: #e9f8f2;
+      color: #126746;
+      border: 1px solid #c7eedc;
+      border-radius: 10px;
+      padding: 13px 15px;
+      font-size: 12px;
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
+
+    .notice strong { font-weight: 800; }
+
+    .status {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 9px;
+      font-size: 12px;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    .status.error {
+      display: block;
+      color: #9b1c28;
+      background: #fff0f1;
+      border: 1px solid #ffd1d5;
+    }
+
+    .status.info {
+      display: block;
+      color: #174c86;
+      background: #edf5ff;
+      border: 1px solid #cfe3ff;
+    }
+
+    .status.success {
+      display: block;
+      color: #126746;
+      background: #e9f8f2;
+      border: 1px solid #c7eedc;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(4,minmax(0,1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+
+    .card-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+
+    .card-value {
+      color: var(--navy);
+      font-size: 29px;
+      font-weight: 800;
+      margin-top: 10px;
+      letter-spacing: -1px;
+    }
+
+    .card-foot {
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 5px;
+    }
+
+    .critical .card-value { color: var(--red); }
+    .warning .card-value { color: var(--orange); }
+    .success-card .card-value { color: #059669; }
+
+    .panel {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      color: var(--navy);
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .panel-subtitle {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    .filters {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .filters select, .filters input {
+      min-height: 38px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: white;
+      color: var(--text);
+      font-size: 11px;
+      min-width: 145px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      width: 100%;
+    }
+
+    table {
+      width: 100%;
+      min-width: 1100px;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th {
+      background: #f8fafc;
+      color: #64748b;
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: .4px;
+      padding: 13px 15px;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 15px;
+      border-top: 1px solid #edf0f4;
+      font-size: 11px;
+      vertical-align: top;
+    }
+
+    tbody tr:hover { background: #fbfdff; }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .muted { color: var(--muted); }
+
+    .pill {
+      display: inline-block;
+      padding: 5px 8px;
+      border-radius: 20px;
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .3px;
+      white-space: nowrap;
+    }
+
+    .pill-paid { background: #dcfce7; color: #166534; }
+    .pill-processing { background: #dbeafe; color: #1d4ed8; }
+    .pill-failed { background: #fee2e2; color: #991b1b; }
+    .pill-cancelled { background: #f1f5f9; color: #475569; }
+    .pill-critical { background: #fee2e2; color: #991b1b; }
+    .pill-warning { background: #fef3c7; color: #92400e; }
+    .pill-info { background: #e0f2fe; color: #075985; }
+
+    .finding {
+      margin-bottom: 5px;
+      line-height: 1.5;
+      max-width: 280px;
+    }
+
+    .finding:last-child { margin-bottom: 0; }
+
+    .finding strong {
+      display: block;
+      font-size: 10px;
+    }
+
+    .finding span {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 20px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .page-info {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .page-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 45px 20px;
+      font-size: 12px;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 10px;
+      padding: 18px;
+    }
+
+    @media(max-width:900px) {
+      .cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+
+    @media(max-width:520px) {
+      main { padding: 20px 12px 45px; }
+      .topbar { padding: 14px; }
+      .cards { gap: 9px; }
+      .card { padding: 13px; }
+      .card-value { font-size: 24px; }
+      .filters select, .filters input { flex: 1 1 100%; }
+      .heading { margin-bottom: 18px; }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">MEI <span>ONE</span> <small style="font-size:11px;font-weight:500;color:#cbd5e1">/ ADMIN</small></div>
+    <div class="top-right">
+      <span class="secure">READ-ONLY AUDIT</span>
+      <span id="sessionLabel">Checking session...</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="heading">
+      <div>
+        <h1>M-Pesa Payment Audit</h1>
+        <div class="subtitle">
+          Marketplace payment reconciliation visibility and transaction integrity monitoring.
+          <br>Audit period: last 90 days.
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-secondary" id="refreshBtn" type="button">Refresh audit</button>
+        <button class="btn btn-primary" id="exportBtn" type="button" disabled>Export current page</button>
+      </div>
+    </section>
+
+    <div class="notice">
+      <strong>Read-only protection:</strong>
+      This dashboard only retrieves audit information. It does not mark transactions as paid,
+      modify orders, initiate M-Pesa requests, or issue refunds.
+    </div>
+
+    <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+
+    <section class="cards">
+      <article class="card">
+        <div class="card-label">Total matching records</div>
+        <div class="card-value" id="totalRecords">—</div>
+        <div class="card-foot">Last 90 days</div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">Processing payments</div>
+        <div class="card-value" id="processingCount">—</div>
+        <div class="card-foot">On current page</div>
+      </article>
+
+      <article class="card success-card">
+        <div class="card-label">Paid payments</div>
+        <div class="card-value" id="paidCount">—</div>
+        <div class="card-foot">On current page</div>
+      </article>
+
+      <article class="card critical">
+        <div class="card-label">Critical findings</div>
+        <div class="card-value" id="criticalCount">—</div>
+        <div class="card-foot">On current page</div>
+      </article>
+
+      <article class="card warning">
+        <div class="card-label">Warning findings</div>
+        <div class="card-value" id="warningCount">—</div>
+        <div class="card-foot">On current page</div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">Failed payments</div>
+        <div class="card-value" id="failedCount">—</div>
+        <div class="card-foot">On current page</div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">Cancelled payments</div>
+        <div class="card-value" id="cancelledCount">—</div>
+        <div class="card-foot">On current page</div>
+      </article>
+
+      <article class="card warning">
+        <div class="card-label">Requires review</div>
+        <div class="card-value" id="reviewCount">—</div>
+        <div class="card-foot">On current page</div>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Marketplace M-Pesa transactions</div>
+          <div class="panel-subtitle" id="lastUpdated">Waiting for audit data...</div>
+        </div>
+        <span class="pill pill-info">90-day audit</span>
+      </div>
+
+      <div class="filters">
+        <select id="statusFilter" aria-label="Filter by payment status">
+          <option value="">All payment statuses</option>
+          <option value="processing">Processing</option>
+          <option value="paid">Paid</option>
+          <option value="failed">Failed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+
+        <select id="severityFilter" aria-label="Filter by finding severity">
+          <option value="">All findings</option>
+          <option value="critical">Critical</option>
+          <option value="warning">Warning</option>
+          <option value="info">No detected mismatch</option>
+        </select>
+
+        <input id="searchInput" type="search" placeholder="Search order, payment or receipt reference" aria-label="Search records">
+
+        <button class="btn btn-secondary" id="clearFiltersBtn" type="button">Clear filters</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Payment / Order</th>
+              <th>Amount</th>
+              <th>Payment status</th>
+              <th>Order status</th>
+              <th>M-Pesa receipt</th>
+              <th>Checkout reference</th>
+              <th>Audit findings</th>
+              <th>Created</th>
+            </tr>
+          </thead>
+
+          <tbody id="recordsBody">
+            <tr><td colspan="8" class="empty">Loading audit records...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination">
+        <div class="page-info" id="pageInfo">Page 1</div>
+        <div class="page-actions">
+          <button class="btn btn-secondary" id="previousBtn" type="button" disabled>Previous</button>
+          <button class="btn btn-secondary" id="nextBtn" type="button" disabled>Next</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">
+      MEI One Marketplace · Finance and Payment Integrity · Read-only audit interface
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase } from "../js/config.js";
+
+    const FUNCTION_NAME = "marketplace-mpesa-audit";
+    const PAGE_SIZE = 50;
+
+    let currentOffset = 0;
+    let totalRecords = 0;
+    let currentRecords = [];
+    let loading = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showStatus(message, type = "info") {
+      const box = $("statusBox");
+      box.className = `status ${type}`;
+      box.textContent = message;
+    }
+
+    function clearStatus() {
+      const box = $("statusBox");
+      box.className = "status";
+      box.textContent = "";
+    }
+
+    function safeText(value) {
+      return String(value ?? "");
+    }
+
+    function escapeHtml(value) {
+      return safeText(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+      })[char]);
+    }
+
+    function money(amount, currency) {
+      const value = Number(amount);
+      if (!Number.isFinite(value)) return "—";
+
+      return `${escapeHtml(currency || "KES")} ${value.toLocaleString("en-KE", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      })}`;
+    }
+
+    function formatDate(value) {
+      if (!value) return "—";
+
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "—";
+
+      return date.toLocaleString("en-KE", {
+        dateStyle: "medium",
+        timeStyle: "short"
+      });
+    }
+
+    function statusClass(status) {
+      const value = safeText(status).toLowerCase();
+
+      if (value === "paid") return "pill-paid";
+      if (value === "processing") return "pill-processing";
+      if (value === "failed") return "pill-failed";
+      if (value === "cancelled" || value === "canceled") return "pill-cancelled";
+
+      return "pill-info";
+    }
+
+    function severityClass(severity) {
+      if (severity === "critical") return "pill-critical";
+      if (severity === "warning") return "pill-warning";
+      return "pill-info";
+    }
+
+    async function getSession() {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (error) throw error;
+
+      const session = data?.session;
+
+      if (!session?.access_token) {
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
+      $("sessionLabel").textContent = "Authenticated administrator";
+
+      return session;
+    }
+
+    async function requestAudit() {
+      const session = await getSession();
+
+      const response = await fetch(
+        `${supabase.supabaseUrl}/functions/v1/${FUNCTION_NAME}`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${session.access_token}`,
+            "apikey": supabase.supabaseKey,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            limit: PAGE_SIZE,
+            offset: currentOffset
+          }),
+          cache: "no-store"
+        }
+      );
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        const message = result?.error || `Audit request failed (${response.status}).`;
+        throw new Error(message);
+      }
+
+      if (!result || result.success !== true) {
+        throw new Error("The audit service returned an invalid response.");
+      }
+
+      return result;
+    }
+
+    function renderSummary(summary, pagination) {
+      $("totalRecords").textContent =
+        Number(pagination?.total ?? 0).toLocaleString("en-KE");
+
+      $("processingCount").textContent = summary.processing ?? 0;
+      $("paidCount").textContent = summary.paid ?? 0;
+      $("failedCount").textContent = summary.failed ?? 0;
+      $("cancelledCount").textContent = summary.cancelled ?? 0;
+      $("criticalCount").textContent = summary.critical_findings ?? 0;
+      $("warningCount").textContent = summary.warning_findings ?? 0;
+      $("reviewCount").textContent = summary.records_requiring_review ?? 0;
+    }
+
+    function renderFindings(findings) {
+      if (!Array.isArray(findings) || findings.length === 0) {
+        return '<span class="muted">No findings returned</span>';
+      }
+
+      return findings.map((finding) => `
+        <div class="finding">
+          <strong>
+            <span class="pill ${severityClass(finding.severity)}">
+              ${escapeHtml(finding.severity)}
+            </span>
+            ${escapeHtml(finding.code)}
+          </strong>
+          <span>${escapeHtml(finding.description)}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderRows(records) {
+      const body = $("recordsBody");
+
+      if (!records.length) {
+        body.innerHTML = `
+          <tr>
+            <td colspan="8" class="empty">
+              No marketplace M-Pesa records found for this page.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      body.innerHTML = records.map((record) => `
+        <tr>
+          <td>
+            <strong class="mono">${escapeHtml(record.payment_id)}</strong>
+            <div class="muted" style="margin-top:6px">
+              Order: ${escapeHtml(record.order_number || record.order_id || "—")}
+            </div>
+          </td>
+
+          <td>
+            <strong>${money(record.amount, record.currency)}</strong>
+          </td>
+
+          <td>
+            <span class="pill ${statusClass(record.payment_status)}">
+              ${escapeHtml(record.payment_status || "unknown")}
+            </span>
+          </td>
+
+          <td>
+            <div>${escapeHtml(record.order_status || "—")}</div>
+            <div class="muted" style="margin-top:5px">
+              Payment: ${escapeHtml(record.order_payment_status || "—")}
+            </div>
+          </td>
+
+          <td class="mono">
+            ${escapeHtml(record.transaction_reference || "Missing")}
+          </td>
+
+          <td class="mono">
+            ${escapeHtml(record.external_reference || "—")}
+          </td>
+
+          <td>${renderFindings(record.findings)}</td>
+
+          <td>${formatDate(record.created_at)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function applyFilters() {
+      const status = $("statusFilter").value.toLowerCase();
+      const severity = $("severityFilter").value.toLowerCase();
+      const search = $("searchInput").value.trim().toLowerCase();
+
+      const filtered = currentRecords.filter((record) => {
+        if (
+          status &&
+          safeText(record.payment_status).toLowerCase() !== status
+        ) {
+          return false;
+        }
+
+        if (
+          severity &&
+          !record.findings?.some((finding) =>
+            safeText(finding.severity).toLowerCase() === severity
+          )
+        ) {
+          return false;
+        }
+
+        if (search) {
+          const haystack = [
+            record.payment_id,
+            record.order_id,
+            record.order_number,
+            record.transaction_reference,
+            record.external_reference
+          ].map(safeText).join(" ").toLowerCase();
+
+          if (!haystack.includes(search)) return false;
+        }
+
+        return true;
+      });
+
+      renderRows(filtered);
+    }
+
+    function updatePagination(pagination) {
+      const total = Number(pagination?.total ?? 0);
+      const start = total ? currentOffset + 1 : 0;
+      const end = Math.min(currentOffset + currentRecords.length, total);
+
+      $("pageInfo").textContent =
+        `Showing ${start}–${end} of ${total.toLocaleString("en-KE")}`;
+
+      $("previousBtn").disabled = currentOffset <= 0;
+      $("nextBtn").disabled = !pagination?.has_more;
+    }
+
+    async function loadAudit() {
+      if (loading) return;
+
+      loading = true;
+      $("refreshBtn").disabled = true;
+      $("exportBtn").disabled = true;
+      clearStatus();
+
+      $("recordsBody").innerHTML =
+        '<tr><td colspan="8" class="empty">Loading secure audit records...</td></tr>';
+
+      try {
+        const result = await requestAudit();
+
+        currentRecords = Array.isArray(result.records)
+          ? result.records
+          : [];
+
+        totalRecords = Number(result.pagination?.total ?? 0);
+
+        renderSummary(result.summary || {}, result.pagination || {});
+        renderRows(currentRecords);
+        updatePagination(result.pagination || {});
+
+        $("lastUpdated").textContent =
+          `Last refreshed: ${formatDate(result.audit?.generated_at)} · ${result.audit?.period_days || 90}-day audit`;
+
+        $("exportBtn").disabled = currentRecords.length === 0;
+
+        showStatus(
+          `Audit loaded successfully. ${currentRecords.length} records retrieved. No database changes were made.`,
+          "success"
+        );
+      } catch (error) {
+        currentRecords = [];
+
+        $("recordsBody").innerHTML = `
+          <tr>
+            <td colspan="8" class="empty">
+              Unable to load audit records.
+            </td>
+          </tr>
+        `;
+
+        showStatus(
+          error instanceof Error ? error.message : "Unable to load audit records.",
+          "error"
+        );
+
+        $("sessionLabel").textContent = "Authentication required";
+      } finally {
+        loading = false;
+        $("refreshBtn").disabled = false;
+      }
+    }
+
+    function csvCell(value) {
+      const text = safeText(value).replace(/"/g, '""');
+      return `"${text}"`;
+    }
+
+    function exportCurrentPage() {
+      if (!currentRecords.length) return;
+
+      const headers = [
+        "Payment ID",
+        "Order ID",
+        "Order Number",
+        "Amount",
+        "Currency",
+        "Payment Status",
+        "Order Payment Status",
+        "Order Status",
+        "M-Pesa Receipt",
+        "Checkout Reference",
+        "Findings",
+        "Created At"
+      ];
+
+      const rows = currentRecords.map((record) => [
+        record.payment_id,
+        record.order_id,
+        record.order_number,
+        record.amount,
+        record.currency,
+        record.payment_status,
+        record.order_payment_status,
+        record.order_status,
+        record.transaction_reference,
+        record.external_reference,
+        (record.findings || []).map((f) =>
+          `${f.severity}: ${f.code} - ${f.description}`
+        ).join(" | "),
+        record.created_at
+      ]);
+
+      const csv = [
+        headers.map(csvCell).join(","),
+        ...rows.map((row) => row.map(csvCell).join(","))
+      ].join("\r\n");
+
+      const blob = new Blob(["\uFEFF", csv], {
+        type: "text/csv;charset=utf-8"
+      });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = `mei-one-mpesa-audit-${new Date().toISOString().slice(0,10)}-page-${Math.floor(currentOffset / PAGE_SIZE) + 1}.csv`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(url);
+    }
+
+    $("refreshBtn").addEventListener("click", () => loadAudit());
+
+    $("exportBtn").addEventListener("click", exportCurrentPage);
+
+    $("previousBtn").addEventListener("click", async () => {
+      currentOffset = Math.max(0, currentOffset - PAGE_SIZE);
+      await loadAudit();
+    });
+
+    $("nextBtn").addEventListener("click", async () => {
+      currentOffset += PAGE_SIZE;
+      await loadAudit();
+    });
+
+    $("statusFilter").addEventListener("change", applyFilters);
+    $("severityFilter").addEventListener("change", applyFilters);
+    $("searchInput").addEventListener("input", applyFilters);
+
+    $("clearFiltersBtn").addEventListener("click", () => {
+      $("statusFilter").value = "";
+      $("severityFilter").value = "";
+      $("searchInput").value = "";
+      renderRows(currentRecords);
+    });
+
+    // Require the existing MEI One Supabase client.
+    if (
+      !supabase ||
+      !supabase.auth ||
+      !supabase.supabaseUrl ||
+      !supabase.supabaseKey
+    ) {
+      showStatus(
+        "Supabase client configuration is missing. Check ../js/config.js.",
+        "error"
+      );
+      $("recordsBody").innerHTML =
+        '<tr><td colspan="8" class="empty">Supabase configuration unavailable.</td></tr>';
+    } else {
+      loadAudit();
+    }
+
+    // Refresh the visible audit when the authentication session changes.
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        currentRecords = [];
+        $("sessionLabel").textContent = "Signed out";
+        showStatus("You have signed out. Sign in again to access the audit.", "error");
+      }
+    });
+  </script>
+</body>
+</html>
