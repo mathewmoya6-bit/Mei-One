@@ -1,0 +1,563 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#071a2f">
+
+  <title>My Orders | MEI One</title>
+  <meta name="description" content="View your MEI One purchases, payment status and delivery information.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/marketplace-commerce.css">
+
+  <style>
+    :root {
+      --orders-navy: #071a2f;
+      --orders-green: #00d68f;
+      --orders-bg: #f4f7f9;
+      --orders-border: #e5eaf0;
+      --orders-muted: #718096;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--orders-bg);
+      color: var(--orders-navy);
+      font-family: Inter, sans-serif;
+    }
+
+    .orders-shell {
+      width: min(1100px, calc(100% - 32px));
+      margin: 28px auto 60px;
+    }
+
+    .orders-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-bottom: 35px;
+    }
+
+    .orders-brand {
+      color: var(--orders-navy);
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -1px;
+      text-decoration: none;
+    }
+
+    .orders-brand span {
+      color: var(--orders-green);
+    }
+
+    .orders-nav {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .orders-nav a {
+      text-decoration: none;
+      color: var(--orders-navy);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .orders-heading {
+      margin-bottom: 25px;
+    }
+
+    .orders-heading h1 {
+      font-size: clamp(26px, 4vw, 36px);
+      letter-spacing: -1.3px;
+      margin: 0 0 8px;
+    }
+
+    .orders-heading p {
+      margin: 0;
+      color: var(--orders-muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .orders-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 15px;
+      margin-bottom: 24px;
+    }
+
+    .summary-card {
+      background: white;
+      border: 1px solid var(--orders-border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+
+    .summary-card span {
+      color: var(--orders-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .summary-card strong {
+      display: block;
+      font-size: 25px;
+      margin-top: 9px;
+      letter-spacing: -1px;
+    }
+
+    .orders-panel {
+      background: white;
+      border: 1px solid var(--orders-border);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 5px 20px rgba(7, 26, 47, .035);
+    }
+
+    .orders-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .orders-toolbar h2 {
+      font-size: 18px;
+      margin: 0;
+    }
+
+    .orders-filters {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .orders-filters input,
+    .orders-filters select {
+      border: 1px solid #d8e0e8;
+      border-radius: 9px;
+      padding: 10px 12px;
+      background: white;
+      color: var(--orders-navy);
+      font: inherit;
+      font-size: 12px;
+    }
+
+    .order-card {
+      border: 1px solid var(--orders-border);
+      border-radius: 13px;
+      margin-bottom: 15px;
+      overflow: hidden;
+      background: white;
+    }
+
+    .order-card:last-child {
+      margin-bottom: 0;
+    }
+
+    .order-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      padding: 17px;
+      background: #fbfcfd;
+      border-bottom: 1px solid var(--orders-border);
+    }
+
+    .order-number {
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .order-date {
+      color: var(--orders-muted);
+      font-size: 11px;
+      margin-top: 5px;
+    }
+
+    .order-badges {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .order-badge {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 30px;
+      padding: 6px 10px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: capitalize;
+      background: #edf2f7;
+      color: #344054;
+    }
+
+    .order-badge.paid,
+    .order-badge.delivered,
+    .order-badge.completed,
+    .order-badge.active {
+      background: #e4fbf1;
+      color: #087443;
+    }
+
+    .order-badge.pending,
+    .order-badge.unpaid,
+    .order-badge.processing {
+      background: #fff5d9;
+      color: #8a5a00;
+    }
+
+    .order-badge.cancelled,
+    .order-badge.failed,
+    .order-badge.rejected {
+      background: #ffebeb;
+      color: #b42318;
+    }
+
+    .order-card-body {
+      padding: 17px;
+    }
+
+    .order-meta {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 15px;
+      margin-bottom: 18px;
+    }
+
+    .order-meta div {
+      min-width: 0;
+    }
+
+    .order-meta span {
+      display: block;
+      color: var(--orders-muted);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .order-meta strong {
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .order-items {
+      border-top: 1px solid var(--orders-border);
+      padding-top: 14px;
+    }
+
+    .order-items h3 {
+      font-size: 13px;
+      margin: 0 0 12px;
+    }
+
+    .order-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      padding: 9px 0;
+      border-bottom: 1px solid #f0f2f5;
+      font-size: 12px;
+    }
+
+    .order-item:last-child {
+      border-bottom: 0;
+    }
+
+    .order-item-name {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .order-item-quantity {
+      color: var(--orders-muted);
+      margin-top: 4px;
+      font-size: 11px;
+    }
+
+    .order-item-price {
+      white-space: nowrap;
+      font-weight: 700;
+    }
+
+    .order-total {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 15px;
+      border-top: 1px solid var(--orders-border);
+      margin-top: 12px;
+      padding-top: 15px;
+    }
+
+    .order-total span {
+      color: var(--orders-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .order-total strong {
+      font-size: 19px;
+      letter-spacing: -.5px;
+    }
+
+    .order-delivery {
+      margin-top: 15px;
+      background: #f7f9fb;
+      border-radius: 9px;
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+
+    .order-delivery strong {
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .orders-notice {
+      display: none;
+      padding: 13px 15px;
+      border-radius: 9px;
+      font-size: 13px;
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+
+    .orders-notice.show {
+      display: block;
+    }
+
+    .orders-notice.error {
+      background: #fff0f0;
+      color: #b42318;
+    }
+
+    .orders-notice.info {
+      background: #edf5ff;
+      color: #1756a9;
+    }
+
+    .orders-empty {
+      padding: 50px 15px;
+      text-align: center;
+      color: var(--orders-muted);
+    }
+
+    .orders-empty h3 {
+      color: var(--orders-navy);
+      margin-bottom: 8px;
+    }
+
+    .orders-button {
+      display: inline-block;
+      background: var(--orders-green);
+      color: var(--orders-navy);
+      border-radius: 9px;
+      padding: 12px 18px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 800;
+      margin-top: 12px;
+    }
+
+    .orders-muted {
+      color: var(--orders-muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .orders-loading {
+      padding: 30px;
+      text-align: center;
+      color: var(--orders-muted);
+      font-size: 13px;
+    }
+
+    .orders-refresh {
+      border: 1px solid var(--orders-border);
+      background: white;
+      border-radius: 9px;
+      padding: 10px 13px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--orders-navy);
+    }
+
+    @media (max-width: 700px) {
+      .orders-summary {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .order-meta {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .orders-panel {
+        padding: 15px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .orders-shell {
+        width: calc(100% - 22px);
+        margin-top: 16px;
+      }
+
+      .orders-summary {
+        grid-template-columns: 1fr;
+      }
+
+      .order-meta {
+        grid-template-columns: 1fr;
+      }
+
+      .orders-nav {
+        gap: 11px;
+      }
+
+      .order-card-header {
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="orders-shell">
+
+    <header class="orders-topbar">
+      <a href="marketplace.html" class="orders-brand">
+        MEI<span>One</span>
+      </a>
+
+      <nav class="orders-nav" aria-label="Main navigation">
+        <a href="marketplace.html">Marketplace</a>
+        <a href="customer-dashboard.html">My Account</a>
+        <a href="seller-centre.html">Seller Centre</a>
+        <a href="#" id="ordersSignOut">Sign out</a>
+      </nav>
+    </header>
+
+    <section class="orders-heading">
+      <h1>My Orders</h1>
+      <p>
+        View your purchases, check payment records and follow your order progress.
+      </p>
+    </section>
+
+    <div id="ordersNotice" class="orders-notice" role="status" aria-live="polite"></div>
+
+    <section class="orders-summary" aria-label="Order summary">
+      <div class="summary-card">
+        <span>Total orders</span>
+        <strong id="summaryTotal">—</strong>
+      </div>
+
+      <div class="summary-card">
+        <span>Awaiting processing</span>
+        <strong id="summaryPending">—</strong>
+      </div>
+
+      <div class="summary-card">
+        <span>Delivered / completed</span>
+        <strong id="summaryDelivered">—</strong>
+      </div>
+    </section>
+
+    <section class="orders-panel">
+      <div class="orders-toolbar">
+        <h2>Order history</h2>
+
+        <div class="orders-filters">
+          <input
+            type="search"
+            id="ordersSearch"
+            placeholder="Search order number..."
+            aria-label="Search order number"
+          >
+
+          <select id="ordersStatusFilter" aria-label="Filter by order status">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="processing">Processing</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="shipped">Shipped</option>
+            <option value="delivered">Delivered</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+
+        <button type="button" class="orders-refresh" id="refreshOrders">
+          Refresh
+        </button>
+      </div>
+
+      <div id="ordersLoading" class="orders-loading">
+        Loading your orders...
+      </div>
+
+      <div id="ordersList"></div>
+
+      <div id="ordersEmpty" class="orders-empty" hidden>
+        <h3>No orders yet</h3>
+        <p>Your purchases will appear here after you place an order.</p>
+        <a href="marketplace.html" class="orders-button">
+          Explore marketplace
+        </a>
+      </div>
+    </section>
+
+    <section class="orders-panel">
+      <h2 style="font-size:16px;margin:0 0 10px">Need help with an order?</h2>
+      <p class="orders-muted">
+        Contact MEI One support with your order number if you need assistance
+        with payment, delivery or an order issue.
+      </p>
+      <p class="orders-muted">
+        Keep your order number for reference when contacting support.
+      </p>
+    </section>
+
+    <footer class="orders-muted" style="text-align:center;padding:20px">
+      © <span id="ordersYear"></span> MEI One · MEI Press Holdings Ltd
+    </footer>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/marketplace-orders.js" defer></script>
+
+  <script>
+    document.getElementById("ordersYear").textContent =
+      new Date().getFullYear();
+  </script>
+</body>
+</html>
