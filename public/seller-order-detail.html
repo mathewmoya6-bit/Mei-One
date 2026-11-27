@@ -1,0 +1,700 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071a2f">
+  <meta name="description" content="View and manage an individual MEI One marketplace order.">
+  <title>Order Details | MEI One Seller</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/styles.css">
+
+  <style>
+    :root {
+      --navy:#071a2f;
+      --green:#00d68f;
+      --ink:#142235;
+      --muted:#718096;
+      --line:#e7edf3;
+      --surface:#f5f7fa;
+      --white:#fff;
+      --radius:14px;
+    }
+
+    * { box-sizing:border-box; }
+
+    body {
+      margin:0;
+      background:var(--surface);
+      color:var(--ink);
+      font-family:Inter,Arial,sans-serif;
+    }
+
+    button,input,select,textarea { font:inherit; }
+
+    a { text-decoration:none;color:inherit; }
+
+    .topbar {
+      background:var(--navy);
+      color:white;
+      padding:15px 22px;
+    }
+
+    .topbar-inner {
+      max-width:1200px;
+      margin:auto;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:18px;
+    }
+
+    .brand {
+      font-size:21px;
+      font-weight:800;
+    }
+
+    .brand span { color:var(--green); }
+
+    .nav-links {
+      display:flex;
+      gap:18px;
+      font-size:13px;
+      color:#dce5ee;
+    }
+
+    .nav-links a:hover { color:var(--green); }
+
+    .page {
+      max-width:1200px;
+      margin:auto;
+      padding:27px 20px 55px;
+    }
+
+    .back-link {
+      display:inline-flex;
+      align-items:center;
+      gap:7px;
+      color:#3d617e;
+      font-size:13px;
+      font-weight:700;
+      margin-bottom:20px;
+    }
+
+    .heading {
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:18px;
+      margin-bottom:22px;
+    }
+
+    h1 {
+      margin:0 0 7px;
+      font-size:27px;
+      letter-spacing:-.8px;
+    }
+
+    .muted {
+      color:var(--muted);
+      font-size:13px;
+      line-height:1.6;
+    }
+
+    .button {
+      border:0;
+      border-radius:9px;
+      padding:11px 15px;
+      background:var(--navy);
+      color:white;
+      font-weight:700;
+      cursor:pointer;
+      display:inline-flex;
+      justify-content:center;
+      align-items:center;
+      gap:8px;
+    }
+
+    .button-green {
+      background:var(--green);
+      color:#062b20;
+    }
+
+    .button-light {
+      background:#edf2f7;
+      color:var(--navy);
+    }
+
+    .button:disabled {
+      opacity:.5;
+      cursor:not-allowed;
+    }
+
+    .notice {
+      display:none;
+      padding:13px 15px;
+      border-radius:10px;
+      margin-bottom:17px;
+      font-size:13px;
+      line-height:1.5;
+    }
+
+    .notice.show { display:block; }
+
+    .notice.error {
+      background:#fff0f0;
+      border:1px solid #f4cccc;
+      color:#a52828;
+    }
+
+    .notice.success {
+      background:#eafff5;
+      border:1px solid #b9efd8;
+      color:#126b4b;
+    }
+
+    .notice.info {
+      background:#eef6ff;
+      border:1px solid #cfe2f5;
+      color:#24527b;
+    }
+
+    .layout {
+      display:grid;
+      grid-template-columns:minmax(0,1.6fr) minmax(280px,.8fr);
+      gap:19px;
+      align-items:start;
+    }
+
+    .main-column,.side-column {
+      display:grid;
+      gap:17px;
+      min-width:0;
+    }
+
+    .card {
+      background:white;
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      overflow:hidden;
+    }
+
+    .card-head {
+      padding:17px 19px;
+      border-bottom:1px solid var(--line);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+    }
+
+    .card-head h2 {
+      font-size:15px;
+      margin:0;
+    }
+
+    .card-body { padding:19px; }
+
+    .order-number {
+      font-size:19px;
+      font-weight:800;
+      overflow-wrap:anywhere;
+    }
+
+    .status {
+      display:inline-flex;
+      border-radius:30px;
+      padding:7px 11px;
+      font-size:11px;
+      font-weight:800;
+      text-transform:capitalize;
+      background:#edf2f7;
+      color:#435166;
+    }
+
+    .status.pending { background:#fff4d6;color:#855900; }
+    .status.confirmed { background:#e8f2ff;color:#245b96; }
+    .status.processing { background:#f0eaff;color:#6542a2; }
+    .status.ready { background:#e7f8f0;color:#16724c; }
+    .status.shipped { background:#e7f4ff;color:#17608e; }
+    .status.delivered,.status.completed { background:#e4f8ed;color:#187344; }
+    .status.cancelled { background:#ffeaea;color:#a52b2b; }
+
+    .detail-grid {
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:18px;
+    }
+
+    .detail-label {
+      color:var(--muted);
+      font-size:11px;
+      font-weight:800;
+      text-transform:uppercase;
+      letter-spacing:.5px;
+      margin-bottom:7px;
+    }
+
+    .detail-value {
+      font-size:13px;
+      font-weight:600;
+      line-height:1.7;
+      overflow-wrap:anywhere;
+    }
+
+    .product-list {
+      display:grid;
+      gap:0;
+    }
+
+    .product-row {
+      display:flex;
+      justify-content:space-between;
+      gap:18px;
+      padding:14px 0;
+      border-bottom:1px solid #eef1f5;
+    }
+
+    .product-row:last-child { border-bottom:0; }
+
+    .product-name {
+      font-size:13px;
+      font-weight:700;
+    }
+
+    .product-meta {
+      font-size:11px;
+      color:var(--muted);
+      margin-top:5px;
+    }
+
+    .product-total {
+      font-size:13px;
+      font-weight:800;
+      white-space:nowrap;
+    }
+
+    .total-row {
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      padding:9px 0;
+      font-size:13px;
+    }
+
+    .total-row.grand {
+      border-top:1px solid var(--line);
+      margin-top:8px;
+      padding-top:15px;
+      font-size:15px;
+      font-weight:800;
+    }
+
+    .payment-status {
+      display:inline-block;
+      padding:6px 10px;
+      background:#edf2f7;
+      border-radius:20px;
+      font-size:11px;
+      font-weight:800;
+      text-transform:capitalize;
+    }
+
+    .payment-status.paid {
+      background:#e4f8ed;
+      color:#187344;
+    }
+
+    .payment-status.unpaid,
+    .payment-status.pending {
+      background:#fff4d6;
+      color:#855900;
+    }
+
+    .field-group {
+      display:grid;
+      gap:7px;
+      margin-bottom:14px;
+    }
+
+    .field-group label {
+      font-size:12px;
+      font-weight:700;
+    }
+
+    .field {
+      width:100%;
+      padding:11px 12px;
+      border:1px solid #dce4ec;
+      border-radius:9px;
+      outline:none;
+      background:white;
+      color:var(--ink);
+    }
+
+    .field:focus {
+      border-color:#00b77b;
+      box-shadow:0 0 0 3px rgba(0,214,143,.12);
+    }
+
+    textarea.field {
+      min-height:85px;
+      resize:vertical;
+    }
+
+    .timeline {
+      display:grid;
+      gap:0;
+    }
+
+    .timeline-item {
+      position:relative;
+      display:grid;
+      grid-template-columns:22px 1fr;
+      gap:11px;
+      padding-bottom:19px;
+    }
+
+    .timeline-item:last-child { padding-bottom:0; }
+
+    .timeline-marker {
+      width:13px;
+      height:13px;
+      border-radius:50%;
+      border:3px solid #cbd5e0;
+      background:white;
+      margin-top:2px;
+      position:relative;
+      z-index:1;
+    }
+
+    .timeline-item:not(:last-child)::after {
+      content:"";
+      position:absolute;
+      left:6px;
+      top:14px;
+      bottom:0;
+      width:2px;
+      background:#e2e8f0;
+    }
+
+    .timeline-item.active .timeline-marker {
+      background:var(--green);
+      border-color:var(--green);
+    }
+
+    .timeline-title {
+      font-size:12px;
+      font-weight:800;
+      text-transform:capitalize;
+    }
+
+    .timeline-date {
+      color:var(--muted);
+      font-size:11px;
+      margin-top:4px;
+    }
+
+    .loading,.empty {
+      background:white;
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      padding:40px 20px;
+      text-align:center;
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    .footer {
+      text-align:center;
+      color:var(--muted);
+      font-size:11px;
+      padding-top:25px;
+    }
+
+    [hidden] { display:none !important; }
+
+    @media(max-width:850px) {
+      .layout { grid-template-columns:1fr; }
+    }
+
+    @media(max-width:560px) {
+      .topbar { padding:14px; }
+      .nav-links { gap:10px;font-size:11px; }
+      .page { padding:22px 13px 40px; }
+      .heading { flex-direction:column; }
+      h1 { font-size:23px; }
+      .detail-grid { grid-template-columns:1fr; }
+      .card-head,.card-body { padding:15px; }
+      .product-row { gap:10px; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="marketplace.html">
+        MEI <span>One</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Seller navigation">
+        <a href="seller-centre.html">Seller Centre</a>
+        <a href="seller-orders.html">Orders</a>
+        <a href="marketplace.html">Marketplace</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <a class="back-link" href="seller-orders.html">
+      ← Back to seller orders
+    </a>
+
+    <section class="heading">
+      <div>
+        <h1>Order details</h1>
+        <p class="muted">
+          Review the customer order and manage its fulfilment.
+        </p>
+      </div>
+
+      <button class="button button-light" id="refreshOrder" type="button">
+        ↻ Refresh
+      </button>
+    </section>
+
+    <div id="orderNotice" class="notice" role="status" aria-live="polite"></div>
+
+    <section id="orderLoading" class="loading">
+      Loading order details...
+    </section>
+
+    <section id="orderUnavailable" class="empty" hidden>
+      <strong>Order unavailable</strong>
+      The order could not be loaded. It may not exist or you may not have permission to view it.
+      <p>
+        <a class="back-link" href="seller-orders.html">Return to orders</a>
+      </p>
+    </section>
+
+    <div id="orderContent" class="layout" hidden>
+
+      <div class="main-column">
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <div class="detail-label">Order reference</div>
+              <div class="order-number" id="detailOrderNumber">—</div>
+            </div>
+
+            <span class="status" id="detailOrderStatus">—</span>
+          </div>
+
+          <div class="card-body">
+            <div class="detail-grid">
+              <div>
+                <div class="detail-label">Order date</div>
+                <div class="detail-value" id="detailOrderDate">—</div>
+              </div>
+
+              <div>
+                <div class="detail-label">Shop</div>
+                <div class="detail-value" id="detailShopName">—</div>
+              </div>
+
+              <div>
+                <div class="detail-label">Payment status</div>
+                <div>
+                  <span class="payment-status" id="detailPaymentStatus">—</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="detail-label">Currency</div>
+                <div class="detail-value" id="detailCurrency">—</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Products ordered</h2>
+            <span class="muted" id="detailItemCount">—</span>
+          </div>
+
+          <div class="card-body">
+            <div class="product-list" id="detailProducts"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Customer delivery details</h2>
+          </div>
+
+          <div class="card-body">
+            <div class="detail-grid">
+              <div>
+                <div class="detail-label">Customer</div>
+                <div class="detail-value" id="detailCustomerName">—</div>
+              </div>
+
+              <div>
+                <div class="detail-label">Delivery phone</div>
+                <div class="detail-value" id="detailCustomerPhone">—</div>
+              </div>
+
+              <div style="grid-column:1/-1">
+                <div class="detail-label">Delivery address</div>
+                <div class="detail-value" id="detailDeliveryAddress">—</div>
+              </div>
+
+              <div style="grid-column:1/-1">
+                <div class="detail-label">Customer instructions</div>
+                <div class="detail-value" id="detailCustomerNotes">—</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Fulfilment progress</h2>
+          </div>
+
+          <div class="card-body">
+            <div class="timeline" id="detailTimeline"></div>
+          </div>
+        </section>
+
+      </div>
+
+      <aside class="side-column">
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Order summary</h2>
+          </div>
+
+          <div class="card-body">
+            <div class="total-row">
+              <span>Subtotal</span>
+              <strong id="detailSubtotal">—</strong>
+            </div>
+
+            <div class="total-row">
+              <span>Delivery fee</span>
+              <strong id="detailDeliveryFee">—</strong>
+            </div>
+
+            <div class="total-row grand">
+              <span>Total</span>
+              <strong id="detailTotal">—</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Shipment information</h2>
+          </div>
+
+          <div class="card-body">
+            <div class="field-group">
+              <label for="shipmentCarrier">Delivery carrier</label>
+              <input
+                class="field"
+                id="shipmentCarrier"
+                type="text"
+                maxlength="100"
+                placeholder="e.g. MEI Logistics"
+              >
+            </div>
+
+            <div class="field-group">
+              <label for="shipmentTracking">Tracking number</label>
+              <input
+                class="field"
+                id="shipmentTracking"
+                type="text"
+                maxlength="100"
+                placeholder="Enter tracking number"
+              >
+            </div>
+
+            <p class="muted">
+              Shipment details are submitted when you mark the order as shipped.
+            </p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Update fulfilment</h2>
+          </div>
+
+          <div class="card-body">
+            <div class="field-group">
+              <label for="newOrderStatus">New order status</label>
+
+              <select class="field" id="newOrderStatus">
+                <option value="">Select status</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="sellerOrderNote">Internal update note</label>
+              <textarea
+                class="field"
+                id="sellerOrderNote"
+                maxlength="500"
+                placeholder="Add an update note..."
+              ></textarea>
+            </div>
+
+            <button
+              class="button button-green"
+              id="saveOrderStatus"
+              type="button"
+              style="width:100%"
+            >
+              Save order update
+            </button>
+
+            <p class="muted" style="margin-bottom:0">
+              Updates are subject to the authorised seller workflow and payment checks.
+            </p>
+          </div>
+        </section>
+
+      </aside>
+    </div>
+
+    <footer class="footer">
+      © <span id="detailYear"></span> MEI One · Seller Order Management
+    </footer>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/seller-order-detail.js"></script>
+
+  <script>
+    document.getElementById("detailYear").textContent =
+      new Date().getFullYear();
+  </script>
+
+</body>
+</html>
