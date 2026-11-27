@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.marketplace-mpesa-reconcile]
 verify_jwt = true
+
+[functions.marketplace-mpesa-recovery-worker]
+verify_jwt = true
