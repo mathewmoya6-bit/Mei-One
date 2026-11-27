@@ -6,7 +6,6 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#071a2f">
   <meta name="description" content="Check your MEI One marketplace order and M-Pesa payment confirmation.">
-
   <title>Payment Status | MEI One</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,433 +14,383 @@
 
   <style>
     :root {
-      --navy: #071a2f;
-      --navy-light: #102b49;
-      --green: #00d68f;
-      --green-dark: #009e68;
-      --text: #172334;
-      --muted: #687789;
-      --border: #e5eaf0;
-      --surface: #ffffff;
-      --background: #f4f7fa;
-      --warning: #a96300;
-      --warning-bg: #fff6e6;
-      --danger: #b42318;
-      --danger-bg: #fff0ef;
-      --success: #087b50;
-      --success-bg: #e8f8f0;
-      --shadow: 0 18px 55px rgba(7, 26, 47, .09);
+      --navy:#071a2f;
+      --navy-light:#102b49;
+      --green:#00d68f;
+      --green-dark:#009e68;
+      --text:#172334;
+      --muted:#687789;
+      --border:#e5eaf0;
+      --surface:#fff;
+      --background:#f4f7fa;
+      --warning:#a96300;
+      --warning-bg:#fff6e6;
+      --danger:#b42318;
+      --danger-bg:#fff0ef;
+      --success:#087b50;
+      --success-bg:#e8f8f0;
+      --shadow:0 18px 55px rgba(7,26,47,.09);
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing:border-box; }
 
     body {
-      margin: 0;
-      background: var(--background);
-      color: var(--text);
-      font-family: Inter, Arial, sans-serif;
-      min-height: 100vh;
+      margin:0;
+      min-height:100vh;
+      background:var(--background);
+      color:var(--text);
+      font-family:Inter,Arial,sans-serif;
     }
 
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    button {
-      font: inherit;
-    }
+    a { color:inherit; text-decoration:none; }
+    button { font:inherit; }
 
     .topbar {
-      min-height: 72px;
-      background: var(--navy);
-      color: white;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      padding: 14px max(5%, calc((100% - 1180px) / 2));
+      min-height:72px;
+      background:var(--navy);
+      color:#fff;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:20px;
+      padding:14px max(5%,calc((100% - 1180px)/2));
     }
 
     .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 19px;
-      font-weight: 700;
+      display:inline-flex;
+      align-items:center;
+      gap:10px;
+      font-size:19px;
+      font-weight:800;
     }
 
     .brandmark {
-      width: 39px;
-      height: 39px;
-      display: grid;
-      place-items: center;
-      border-radius: 11px;
-      background: var(--green);
-      color: var(--navy);
-      font-weight: 800;
-      font-size: 22px;
+      width:39px;
+      height:39px;
+      display:grid;
+      place-items:center;
+      border-radius:11px;
+      background:var(--green);
+      color:var(--navy);
+      font-size:22px;
+      font-weight:800;
     }
 
     .brand small {
-      display: block;
-      font-size: 9px;
-      letter-spacing: 2px;
-      color: #b9c7d5;
-      margin-top: 2px;
+      display:block;
+      margin-top:2px;
+      color:#b9c7d5;
+      font-size:9px;
+      letter-spacing:2px;
     }
 
     .toplinks {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      font-size: 13px;
-      color: #dce5ed;
+      display:flex;
+      align-items:center;
+      gap:20px;
+      color:#dce5ed;
+      font-size:13px;
     }
 
-    .toplinks a:hover {
-      color: var(--green);
-    }
+    .toplinks a:hover { color:var(--green); }
 
     main {
-      width: min(920px, 92%);
-      margin: 48px auto 70px;
+      width:min(920px,92%);
+      margin:48px auto 70px;
     }
 
     .page-intro {
-      text-align: center;
-      margin-bottom: 28px;
+      margin-bottom:28px;
+      text-align:center;
     }
 
     .eyebrow {
-      color: var(--green-dark);
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 2px;
-      margin: 0 0 10px;
+      margin:0 0 10px;
+      color:var(--green-dark);
+      font-size:11px;
+      font-weight:800;
+      letter-spacing:2px;
     }
 
     h1 {
-      color: var(--navy);
-      font-size: clamp(27px, 5vw, 39px);
-      line-height: 1.2;
-      margin: 0 0 10px;
+      margin:0 0 10px;
+      color:var(--navy);
+      font-size:clamp(27px,5vw,39px);
+      line-height:1.2;
     }
 
     .intro-text {
-      color: var(--muted);
-      line-height: 1.7;
-      font-size: 14px;
-      margin: 0;
+      margin:0;
+      color:var(--muted);
+      font-size:14px;
+      line-height:1.7;
     }
 
     .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      box-shadow: var(--shadow);
-      overflow: hidden;
+      overflow:hidden;
+      border:1px solid var(--border);
+      border-radius:18px;
+      background:var(--surface);
+      box-shadow:var(--shadow);
     }
 
     .status-header {
-      text-align: center;
-      padding: 35px 24px 30px;
-      border-bottom: 1px solid var(--border);
+      padding:35px 24px 30px;
+      border-bottom:1px solid var(--border);
+      text-align:center;
     }
 
     .status-icon {
-      width: 76px;
-      height: 76px;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      margin: 0 auto 19px;
-      background: #edf2f7;
-      color: var(--navy);
-      font-size: 34px;
-      font-weight: 700;
+      width:76px;
+      height:76px;
+      display:grid;
+      place-items:center;
+      margin:0 auto 19px;
+      border-radius:50%;
+      background:#edf2f7;
+      color:var(--navy);
+      font-size:34px;
+      font-weight:700;
     }
 
     .status-icon.success {
-      background: var(--success-bg);
-      color: var(--success);
+      background:var(--success-bg);
+      color:var(--success);
     }
 
     .status-icon.pending {
-      background: var(--warning-bg);
-      color: var(--warning);
+      background:var(--warning-bg);
+      color:var(--warning);
     }
 
     .status-icon.failed {
-      background: var(--danger-bg);
-      color: var(--danger);
+      background:var(--danger-bg);
+      color:var(--danger);
     }
 
-    .status-icon.checking {
-      background: #edf2f7;
-      color: var(--navy);
+    .status-icon.checking,
+    .status-icon.warning {
+      background:#edf2f7;
+      color:var(--navy);
     }
 
     .status-title {
-      color: var(--navy);
-      font-size: 23px;
-      font-weight: 800;
-      margin: 0 0 9px;
+      margin:0 0 9px;
+      color:var(--navy);
+      font-size:23px;
+      font-weight:800;
     }
 
     .status-message {
-      color: var(--muted);
-      line-height: 1.7;
-      font-size: 14px;
-      max-width: 580px;
-      margin: 0 auto;
+      max-width:580px;
+      margin:0 auto;
+      color:var(--muted);
+      font-size:14px;
+      line-height:1.7;
     }
 
     .status-pill {
-      display: inline-flex;
-      margin-top: 17px;
-      border-radius: 30px;
-      padding: 7px 13px;
-      background: #edf2f7;
-      color: var(--navy);
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: .5px;
-      text-transform: uppercase;
+      display:inline-flex;
+      margin-top:17px;
+      padding:7px 13px;
+      border-radius:30px;
+      background:#edf2f7;
+      color:var(--navy);
+      font-size:11px;
+      font-weight:800;
+      letter-spacing:.5px;
+      text-transform:uppercase;
     }
 
     .status-pill.success {
-      background: var(--success-bg);
-      color: var(--success);
+      background:var(--success-bg);
+      color:var(--success);
     }
 
     .status-pill.pending {
-      background: var(--warning-bg);
-      color: var(--warning);
+      background:var(--warning-bg);
+      color:var(--warning);
     }
 
     .status-pill.failed {
-      background: var(--danger-bg);
-      color: var(--danger);
+      background:var(--danger-bg);
+      color:var(--danger);
     }
 
-    .details {
-      padding: 26px;
-    }
+    .details { padding:26px; }
 
     .details h2 {
-      color: var(--navy);
-      font-size: 16px;
-      margin: 0 0 18px;
+      margin:0 0 18px;
+      color:var(--navy);
+      font-size:16px;
     }
 
     .detail-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:16px;
     }
 
     .detail {
-      padding: 15px;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      min-width: 0;
+      min-width:0;
+      padding:15px;
+      border:1px solid var(--border);
+      border-radius:11px;
+      background:#f8fafc;
     }
 
     .detail-label {
-      display: block;
-      color: var(--muted);
-      font-size: 11px;
-      margin-bottom: 7px;
+      display:block;
+      margin-bottom:7px;
+      color:var(--muted);
+      font-size:11px;
     }
 
     .detail-value {
-      display: block;
-      color: var(--navy);
-      font-size: 14px;
-      font-weight: 700;
-      overflow-wrap: anywhere;
+      display:block;
+      overflow-wrap:anywhere;
+      color:var(--navy);
+      font-size:14px;
+      font-weight:700;
     }
 
     .receipt {
-      margin-top: 17px;
-      padding: 16px;
-      background: var(--success-bg);
-      border: 1px solid #c9eedb;
-      border-radius: 11px;
-      display: none;
+      display:none;
+      margin-top:17px;
+      padding:16px;
+      border:1px solid #c9eedb;
+      border-radius:11px;
+      background:var(--success-bg);
     }
 
-    .receipt.visible {
-      display: block;
-    }
+    .receipt.visible { display:block; }
 
     .receipt strong {
-      display: block;
-      color: var(--success);
-      font-size: 12px;
-      margin-bottom: 6px;
+      display:block;
+      margin-bottom:6px;
+      color:var(--success);
+      font-size:12px;
     }
 
     .receipt span {
-      color: var(--navy);
-      font-weight: 800;
-      font-size: 17px;
-      overflow-wrap: anywhere;
+      overflow-wrap:anywhere;
+      color:var(--navy);
+      font-size:17px;
+      font-weight:800;
     }
 
     .notice {
-      margin-top: 20px;
-      border-radius: 11px;
-      padding: 14px 16px;
-      line-height: 1.6;
-      font-size: 12px;
-      background: #f0f5fa;
-      color: #40566d;
+      margin-top:20px;
+      padding:14px 16px;
+      border-radius:11px;
+      background:#f0f5fa;
+      color:#40566d;
+      font-size:12px;
+      line-height:1.6;
     }
 
     .notice.warning {
-      background: var(--warning-bg);
-      color: var(--warning);
+      background:var(--warning-bg);
+      color:var(--warning);
     }
 
     .notice.error {
-      background: var(--danger-bg);
-      color: var(--danger);
+      background:var(--danger-bg);
+      color:var(--danger);
     }
 
     .notice.success {
-      background: var(--success-bg);
-      color: var(--success);
+      background:var(--success-bg);
+      color:var(--success);
     }
 
     .actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 12px;
-      padding: 0 26px 28px;
+      display:flex;
+      flex-wrap:wrap;
+      justify-content:center;
+      gap:12px;
+      padding:0 26px 28px;
     }
 
     .btn {
-      border: 0;
-      border-radius: 9px;
-      padding: 13px 20px;
-      min-height: 45px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      transition: .2s ease;
+      display:inline-flex;
+      min-height:45px;
+      align-items:center;
+      justify-content:center;
+      padding:13px 20px;
+      border:0;
+      border-radius:9px;
+      font-size:13px;
+      font-weight:700;
+      cursor:pointer;
+      transition:.2s ease;
     }
 
     .btn:disabled {
-      opacity: .55;
-      cursor: not-allowed;
+      opacity:.55;
+      cursor:not-allowed;
     }
 
     .btn-primary {
-      background: var(--navy);
-      color: white;
+      background:var(--navy);
+      color:#fff;
     }
 
-    .btn-primary:hover {
-      background: var(--navy-light);
-    }
+    .btn-primary:hover { background:var(--navy-light); }
 
     .btn-secondary {
-      background: #edf2f7;
-      color: var(--navy);
+      background:#edf2f7;
+      color:var(--navy);
     }
 
-    .btn-secondary:hover {
-      background: #e1e9f1;
-    }
+    .btn-secondary:hover { background:#e1e9f1; }
 
     .loading-spinner {
-      width: 17px;
-      height: 17px;
-      display: inline-block;
-      border: 2px solid #d8e1e9;
-      border-top-color: var(--navy);
-      border-radius: 50%;
-      animation: spin .8s linear infinite;
-      vertical-align: middle;
-      margin-right: 8px;
+      display:inline-block;
+      width:17px;
+      height:17px;
+      margin-right:8px;
+      border:2px solid #d8e1e9;
+      border-top-color:var(--navy);
+      border-radius:50%;
+      animation:spin .8s linear infinite;
+      vertical-align:middle;
     }
 
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
+    @keyframes spin { to { transform:rotate(360deg); } }
 
     .help {
-      text-align: center;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.7;
-      margin: 23px auto 0;
-      max-width: 610px;
-    }
-
-    .help a {
-      color: var(--green-dark);
-      font-weight: 700;
+      max-width:610px;
+      margin:23px auto 0;
+      color:var(--muted);
+      font-size:12px;
+      line-height:1.7;
+      text-align:center;
     }
 
     footer {
-      padding: 24px 5%;
-      text-align: center;
-      color: var(--muted);
-      font-size: 11px;
+      padding:24px 5%;
+      color:var(--muted);
+      font-size:11px;
+      text-align:center;
     }
 
-    @media (max-width: 600px) {
-      .topbar {
-        padding: 13px 4%;
-      }
-
-      .toplinks {
-        gap: 10px;
-        font-size: 11px;
-      }
-
-      main {
-        margin-top: 30px;
-      }
-
-      .status-header {
-        padding: 28px 18px;
-      }
-
-      .details {
-        padding: 19px;
-      }
-
-      .detail-grid {
-        grid-template-columns: 1fr;
-        gap: 10px;
-      }
-
-      .actions {
-        padding: 0 19px 23px;
-      }
-
-      .actions .btn {
-        width: 100%;
-      }
+    @media(max-width:600px) {
+      .topbar { padding:13px 4%; }
+      .toplinks { gap:10px; font-size:11px; }
+      main { margin-top:30px; }
+      .status-header { padding:28px 18px; }
+      .details { padding:19px; }
+      .detail-grid { grid-template-columns:1fr; gap:10px; }
+      .actions { padding:0 19px 23px; }
+      .actions .btn { width:100%; }
     }
   </style>
 </head>
 
 <body>
-
 <header class="topbar">
-  <a class="brand" href="marketplace.html">
+  <a class="brand" href="marketplace.html" aria-label="MEI One Marketplace home">
     <span class="brandmark">M</span>
     <span>MEI One<small>MARKETPLACE</small></span>
   </a>
@@ -454,7 +403,6 @@
 </header>
 
 <main>
-
   <section class="page-intro">
     <p class="eyebrow">MEI ONE SECURE CHECKOUT</p>
     <h1>Order payment status</h1>
@@ -464,33 +412,24 @@
   </section>
 
   <section class="panel" aria-live="polite">
-
     <div class="status-header">
-
       <div id="statusIcon" class="status-icon checking">
         <span class="loading-spinner" aria-hidden="true"></span>
       </div>
 
-      <h2 id="statusTitle" class="status-title">
-        Checking your order
-      </h2>
+      <h2 id="statusTitle" class="status-title">Checking your order</h2>
 
       <p id="statusMessage" class="status-message">
         Please wait while MEI One retrieves your latest payment status.
       </p>
 
-      <span id="statusPill" class="status-pill">
-        Checking
-      </span>
-
+      <span id="statusPill" class="status-pill">Checking</span>
     </div>
 
     <div class="details">
-
       <h2>Order information</h2>
 
       <div class="detail-grid">
-
         <div class="detail">
           <span class="detail-label">Order number</span>
           <strong id="orderNumber" class="detail-value">—</strong>
@@ -520,7 +459,6 @@
           <span class="detail-label">Currency</span>
           <strong id="orderCurrency" class="detail-value">KES</strong>
         </div>
-
       </div>
 
       <div id="receiptBox" class="receipt">
@@ -531,7 +469,6 @@
       <div id="statusNotice" class="notice" role="status">
         Payment confirmation is retrieved directly from MEI One's payment service.
       </div>
-
     </div>
 
     <div class="actions">
@@ -539,15 +476,9 @@
         <span id="refreshLabel">Refresh payment status</span>
       </button>
 
-      <a class="btn btn-secondary" href="marketplace-orders.html">
-        View my orders
-      </a>
-
-      <a class="btn btn-secondary" href="marketplace.html">
-        Continue shopping
-      </a>
+      <a class="btn btn-secondary" href="marketplace-orders.html">View my orders</a>
+      <a class="btn btn-secondary" href="marketplace.html">Continue shopping</a>
     </div>
-
   </section>
 
   <p class="help">
@@ -556,7 +487,6 @@
     an earlier payment is being verified. For assistance, contact MEI One
     through its official support channels.
   </p>
-
 </main>
 
 <footer>
@@ -575,12 +505,16 @@
   const POLL_INTERVAL = 7000;
   const MAX_AUTO_POLL = 120000;
 
+  const CART_KEY = "mei_one_marketplace_cart_v1";
+  const PENDING_ORDER_KEY = "mei_one_marketplace_pending_order_v1";
+
   const state = {
     client: null,
     orderId: null,
     busy: false,
     timer: null,
-    pollingStarted: 0
+    pollingStarted: 0,
+    cartCleared: false
   };
 
   const el = id => document.getElementById(id);
@@ -622,7 +556,6 @@
 
     ui.icon.className = "status-icon " + type;
     ui.icon.textContent = symbols[type] || "i";
-
     ui.title.textContent = title;
     ui.message.textContent = message;
     ui.pill.className = "status-pill " + type;
@@ -653,12 +586,7 @@
 
   function getOrderId() {
     const params = new URLSearchParams(window.location.search);
-
-    return (
-      params.get("order_id") ||
-      params.get("id") ||
-      ""
-    ).trim();
+    return (params.get("order_id") || params.get("id") || "").trim();
   }
 
   function validUuid(value) {
@@ -685,9 +613,7 @@
     const { data, error } = await state.client.functions.invoke(
       STATUS_FUNCTION,
       {
-        body: {
-          order_id: state.orderId
-        }
+        body: { order_id: state.orderId }
       }
     );
 
@@ -700,14 +626,14 @@
           message = body?.message || body?.error || message;
         }
       } catch {
-        // Keep the original error message.
+        // Retain the original error message.
       }
 
       throw new Error(message);
     }
 
-    if (!data) {
-      throw new Error("The payment service returned no status information.");
+    if (!data || data.success === false) {
+      throw new Error(data?.message || data?.error || "The payment service returned no valid status information.");
     }
 
     return data;
@@ -717,19 +643,35 @@
     const payment = data.payment || {};
     const order = data.order || {};
 
+    const paymentStatus = String(
+      payment.status ||
+      payment.payment_status ||
+      payment.latest_attempt_status ||
+      "unpaid"
+    ).toLowerCase();
+
+    // Accept the order's own payment_status or the explicitly
+    // supplied order_payment_status from the payment endpoint.
+    const orderPaymentStatus = String(
+      order.payment_status ||
+      payment.order_payment_status ||
+      ""
+    ).toLowerCase();
+
+    const reconciliationRequired =
+      payment.reconciliation_required === true ||
+      data.reconciliation_required === true;
+
     return {
       payment,
       order,
-      status: String(
-        payment.status ||
-        payment.latest_attempt_status ||
-        "unpaid"
-      ).toLowerCase(),
-      paid: (
-        String(payment.status || "").toLowerCase() === "paid" &&
-        payment.reconciliation_required !== true &&
-        payment.order_payment_status === "paid"
-      )
+      status: paymentStatus,
+      orderPaymentStatus,
+      reconciliationRequired,
+      paid:
+        paymentStatus === "paid" &&
+        orderPaymentStatus === "paid" &&
+        !reconciliationRequired
     };
   }
 
@@ -739,15 +681,19 @@
 
     setText(ui.orderNumber, order.order_number);
     setText(ui.orderStatus, order.order_status);
-    setText(ui.paymentStatus, payment.status);
+
+    const paymentStatus =
+      payment.status ||
+      payment.payment_status ||
+      payment.latest_attempt_status;
+
+    setText(ui.paymentStatus, paymentStatus);
     setText(ui.currency, order.currency || payment.currency || "KES");
     setText(ui.method, payment.payment_method || "M-Pesa");
 
-    const amount =
-      payment.amount ??
-      order.total_amount;
+    const amount = payment.amount ?? order.total_amount;
 
-    if (amount !== null && amount !== undefined) {
+    if (amount !== null && amount !== undefined && Number.isFinite(Number(amount))) {
       const currency = order.currency || payment.currency || "KES";
 
       setText(
@@ -763,16 +709,43 @@
 
     const receipt =
       payment.receipt_number ||
+      payment.mpesa_receipt ||
       payment.transaction_reference ||
+      payment.mpesa_receipt_number ||
       null;
 
-    if (receipt && String(payment.status).toLowerCase() === "paid") {
+    if (receipt && String(paymentStatus).toLowerCase() === "paid") {
       ui.receiptBox.classList.add("visible");
       setText(ui.receipt, receipt);
     } else {
       ui.receiptBox.classList.remove("visible");
       setText(ui.receipt, "—");
     }
+  }
+
+  /*
+   * Clear the shopping cart only after the authenticated status
+   * endpoint confirms BOTH payment_status=paid and order payment
+   * status=paid. Storage errors do not change the payment result.
+   */
+  function clearCartAfterVerifiedPayment() {
+    if (state.cartCleared) return;
+
+    try {
+      localStorage.removeItem(CART_KEY);
+      localStorage.removeItem(PENDING_ORDER_KEY);
+    } catch (error) {
+      console.error("[MEI One] Could not clear local storage:", error);
+    }
+
+    try {
+      sessionStorage.removeItem(CART_KEY);
+      sessionStorage.removeItem(PENDING_ORDER_KEY);
+    } catch (error) {
+      console.error("[MEI One] Could not clear session storage:", error);
+    }
+
+    state.cartCleared = true;
   }
 
   function stopPolling() {
@@ -799,6 +772,7 @@
   async function checkStatus() {
     if (state.busy) return;
 
+    stopPolling();
     setBusy(true);
 
     try {
@@ -811,6 +785,9 @@
       if (current.paid) {
         stopPolling();
 
+        // This is the ONLY place where the cart is cleared.
+        clearCartAfterVerifiedPayment();
+
         setState(
           "success",
           "Payment confirmed",
@@ -819,14 +796,14 @@
         );
 
         setNotice(
-          "Your order payment has been confirmed. You can view the order details under My Orders.",
+          "Your order payment has been confirmed. Your shopping cart has been cleared. You can view your order under My Orders.",
           "success"
         );
 
         return;
       }
 
-      if (payment.reconciliation_required === true) {
+      if (current.reconciliationRequired) {
         stopPolling();
 
         setState(
@@ -838,7 +815,7 @@
 
         setNotice(
           payment.message ||
-          "MEI One has not yet completed the payment and order reconciliation.",
+          "MEI One has not yet completed payment and order reconciliation. Your cart has been kept.",
           "warning"
         );
 
@@ -851,12 +828,12 @@
         setState(
           "warning",
           "Payment received — order update pending",
-          "The payment is recorded, but the order confirmation needs reconciliation. Please do not pay again.",
+          "The payment is recorded, but the order confirmation is not yet marked as paid. Please do not pay again.",
           "Reconciliation pending"
         );
 
         setNotice(
-          "Please contact MEI One support if this status does not change.",
+          "Your cart has been kept. Contact MEI One support if this status does not change.",
           "warning"
         );
 
@@ -879,7 +856,7 @@
 
         setNotice(
           payment.message ||
-          "Check your M-Pesa messages and order details before attempting another payment.",
+          "Your cart has been kept. Check your M-Pesa messages and order details before attempting another payment.",
           "error"
         );
 
@@ -895,7 +872,7 @@
 
       setNotice(
         payment.message ||
-        "Do not share your M-Pesa PIN with anyone. Payment is only confirmed after Safaricom verification.",
+        "Your cart has been kept. Do not share your M-Pesa PIN with anyone. Payment is only confirmed after Safaricom verification.",
         "warning"
       );
 
@@ -912,7 +889,8 @@
       );
 
       setNotice(
-        error.message + " Do not pay again until you have checked your order.",
+        (error.message || "Unable to retrieve payment status.") +
+        " Your cart has been kept. Do not pay again until you have checked your order.",
         "warning"
       );
 
@@ -928,6 +906,7 @@
     state.orderId = getOrderId();
 
     ui.refresh.addEventListener("click", () => {
+      if (state.busy) return;
       state.pollingStarted = Date.now();
       checkStatus();
     });
@@ -962,6 +941,7 @@
         "error"
       );
 
+      ui.refresh.disabled = false;
       return;
     }
 
@@ -970,13 +950,11 @@
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initialise, { once: true });
+    document.addEventListener("DOMContentLoaded", initialise, { once:true });
   } else {
     initialise();
   }
-
 })();
 </script>
-
 </body>
 </html>
