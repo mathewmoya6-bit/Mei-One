@@ -7,36 +7,35 @@
  * 1. Intercept marketplace checkout before the legacy checkout handler.
  * 2. Create an order through mei_create_marketplace_order.
  * 3. Initiate an authenticated M-Pesa STK Push.
- * 4. Poll the authenticated payment-status Edge Function.
- * 5. Clear the cart only after verified payment confirmation.
+ * 4. Redirect to the customer payment-status page after STK acceptance.
+ * 5. Preserve the cart until payment is verified.
  *
- * No Daraja credentials or Supabase service-role key belong in this file.
+ * No Daraja credentials or Supabase service-role key belong here.
  */
 
 (() => {
   "use strict";
 
   const CONFIG = {
-    supabaseUrl: "https://tsvejnzxrxrrecgquxbq.supabase.co",
     cartKey: "mei_one_marketplace_cart_v1",
     pendingOrderKey: "mei_one_marketplace_pending_order_v1",
     stkFunction: "marketplace-mpesa-stkpush",
     statusFunction: "marketplace-mpesa-status",
     createOrderRpc: "mei_create_marketplace_order",
-    pollIntervalMs: 5000,
-    maxPollDurationMs: 180000
+    paymentStatusPage: "marketplace-payment-status.html"
   };
 
   const state = {
     client: null,
     submitting: false,
-    polling: false,
     orderId: null,
-    orderNumber: null,
-    paymentStarted: false
+    orderNumber: null
   };
 
   const elements = {};
+
+  const UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   function getElement(id) {
     return document.getElementById(id);
@@ -63,6 +62,37 @@
     elements.paymentStatus = getElement("mpesaPaymentStatus");
     elements.paymentReference = getElement("mpesaPaymentReference");
     elements.cartMessage = getElement("cartMessage");
+  }
+
+  /**
+   * Adds payment feedback containers if the HTML does not yet contain them.
+   */
+  function ensurePaymentElements() {
+    if (!elements.form) return;
+
+    if (!elements.paymentStatus) {
+      elements.paymentStatus = document.createElement("div");
+      elements.paymentStatus.id = "mpesaPaymentStatus";
+      elements.paymentStatus.className = "notice";
+      elements.paymentStatus.setAttribute("role", "status");
+      elements.paymentStatus.setAttribute("aria-live", "polite");
+      elements.paymentStatus.hidden = true;
+
+      if (elements.submit) {
+        elements.submit.before(elements.paymentStatus);
+      } else {
+        elements.form.appendChild(elements.paymentStatus);
+      }
+    }
+
+    if (!elements.paymentReference) {
+      elements.paymentReference = document.createElement("p");
+      elements.paymentReference.id = "mpesaPaymentReference";
+      elements.paymentReference.className = "tiny muted";
+      elements.paymentReference.hidden = true;
+
+      elements.paymentStatus.after(elements.paymentReference);
+    }
   }
 
   function showNotice(message, type = "info") {
@@ -94,11 +124,8 @@
     elements.submit.disabled = busy;
     elements.submit.setAttribute("aria-busy", String(busy));
 
-    if (label) {
-      elements.submit.textContent = label;
-    } else {
-      elements.submit.textContent = "Place order and pay with M-Pesa";
-    }
+    elements.submit.textContent = label ||
+      "Place order and pay with M-Pesa";
   }
 
   function normalisePhone(value) {
@@ -106,9 +133,10 @@
 
     if (phone.startsWith("0") && phone.length === 10) {
       phone = "254" + phone.substring(1);
-    } else if (phone.startsWith("7") && phone.length === 9) {
-      phone = "254" + phone;
-    } else if (phone.startsWith("1") && phone.length === 9) {
+    } else if (
+      (phone.startsWith("7") || phone.startsWith("1")) &&
+      phone.length === 9
+    ) {
       phone = "254" + phone;
     }
 
@@ -121,6 +149,15 @@
     return phone;
   }
 
+  function getPaymentPhone() {
+    const value =
+      elements.paymentPhone?.value ||
+      elements.deliveryPhone?.value ||
+      "";
+
+    return normalisePhone(value);
+  }
+
   function readCart() {
     let stored;
 
@@ -130,14 +167,18 @@
       throw new Error("Your shopping cart could not be accessed.");
     }
 
-    if (!stored) return [];
+    if (!stored) {
+      throw new Error("Your shopping cart is empty.");
+    }
 
     let cart;
 
     try {
       cart = JSON.parse(stored);
     } catch {
-      throw new Error("Your shopping cart data is invalid. Please refresh the page.");
+      throw new Error(
+        "Your shopping cart data is invalid. Please refresh the page."
+      );
     }
 
     if (!cart || typeof cart !== "object" || Array.isArray(cart)) {
@@ -148,11 +189,13 @@
       const quantity = Number(item && item.qty);
 
       if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId) ||
+        !UUID_PATTERN.test(productId) ||
         !Number.isSafeInteger(quantity) ||
         quantity < 1
       ) {
-        throw new Error("A product in your cart has invalid information.");
+        throw new Error(
+          "A product in your cart has invalid information."
+        );
       }
 
       return {
@@ -182,7 +225,7 @@
         })
       );
     } catch {
-      // Payment can continue even if session storage is unavailable.
+      // The current checkout can continue without session storage.
     }
   }
 
@@ -193,10 +236,7 @@
 
       const saved = JSON.parse(raw);
 
-      if (
-        saved &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(saved.id)
-      ) {
+      if (saved && UUID_PATTERN.test(saved.id)) {
         state.orderId = saved.id;
         state.orderNumber = saved.order_number || null;
       }
@@ -209,44 +249,37 @@
   function clearPendingOrder() {
     state.orderId = null;
     state.orderNumber = null;
-    state.paymentStarted = false;
 
     try {
       sessionStorage.removeItem(CONFIG.pendingOrderKey);
     } catch {
-      // Nothing else is required.
+      // No further action is required.
     }
   }
 
   async function requireAuthenticatedUser() {
-    const client = state.client;
-
-    if (!client) {
+    if (!state.client) {
       throw new Error(
-        "MEI One could not connect to the payment service. Please refresh and try again."
+        "MEI One could not connect to the payment service. Please refresh the page."
       );
     }
 
-    const { data, error } = await client.auth.getSession();
+    const { data, error } = await state.client.auth.getSession();
 
-    if (error) {
-      throw new Error("Unable to verify your login session. Please sign in again.");
+    if (error || !data?.session?.access_token || !data.session.user) {
+      throw new Error(
+        "Please sign in to your MEI One account before placing an order."
+      );
     }
 
-    const session = data && data.session;
-
-    if (!session || !session.access_token || !session.user) {
-      throw new Error("Please sign in to your MEI One account before placing an order.");
-    }
-
-    return session;
+    return data.session;
   }
 
   async function createMarketplaceOrder(items) {
-    const client = state.client;
-
     const address = String(elements.address?.value || "").trim();
-    const deliveryPhone = String(elements.deliveryPhone?.value || "").trim();
+    const deliveryPhone = String(
+      elements.deliveryPhone?.value || ""
+    ).trim();
     const notes = String(elements.notes?.value || "").trim();
 
     if (address.length < 8) {
@@ -257,30 +290,35 @@
       throw new Error("Please enter your delivery contact number.");
     }
 
-    const { data, error } = await client.rpc(CONFIG.createOrderRpc, {
-      p_items: items,
-      p_delivery_address: address,
-      p_delivery_phone: deliveryPhone,
-      p_customer_notes: notes || null
-    });
+    const { data, error } = await state.client.rpc(
+      CONFIG.createOrderRpc,
+      {
+        p_items: items,
+        p_delivery_address: address,
+        p_delivery_phone: deliveryPhone,
+        p_customer_notes: notes || null
+      }
+    );
 
     if (error) {
       throw new Error(
-        error.message || "Your order could not be created. Please try again."
+        error.message ||
+        "Your order could not be created. Please try again."
       );
     }
 
     if (!data || data.success !== true) {
       throw new Error(
-        data?.message || "The order service did not confirm order creation."
+        data?.message ||
+        "The order service did not confirm order creation."
       );
     }
 
     const order = data.order || data;
 
-    if (!order.id) {
+    if (!order.id || !UUID_PATTERN.test(order.id)) {
       throw new Error(
-        "The order service returned no order ID. Please contact MEI One support before retrying."
+        "The order service returned an invalid order reference. Contact MEI One support before retrying."
       );
     }
 
@@ -289,18 +327,12 @@
   }
 
   async function invokeEdgeFunction(functionName, body) {
-    const client = state.client;
+    await requireAuthenticatedUser();
 
-    const { data: sessionData, error: sessionError } =
-      await client.auth.getSession();
-
-    if (sessionError || !sessionData?.session?.access_token) {
-      throw new Error("Your login session has expired. Please sign in again.");
-    }
-
-    const { data, error } = await client.functions.invoke(functionName, {
-      body
-    });
+    const { data, error } = await state.client.functions.invoke(
+      functionName,
+      { body }
+    );
 
     if (error) {
       let detail = "";
@@ -308,33 +340,39 @@
       try {
         if (error.context && typeof error.context.json === "function") {
           const responseBody = await error.context.json();
-          detail = responseBody?.message || responseBody?.error || "";
+          detail =
+            responseBody?.message ||
+            responseBody?.error ||
+            "";
         }
       } catch {
-        // Use the standard error message below.
+        // Keep the standard error below.
       }
 
       throw new Error(
         detail ||
         error.message ||
-        "The payment service could not be reached. Please check your order status before trying again."
+        "The payment service could not be reached. Check your order status before trying again."
       );
     }
 
     if (!data) {
-      throw new Error("The payment service returned an empty response.");
+      throw new Error(
+        "The payment service returned an empty response."
+      );
     }
 
     return data;
   }
 
   async function getPaymentStatus(orderId) {
-    return await invokeEdgeFunction(CONFIG.statusFunction, {
-      order_id: orderId
-    });
+    return invokeEdgeFunction(
+      CONFIG.statusFunction,
+      { order_id: orderId }
+    );
   }
 
-  function paymentStatusValue(result) {
+  function getPaymentStatusValue(result) {
     return String(
       result?.payment?.status ||
       result?.payment?.latest_attempt_status ||
@@ -342,19 +380,39 @@
     ).toLowerCase();
   }
 
-  function isPaid(result) {
+  function isVerifiedPaid(result) {
+    const payment = result?.payment || {};
+
     return (
-      paymentStatusValue(result) === "paid" &&
-      result?.payment?.reconciliation_required !== true &&
-      result?.payment?.order_payment_status === "paid"
+      getPaymentStatusValue(result) === "paid" &&
+      payment.reconciliation_required !== true
     );
+  }
+
+  function paymentStatusUrl(orderId) {
+    const url = new URL(
+      CONFIG.paymentStatusPage,
+      window.location.href
+    );
+
+    url.searchParams.set("order_id", orderId);
+
+    return url.href;
+  }
+
+  function redirectToPaymentStatus(orderId) {
+    if (!UUID_PATTERN.test(orderId)) {
+      throw new Error("The order reference is invalid.");
+    }
+
+    window.location.assign(paymentStatusUrl(orderId));
   }
 
   function clearCartAfterVerifiedPayment() {
     try {
       localStorage.removeItem(CONFIG.cartKey);
     } catch {
-      // The order remains paid even if local cart cleanup fails.
+      // Payment remains valid even if local cleanup fails.
     }
 
     const count = getElement("cartCount");
@@ -372,231 +430,52 @@
     clearPendingOrder();
   }
 
-  function showPaidResult(result) {
-    const receipt = result?.payment?.receipt_number;
-    const orderNumber =
-      result?.order?.order_number ||
-      state.orderNumber ||
-      "Your order";
-
-    showPaymentStatus(
-      "Payment confirmed. Your MEI One order is paid.",
-      "success"
-    );
-
-    showReference(
-      receipt
-        ? "M-Pesa receipt: " + receipt
-        : "Order: " + orderNumber
-    );
-
-    showNotice(
-      "Thank you. Your payment has been verified and your order is confirmed.",
-      "success"
-    );
-
-    clearCartAfterVerifiedPayment();
-
-    setBusy(false, "Payment confirmed");
-
-    const ordersLink = document.createElement("a");
-    ordersLink.href = "marketplace-orders.html";
-    ordersLink.textContent = "View my orders";
-    ordersLink.className = "primary full";
-    ordersLink.style.display = "block";
-    ordersLink.style.textAlign = "center";
-    ordersLink.style.marginTop = "12px";
-
-    if (elements.form && !elements.form.querySelector("[data-view-orders]")) {
-      ordersLink.dataset.viewOrders = "true";
-      elements.form.appendChild(ordersLink);
-    }
-  }
-
-  async function pollPayment(orderId) {
-    if (state.polling) return;
-
-    state.polling = true;
-    const startedAt = Date.now();
-
-    showPaymentStatus(
-      "M-Pesa request sent. Check your phone and enter your M-Pesa PIN to authorize payment.",
-      "pending"
-    );
-
-    setBusy(true, "Waiting for M-Pesa confirmation…");
-
-    try {
-      while (Date.now() - startedAt < CONFIG.maxPollDurationMs) {
-        await new Promise(resolve =>
-          setTimeout(resolve, CONFIG.pollIntervalMs)
-        );
-
-        const result = await getPaymentStatus(orderId);
-
-        if (isPaid(result)) {
-          showPaidResult(result);
-          return;
-        }
-
-        const payment = result?.payment || {};
-        const status = paymentStatusValue(result);
-
-        if (payment.reconciliation_required === true) {
-          showPaymentStatus(
-            "Your payment needs additional verification. Do not pay again. Please contact MEI One support and quote your order number.",
-            "warning"
-          );
-
-          showNotice(
-            "Payment verification is in progress. Your order has not been marked as paid.",
-            "warning"
-          );
-
-          setBusy(false);
-          return;
-        }
-
-        if (
-          status === "failed" ||
-          status === "cancelled" ||
-          status === "refunded"
-        ) {
-          showPaymentStatus(
-            payment.message ||
-            "The M-Pesa payment was not completed. You can retry if the payment service allows it.",
-            "error"
-          );
-
-          showNotice(
-            "Your order has not been confirmed as paid.",
-            "warning"
-          );
-
-          setBusy(false);
-          return;
-        }
-
-        if (status === "paid") {
-          showPaymentStatus(
-            "Payment received but order confirmation is still being reconciled. Please do not make another payment.",
-            "warning"
-          );
-
-          setBusy(false);
-          return;
-        }
-
-        if (payment.message) {
-          showPaymentStatus(payment.message, "pending");
-        }
-      }
-
-      showPaymentStatus(
-        "We have not yet received final payment confirmation. Do not make another payment. You can check your order status under My Orders.",
-        "warning"
-      );
-
-      showNotice(
-        "Payment confirmation is taking longer than expected. Your order remains available for status checking.",
-        "warning"
-      );
-
-      setBusy(false);
-
-    } catch (error) {
-      console.error("[MEI Marketplace] Payment status check failed:", error);
-
-      showPaymentStatus(
-        "We could not retrieve the latest payment status. Do not pay again until you have checked your order.",
-        "warning"
-      );
-
-      showNotice(error.message, "warning");
-      setBusy(false);
-
-    } finally {
-      state.polling = false;
-    }
-  }
-
-  async function initiateStkPush(orderId, phone) {
-    showPaymentStatus(
-      "Connecting to Safaricom M-Pesa…",
-      "pending"
-    );
-
-    setBusy(true, "Sending M-Pesa request…");
-
-    const result = await invokeEdgeFunction(CONFIG.stkFunction, {
-      order_id: orderId,
-      phone
-    });
-
-    if (result.success !== true) {
-      throw new Error(
-        result.message || "Safaricom did not accept the payment request."
-      );
-    }
-
-    state.paymentStarted = true;
-
-    if (result.order_number) {
-      state.orderNumber = result.order_number;
-    }
-
-    showPaymentStatus(
-      result.message ||
-      "M-Pesa payment request sent. Check your phone and enter your PIN.",
-      "pending"
-    );
-
-    if (result.order_number || result.amount) {
-      const details = [];
-
-      if (result.order_number) {
-        details.push("Order: " + result.order_number);
-      }
-
-      if (result.amount) {
-        details.push(
-          "Amount: " + result.currency + " " +
-          Number(result.amount).toLocaleString("en-KE")
-        );
-      }
-
-      showReference(details.join(" · "));
-    }
-
-    await pollPayment(orderId);
-  }
-
   async function checkExistingOrder(orderId) {
     const result = await getPaymentStatus(orderId);
+    const payment = result?.payment || {};
+    const status = getPaymentStatusValue(result);
 
-    if (isPaid(result)) {
-      showPaidResult(result);
+    if (isVerifiedPaid(result)) {
+      clearCartAfterVerifiedPayment();
+
+      showPaymentStatus(
+        "Payment confirmed. Your order has been paid.",
+        "success"
+      );
+
+      showReference(
+        payment.receipt_number ||
+        payment.transaction_reference ||
+        state.orderNumber ||
+        ""
+      );
+
+      setBusy(false, "Payment confirmed");
+      showNotice(
+        "Your payment is verified. You can view your order under My Orders.",
+        "success"
+      );
+
       return "paid";
     }
 
-    const payment = result?.payment || {};
-    const status = paymentStatusValue(result);
-
     if (payment.reconciliation_required === true || status === "processing") {
       showPaymentStatus(
-        "A payment attempt is already being processed. Please do not initiate another payment.",
-        "pending"
+        "An existing payment attempt is still being processed. Do not initiate another payment.",
+        "warning"
       );
 
-      await pollPayment(orderId);
+      redirectToPaymentStatus(orderId);
       return "processing";
     }
 
     if (status === "paid") {
       showPaymentStatus(
-        "Payment received. Order confirmation is being reconciled. Please do not pay again.",
+        "Payment received, but order confirmation is being reconciled. Do not pay again.",
         "warning"
       );
+
+      redirectToPaymentStatus(orderId);
       return "processing";
     }
 
@@ -609,17 +488,74 @@
       if (payment.can_retry === false) {
         throw new Error(
           payment.message ||
-          "This order cannot currently accept another payment attempt. Please contact MEI One support."
+          "This order cannot currently accept another payment attempt. Contact MEI One support."
         );
       }
 
       return "retry";
     }
 
-    throw new Error(
-      payment.message ||
-      "The existing order status could not be confirmed. Please check My Orders before continuing."
+    redirectToPaymentStatus(orderId);
+    return "processing";
+  }
+
+  async function initiateStkPush(orderId, phone) {
+    showPaymentStatus(
+      "Connecting to Safaricom M-Pesa…",
+      "pending"
     );
+
+    setBusy(true, "Sending M-Pesa request…");
+
+    const result = await invokeEdgeFunction(
+      CONFIG.stkFunction,
+      {
+        order_id: orderId,
+        phone
+      }
+    );
+
+    if (result.success !== true) {
+      throw new Error(
+        result.message ||
+        "Safaricom did not confirm acceptance of the payment request."
+      );
+    }
+
+    if (result.order_number) {
+      state.orderNumber = result.order_number;
+    }
+
+    showPaymentStatus(
+      result.message ||
+      "M-Pesa request accepted. Check your phone and follow the Safaricom prompt.",
+      "pending"
+    );
+
+    const details = [];
+
+    if (result.order_number || state.orderNumber) {
+      details.push(
+        "Order: " + (result.order_number || state.orderNumber)
+      );
+    }
+
+    if (result.amount !== undefined && result.amount !== null) {
+      details.push(
+        "Amount: " +
+        (result.currency || "KES") +
+        " " +
+        Number(result.amount).toLocaleString("en-KE")
+      );
+    }
+
+    showReference(details.join(" · "));
+
+    /*
+     * Do not clear the cart here.
+     * The payment-status page will verify the payment through File 23.
+     */
+    redirectToPaymentStatus(orderId);
   }
 
   async function handleCheckout() {
@@ -630,7 +566,9 @@
 
     if (elements.notice) elements.notice.hidden = true;
     if (elements.paymentStatus) elements.paymentStatus.hidden = true;
-    if (elements.paymentReference) elements.paymentReference.hidden = true;
+    if (elements.paymentReference) {
+      elements.paymentReference.hidden = true;
+    }
 
     try {
       state.client = getClient();
@@ -643,24 +581,36 @@
 
       await requireAuthenticatedUser();
 
-      if (elements.paymentMethod?.value !== "mpesa") {
+      /*
+       * The supplied marketplace.html does not yet contain a payment
+       * method selector. If one is added, only M-Pesa is accepted here.
+       */
+      if (
+        elements.paymentMethod &&
+        elements.paymentMethod.value !== "mpesa"
+      ) {
         throw new Error("Please select M-Pesa as your payment method.");
       }
 
-      const phone = normalisePhone(elements.paymentPhone?.value);
-
+      const phone = getPaymentPhone();
       let orderId = state.orderId;
 
       if (orderId) {
         const existingState = await checkExistingOrder(orderId);
 
-        if (existingState === "paid" || existingState === "processing") {
+        if (
+          existingState === "paid" ||
+          existingState === "processing"
+        ) {
           return;
         }
       } else {
         const items = readCart();
 
-        showNotice("Creating your marketplace order…", "info");
+        showNotice(
+          "Creating your marketplace order…",
+          "info"
+        );
 
         const order = await createMarketplaceOrder(items);
         orderId = order.id;
@@ -674,7 +624,10 @@
       await initiateStkPush(orderId, phone);
 
     } catch (error) {
-      console.error("[MEI Marketplace] Checkout error:", error);
+      console.error(
+        "[MEI Marketplace] Checkout error:",
+        error
+      );
 
       showNotice(
         error.message || "Checkout could not be completed.",
@@ -690,24 +643,20 @@
 
     } finally {
       state.submitting = false;
-
-      if (!state.polling && elements.submit?.textContent !== "Payment confirmed") {
-        elements.submit.disabled = false;
-        elements.submit.removeAttribute("aria-busy");
-      }
     }
   }
 
   function installCheckoutInterceptor() {
     if (!elements.form) {
-      console.error("[MEI Marketplace] checkoutForm was not found.");
+      console.error(
+        "[MEI Marketplace] checkoutForm was not found."
+      );
       return;
     }
 
     /*
-     * Document capture runs before the form's own capture listener.
-     * This prevents the previous marketplace-checkout.js handler from
-     * creating a second order.
+     * Document capture intercepts the form before the legacy
+     * marketplace-checkout.js submit handler can create another order.
      */
     document.addEventListener(
       "submit",
@@ -725,23 +674,27 @@
   }
 
   function installPaymentPhoneAssist() {
-    if (!elements.paymentPhone) return;
+    const phoneInput =
+      elements.paymentPhone ||
+      elements.deliveryPhone;
 
-    elements.paymentPhone.addEventListener("blur", () => {
-      const value = elements.paymentPhone.value.trim();
+    if (!phoneInput) return;
 
+    phoneInput.addEventListener("blur", () => {
+      const value = phoneInput.value.trim();
       if (!value) return;
 
       try {
-        elements.paymentPhone.value = normalisePhone(value);
+        phoneInput.value = normalisePhone(value);
       } catch {
-        // Leave the user's input unchanged; validation occurs at checkout.
+        // Validation is repeated at checkout.
       }
     });
   }
 
   function initialise() {
     getElements();
+    ensurePaymentElements();
 
     if (!elements.form) {
       console.error(
@@ -761,13 +714,25 @@
         "A previous order is awaiting payment confirmation. Submit checkout to check its status before creating another order.",
         "info"
       );
+
+      showReference(
+        state.orderNumber
+          ? "Existing order: " + state.orderNumber
+          : "An existing order is awaiting payment verification."
+      );
     }
 
-    console.info("[MEI Marketplace] M-Pesa checkout integration initialised.");
+    console.info(
+      "[MEI Marketplace] M-Pesa checkout integration initialised."
+    );
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initialise, { once: true });
+    document.addEventListener(
+      "DOMContentLoaded",
+      initialise,
+      { once: true }
+    );
   } else {
     initialise();
   }
