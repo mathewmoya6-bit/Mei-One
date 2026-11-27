@@ -1,0 +1,15 @@
+
+# ============================================================
+# MEI ONE — SUPABASE PROJECT CONFIGURATION
+# ============================================================
+
+project_id = "tsvejnzxrxrrecgquxbq"
+
+# ------------------------------------------------------------
+# Marketplace M-Pesa callback
+# Safaricom server-to-server callback does not send a
+# Supabase customer JWT.
+# ------------------------------------------------------------
+
+[functions.marketplace-mpesa-callback]
+verify_jwt = false
