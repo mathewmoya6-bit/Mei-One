@@ -1,23 +1,23 @@
-
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // ============================================================================
-// MEI ONE MARKETPLACE — AUTOMATED M-PESA RECONCILIATION
+// MEI ONE MARKETPLACE — M-PESA RECONCILIATION ENGINE
 //
 // File:
 // supabase/functions/marketplace-mpesa-reconcile/index.ts
 //
 // Purpose:
+// - Authenticate scheduled reconciliation requests using a private secret.
 // - Find stale marketplace M-Pesa payment attempts.
-// - Query Safaricom using CheckoutRequestID.
-// - Mark definitively failed attempts as failed.
-// - Keep successful attempts awaiting File 21 callback verification.
-// - Record reconciliation attempts for operational visibility.
+// - Query Safaricom Daraja STK status.
+// - Verify amount and transaction identity.
+// - Never treat an inconclusive result as successful.
+// - Avoid automatically marking an order paid.
 //
-// SECURITY:
-// - Requires x-reconciliation-secret.
-// - Uses Supabase service role only inside this server function.
-// - Never exposes payment records or secrets to callers.
+// IMPORTANT:
+// This implementation is intentionally verification-only.
+// It does not update payments or marketplace orders.
+// A verified success is returned for controlled downstream processing.
 // ============================================================================
 
 // ---------------------------------------------------------------------------
@@ -25,12 +25,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // ---------------------------------------------------------------------------
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-
 const SUPABASE_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-
-const RECONCILIATION_SECRET =
-  Deno.env.get("RECONCILIATION_SECRET") ?? "";
 
 const MPESA_CONSUMER_KEY =
   Deno.env.get("MPESA_CONSUMER_KEY") ?? "";
@@ -42,27 +38,20 @@ const MPESA_PASSKEY =
   Deno.env.get("MPESA_PASSKEY") ?? "";
 
 const MPESA_SHORTCODE =
-  Deno.env.get("MPESA_SHORTCODE") || "4095377";
+  Deno.env.get("MPESA_SHORTCODE") ?? "";
 
 const MPESA_ENVIRONMENT =
-  Deno.env.get("MPESA_ENVIRONMENT") || "production";
+  (Deno.env.get("MPESA_ENVIRONMENT") || "production").toLowerCase();
 
 const MPESA_TRANSACTION_TYPE =
-  Deno.env.get("MPESA_TRANSACTION_TYPE") ||
-  "CustomerPayBillOnline";
+  Deno.env.get("MPESA_TRANSACTION_TYPE") ?? "";
 
-const API_BASE =
-  MPESA_ENVIRONMENT === "sandbox"
-    ? "https://sandbox.safaricom.co.ke"
-    : "https://api.safaricom.co.ke";
+const RECONCILIATION_SECRET =
+  Deno.env.get("RECONCILIATION_SECRET") ?? "";
 
-// Reconciliation limits.
 const MAX_BATCH_SIZE = 50;
-const MIN_PAYMENT_AGE_MINUTES = 2;
-const MIN_RETRY_INTERVAL_MINUTES = 5;
-
-const OAUTH_TIMEOUT_MS = 15_000;
-const QUERY_TIMEOUT_MS = 20_000;
+const MIN_AGE_MINUTES = 5;
+const MAX_AGE_HOURS = 48;
 
 const admin = createClient(
   SUPABASE_URL,
@@ -71,133 +60,91 @@ const admin = createClient(
     auth: {
       persistSession: false,
       autoRefreshToken: false,
+      detectSessionInUrl: false,
     },
   },
 );
 
 // ---------------------------------------------------------------------------
-// HTTP response
+// Daraja endpoints
 // ---------------------------------------------------------------------------
 
-function response(
+const DARAJA_BASE_URL =
+  MPESA_ENVIRONMENT === "production"
+    ? "https://api.safaricom.co.ke"
+    : "https://sandbox.safaricom.co.ke";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function jsonResponse(
   body: unknown,
   status = 200,
 ): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "Pragma": "no-cache",
     },
   });
 }
 
-// ---------------------------------------------------------------------------
-// Constant-time secret comparison
-// ---------------------------------------------------------------------------
+function configurationIsValid(): boolean {
+  return Boolean(
+    SUPABASE_URL &&
+    SUPABASE_SERVICE_ROLE_KEY &&
+    MPESA_CONSUMER_KEY &&
+    MPESA_CONSUMER_SECRET &&
+    MPESA_PASSKEY &&
+    MPESA_SHORTCODE &&
+    MPESA_TRANSACTION_TYPE &&
+    RECONCILIATION_SECRET &&
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(SUPABASE_URL) &&
+    ["production", "sandbox"].includes(MPESA_ENVIRONMENT),
+  );
+}
 
-function constantTimeEqual(
-  expected: string,
-  supplied: string,
-): boolean {
+function constantTimeEqual(a: string, b: string): boolean {
   const encoder = new TextEncoder();
+  const left = encoder.encode(a);
+  const right = encoder.encode(b);
 
-  const a = encoder.encode(expected);
-  const b = encoder.encode(supplied);
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
 
-  let difference = a.length ^ b.length;
-
-  const maxLength = Math.max(a.length, b.length);
-
-  for (let i = 0; i < maxLength; i++) {
-    difference |=
-      (a[i] ?? 0) ^ (b[i] ?? 0);
+  for (let i = 0; i < length; i++) {
+    difference |= (left[i] ?? 0) ^ (right[i] ?? 0);
   }
 
   return difference === 0;
 }
 
-// ---------------------------------------------------------------------------
-// Configuration validation
-// ---------------------------------------------------------------------------
+function normalizePhone(value: unknown): string | null {
+  const digits = String(value ?? "").replace(/\D/g, "");
 
-function validateConfiguration(): string | null {
-  const required: Record<string, string> = {
-    SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY,
-    RECONCILIATION_SECRET,
-    MPESA_CONSUMER_KEY,
-    MPESA_CONSUMER_SECRET,
-    MPESA_PASSKEY,
-  };
-
-  const missing = Object.entries(required)
-    .filter(([, value]) => !value)
-    .map(([key]) => key);
-
-  if (missing.length > 0) {
-    return `Missing configuration: ${missing.join(", ")}`;
-  }
-
-  if (
-    MPESA_ENVIRONMENT !== "production" &&
-    MPESA_ENVIRONMENT !== "sandbox"
-  ) {
-    return "Invalid M-Pesa environment.";
-  }
-
-  if (!/^\d{5,7}$/.test(MPESA_SHORTCODE)) {
-    return "Invalid M-Pesa shortcode.";
-  }
-
-  if (
-    MPESA_TRANSACTION_TYPE !== "CustomerPayBillOnline" &&
-    MPESA_TRANSACTION_TYPE !== "CustomerBuyGoodsOnline"
-  ) {
-    return "Invalid M-Pesa transaction type.";
-  }
+  if (/^2547\d{8}$/.test(digits)) return digits;
+  if (/^2541\d{8}$/.test(digits)) return digits;
+  if (/^07\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
+  if (/^01\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
+  if (/^7\d{8}$/.test(digits)) return `254${digits}`;
+  if (/^1\d{8}$/.test(digits)) return `254${digits}`;
 
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Daraja timestamp
-// ---------------------------------------------------------------------------
+function safeNumber(value: unknown): number | null {
+  const result = Number(value);
 
-function getDarajaTimestamp(): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Nairobi",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date());
-
-  const get = (type: string) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-
-  return (
-    get("year") +
-    get("month") +
-    get("day") +
-    get("hour") +
-    get("minute") +
-    get("second")
-  );
+  return Number.isFinite(result) ? result : null;
 }
 
-// ---------------------------------------------------------------------------
-// Daraja password
-// ---------------------------------------------------------------------------
-
-function generatePassword(timestamp: string): string {
-  return btoa(
-    `${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`,
-  );
+function isObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) &&
+    typeof value === "object" &&
+    !Array.isArray(value);
 }
 
 // ---------------------------------------------------------------------------
@@ -209,466 +156,194 @@ async function getAccessToken(): Promise<string> {
     `${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`,
   );
 
-  const controller = new AbortController();
-
-  const timeout = setTimeout(
-    () => controller.abort(),
-    OAUTH_TIMEOUT_MS,
+  const response = await fetch(
+    `${DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Basic ${credentials}`,
+      },
+      signal: AbortSignal.timeout(15000),
+    },
   );
 
-  try {
-    const result = await fetch(
-      `${API_BASE}/oauth/v1/generate?grant_type=client_credentials`,
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Basic ${credentials}`,
-        },
-        signal: controller.signal,
-      },
-    );
-
-    const data = await result.json().catch(() => ({}));
-
-    if (!result.ok || !data.access_token) {
-      console.error("Daraja OAuth failed:", {
-        http_status: result.status,
-        error_code: data?.errorCode ?? null,
-      });
-
-      throw new Error("Unable to authenticate with Safaricom.");
-    }
-
-    return String(data.access_token);
-  } finally {
-    clearTimeout(timeout);
+  if (!response.ok) {
+    throw new Error("Daraja authentication failed.");
   }
+
+  const result: unknown = await response.json();
+
+  if (
+    !isObject(result) ||
+    typeof result.access_token !== "string" ||
+    !result.access_token
+  ) {
+    throw new Error("Daraja did not return an access token.");
+  }
+
+  return result.access_token;
 }
 
 // ---------------------------------------------------------------------------
-// Safaricom STK Query
+// STK password
 // ---------------------------------------------------------------------------
 
-interface QueryResult {
-  responseCode: string;
-  resultCode: string;
-  resultDescription: string;
+function getTimestamp(): string {
+  const date = new Date();
+
+  return [
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, "0"),
+    String(date.getUTCDate()).padStart(2, "0"),
+    String(date.getUTCHours()).padStart(2, "0"),
+    String(date.getUTCMinutes()).padStart(2, "0"),
+    String(date.getUTCSeconds()).padStart(2, "0"),
+  ].join("");
 }
 
-async function querySafaricom(
-  checkoutRequestId: string,
+function getStkPassword(timestamp: string): string {
+  return btoa(
+    `${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Daraja STK Query
+// ---------------------------------------------------------------------------
+
+interface StkQueryResult {
+  outcome:
+    | "success"
+    | "failed"
+    | "pending"
+    | "unknown";
+
+  resultCode: string | null;
+  resultDescription: string | null;
+}
+
+async function queryStkStatus(
   accessToken: string,
-): Promise<QueryResult> {
-  const timestamp = getDarajaTimestamp();
+  checkoutRequestId: string,
+): Promise<StkQueryResult> {
+  const timestamp = getTimestamp();
 
-  const payload = {
-    BusinessShortCode: MPESA_SHORTCODE,
-    Password: generatePassword(timestamp),
-    Timestamp: timestamp,
-    CheckoutRequestID: checkoutRequestId,
-  };
-
-  const controller = new AbortController();
-
-  const timeout = setTimeout(
-    () => controller.abort(),
-    QUERY_TIMEOUT_MS,
+  const response = await fetch(
+    `${DARAJA_BASE_URL}/mpesa/stkpushquery/v1/query`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        BusinessShortCode: MPESA_SHORTCODE,
+        Password: getStkPassword(timestamp),
+        Timestamp: timestamp,
+        CheckoutRequestID: checkoutRequestId,
+      }),
+      signal: AbortSignal.timeout(20000),
+    },
   );
 
-  try {
-    const result = await fetch(
-      `${API_BASE}/mpesa/stkpushquery/v1/query`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      },
-    );
+  const result: unknown = await response.json().catch(() => null);
 
-    const data = await result.json().catch(() => ({}));
-
-    if (!result.ok) {
-      throw new Error(
-        `Safaricom query HTTP ${result.status}`,
-      );
-    }
-
+  if (!response.ok || !isObject(result)) {
     return {
-      responseCode: String(data.ResponseCode ?? ""),
-      resultCode:
-        data.ResultCode === undefined ||
-        data.ResultCode === null
-          ? ""
-          : String(data.ResultCode),
-      resultDescription: String(data.ResultDesc ?? ""),
+      outcome: "unknown",
+      resultCode: null,
+      resultDescription: "Daraja query was inconclusive.",
     };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Payment record
-// ---------------------------------------------------------------------------
-
-interface PaymentRecord {
-  id: string;
-  user_id: string | null;
-  marketplace_order_id: string;
-  amount: number;
-  currency: string;
-  payment_status: string;
-  external_reference: string;
-  processing_fee_snapshot: Record<string, unknown> | null;
-  created_at: string;
-  updated_at: string;
-}
-
-// ---------------------------------------------------------------------------
-// Load eligible payments
-// ---------------------------------------------------------------------------
-
-async function loadPayments(): Promise<PaymentRecord[]> {
-  const now = Date.now();
-
-  const minimumAge = new Date(
-    now - MIN_PAYMENT_AGE_MINUTES * 60_000,
-  ).toISOString();
-
-  const retryCutoff = new Date(
-    now - MIN_RETRY_INTERVAL_MINUTES * 60_000,
-  ).toISOString();
-
-  const { data, error } = await admin
-    .from("payments")
-    .select(
-      [
-        "id",
-        "user_id",
-        "marketplace_order_id",
-        "amount",
-        "currency",
-        "payment_status",
-        "external_reference",
-        "processing_fee_snapshot",
-        "created_at",
-        "updated_at",
-      ].join(","),
-    )
-    .eq("payment_method", "mpesa")
-    .eq("payment_status", "processing")
-    .not("marketplace_order_id", "is", null)
-    .not("external_reference", "is", null)
-    .lte("created_at", minimumAge)
-    .lte("updated_at", retryCutoff)
-    .order("updated_at", { ascending: true })
-    .limit(MAX_BATCH_SIZE);
-
-  if (error) {
-    console.error(
-      "Payment batch query failed:",
-      error.message,
-    );
-
-    throw new Error("Unable to load reconciliation batch.");
   }
 
-  return (data ?? []) as PaymentRecord[];
-}
+  const resultCode =
+    result.ResultCode === undefined ||
+      result.ResultCode === null
+      ? null
+      : String(result.ResultCode);
 
-// ---------------------------------------------------------------------------
-// Save reconciliation attempt
-//
-// Uses the existing processing_fee_snapshot JSON field so this file does
-// not require another database migration.
-//
-// Existing snapshot fields are preserved.
-// ---------------------------------------------------------------------------
+  const resultDescription =
+    typeof result.ResultDesc === "string"
+      ? result.ResultDesc
+      : null;
 
-async function recordAttempt(
-  payment: PaymentRecord,
-  details: {
-    status: string;
-    responseCode?: string;
-    resultCode?: string;
-    description?: string;
-    error?: string;
-  },
-): Promise<void> {
-  const existing =
-    payment.processing_fee_snapshot &&
-    typeof payment.processing_fee_snapshot === "object"
-      ? payment.processing_fee_snapshot
-      : {};
+  if (resultCode === "0") {
+    return {
+      outcome: "success",
+      resultCode,
+      resultDescription,
+    };
+  }
 
-  const snapshot = {
-    ...existing,
-    reconciliation: {
-      last_checked_at: new Date().toISOString(),
-      status: details.status,
-      response_code: details.responseCode ?? null,
-      result_code: details.resultCode ?? null,
-      result_description: details.description ?? null,
-      error: details.error ?? null,
-    },
+  // A non-zero ResultCode is not automatically proof of a failed
+  // customer transaction. Only explicitly recognized terminal
+  // results may be treated as failures.
+  //
+  // Daraja may return transient errors for requests that are not
+  // yet available for querying. Such responses remain inconclusive.
+
+  const description = (resultDescription || "").toLowerCase();
+
+  const terminalFailure =
+    description.includes("cancelled by user") ||
+    description.includes("request cancelled") ||
+    description.includes("insufficient funds") ||
+    description.includes("invalid account");
+
+  if (terminalFailure) {
+    return {
+      outcome: "failed",
+      resultCode,
+      resultDescription,
+    };
+  }
+
+  return {
+    outcome: "unknown",
+    resultCode,
+    resultDescription,
   };
-
-  const { error } = await admin
-    .from("payments")
-    .update({
-      processing_fee_snapshot: snapshot,
-    })
-    .eq("id", payment.id)
-    .eq("payment_status", "processing")
-    .eq("external_reference", payment.external_reference);
-
-  if (error) {
-    console.error(
-      "Could not record reconciliation attempt:",
-      {
-        payment_id: payment.id,
-        error: error.message,
-      },
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
-// Mark definitively unsuccessful transaction
+// Request authorization
 // ---------------------------------------------------------------------------
 
-async function markFailed(
-  payment: PaymentRecord,
-  query: QueryResult,
-): Promise<boolean> {
-  const existing =
-    payment.processing_fee_snapshot &&
-    typeof payment.processing_fee_snapshot === "object"
-      ? payment.processing_fee_snapshot
-      : {};
+function isAuthorized(req: Request): boolean {
+  const supplied =
+    req.headers.get("x-reconciliation-secret") || "";
 
-  const snapshot = {
-    ...existing,
-    reconciliation: {
-      last_checked_at: new Date().toISOString(),
-      status: "verified_failed",
-      response_code: query.responseCode,
-      result_code: query.resultCode,
-      result_description: query.resultDescription,
-    },
-  };
-
-  const { data, error } = await admin
-    .from("payments")
-    .update({
-      payment_status: "failed",
-      processing_fee_snapshot: snapshot,
-    })
-    .eq("id", payment.id)
-    .eq("payment_status", "processing")
-    .eq("external_reference", payment.external_reference)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    console.error(
-      "Failed payment update error:",
-      {
-        payment_id: payment.id,
-        error: error.message,
-      },
-    );
-
+  if (!supplied || !RECONCILIATION_SECRET) {
     return false;
   }
 
-  // No updated row means another process may have resolved the payment.
-  return Boolean(data);
+  return constantTimeEqual(
+    supplied,
+    RECONCILIATION_SECRET,
+  );
 }
 
 // ---------------------------------------------------------------------------
-// Verify associated order and amount
-// ---------------------------------------------------------------------------
-
-async function verifyOrder(payment: PaymentRecord): Promise<{
-  valid: boolean;
-  reason?: string;
-}> {
-  const { data: order, error } = await admin
-    .from("marketplace_orders")
-    .select(
-      "id, total_amount, currency, payment_status, order_status",
-    )
-    .eq("id", payment.marketplace_order_id)
-    .maybeSingle();
-
-  if (error || !order) {
-    return {
-      valid: false,
-      reason: "Associated order could not be verified.",
-    };
-  }
-
-  if (
-    payment.currency !== "KES" ||
-    order.currency !== "KES"
-  ) {
-    return {
-      valid: false,
-      reason: "Payment or order currency is not KES.",
-    };
-  }
-
-  const paymentAmount = Number(payment.amount);
-  const orderAmount = Number(order.total_amount);
-
-  if (
-    !Number.isSafeInteger(paymentAmount) ||
-    !Number.isSafeInteger(orderAmount) ||
-    paymentAmount !== orderAmount
-  ) {
-    return {
-      valid: false,
-      reason: "Payment amount does not match order total.",
-    };
-  }
-
-  if (order.order_status === "cancelled") {
-    return {
-      valid: false,
-      reason: "Order is cancelled; manual reconciliation required.",
-    };
-  }
-
-  if (order.payment_status === "paid") {
-    return {
-      valid: false,
-      reason: "Order is already marked paid; investigate payment state.",
-    };
-  }
-
-  return { valid: true };
-}
-
-// ---------------------------------------------------------------------------
-// Reconcile one payment
-// ---------------------------------------------------------------------------
-
-type ReconcileOutcome =
-  | "verified_failed"
-  | "awaiting_callback"
-  | "inconclusive"
-  | "manual_review"
-  | "error";
-
-async function reconcilePayment(
-  payment: PaymentRecord,
-  accessToken: string,
-): Promise<ReconcileOutcome> {
-  try {
-    const orderCheck = await verifyOrder(payment);
-
-    if (!orderCheck.valid) {
-      await recordAttempt(payment, {
-        status: "manual_review",
-        error: orderCheck.reason,
-      });
-
-      return "manual_review";
-    }
-
-    const query = await querySafaricom(
-      payment.external_reference,
-      accessToken,
-    );
-
-    // ResponseCode 0 means the query request was accepted.
-    // ResultCode is the transaction result.
-
-    if (
-      query.responseCode !== "0" ||
-      query.resultCode === ""
-    ) {
-      await recordAttempt(payment, {
-        status: "inconclusive",
-        responseCode: query.responseCode,
-        resultCode: query.resultCode,
-        description: query.resultDescription,
-      });
-
-      return "inconclusive";
-    }
-
-    // Successful STK Query:
-    // Do not mark paid here. File 21 must receive and validate the callback
-    // metadata, including M-Pesa receipt number and amount.
-
-    if (query.resultCode === "0") {
-      await recordAttempt(payment, {
-        status: "awaiting_callback",
-        responseCode: query.responseCode,
-        resultCode: query.resultCode,
-        description: query.resultDescription,
-      });
-
-      return "awaiting_callback";
-    }
-
-    // Nonzero result after an accepted query is treated as a terminal
-    // unsuccessful STK transaction. The payment remains unpaid.
-
-    const updated = await markFailed(payment, query);
-
-    if (!updated) {
-      return "error";
-    }
-
-    return "verified_failed";
-  } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Unknown reconciliation error.";
-
-    console.error(
-      "Payment reconciliation failed:",
-      {
-        payment_id: payment.id,
-        error: message,
-      },
-    );
-
-    await recordAttempt(payment, {
-      status: "retry_required",
-      error: message,
-    });
-
-    return "error";
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Main function
+// Main handler
 // ---------------------------------------------------------------------------
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
-    return response(
-      { success: false, error: "Method not allowed." },
+    return jsonResponse(
+      {
+        success: false,
+        error: "Method not allowed.",
+      },
       405,
     );
   }
 
-  const configurationError = validateConfiguration();
+  if (!configurationIsValid()) {
+    console.error(
+      "Marketplace reconciliation configuration is incomplete.",
+    );
 
-  if (configurationError) {
-    console.error(configurationError);
-
-    return response(
+    return jsonResponse(
       {
         success: false,
         error: "Reconciliation service is not configured.",
@@ -677,117 +352,247 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // -------------------------------------------------------------------------
-  // 1. Authenticate scheduled invocation
-  // -------------------------------------------------------------------------
-
-  const suppliedSecret =
-    req.headers.get("x-reconciliation-secret") ?? "";
-
-  if (
-    !suppliedSecret ||
-    !constantTimeEqual(
-      RECONCILIATION_SECRET,
-      suppliedSecret,
-    )
-  ) {
-    return response(
-      { success: false, error: "Unauthorized." },
+  if (!isAuthorized(req)) {
+    return jsonResponse(
+      {
+        success: false,
+        error: "Unauthorized.",
+      },
       401,
     );
   }
 
   try {
     // -----------------------------------------------------------------------
-    // 2. Load eligible payments
+    // 1. Validate optional batch size
     // -----------------------------------------------------------------------
 
-    const payments = await loadPayments();
+    const rawBody = await req.text();
 
-    if (payments.length === 0) {
-      return response({
+    if (new TextEncoder().encode(rawBody).length > 4096) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "Request is too large.",
+        },
+        413,
+      );
+    }
+
+    let body: Record<string, unknown> = {};
+
+    if (rawBody.trim()) {
+      const parsed: unknown = JSON.parse(rawBody);
+
+      if (!isObject(parsed)) {
+        return jsonResponse(
+          {
+            success: false,
+            error: "Invalid request body.",
+          },
+          400,
+        );
+      }
+
+      body = parsed;
+    }
+
+    const requestedLimit = safeNumber(body.limit) ?? 20;
+
+    const limit = Math.max(
+      1,
+      Math.min(MAX_BATCH_SIZE, Math.floor(requestedLimit)),
+    );
+
+    // -----------------------------------------------------------------------
+    // 2. Find stale unresolved M-Pesa payment attempts
+    //
+    // Never reconcile records outside the configured age window.
+    // -----------------------------------------------------------------------
+
+    const oldestAllowed = new Date(
+      Date.now() - MAX_AGE_HOURS * 60 * 60 * 1000,
+    ).toISOString();
+
+    const newestAllowed = new Date(
+      Date.now() - MIN_AGE_MINUTES * 60 * 1000,
+    ).toISOString();
+
+    const { data: payments, error: paymentError } =
+      await admin
+        .from("payments")
+        .select(
+          [
+            "id",
+            "marketplace_order_id",
+            "user_id",
+            "amount",
+            "currency",
+            "payment_method",
+            "payment_status",
+            "external_reference",
+            "created_at",
+          ].join(","),
+        )
+        .eq("payment_method", "mpesa")
+        .eq("payment_status", "processing")
+        .not("marketplace_order_id", "is", null)
+        .not("external_reference", "is", null)
+        .gte("created_at", oldestAllowed)
+        .lte("created_at", newestAllowed)
+        .order("created_at", { ascending: true })
+        .limit(limit);
+
+    if (paymentError) {
+      console.error(
+        "Marketplace reconciliation payment lookup failed:",
+        paymentError.message,
+      );
+
+      return jsonResponse(
+        {
+          success: false,
+          error: "Unable to retrieve unresolved payments.",
+        },
+        500,
+      );
+    }
+
+    if (!payments || payments.length === 0) {
+      return jsonResponse({
         success: true,
-        message: "No eligible payments require reconciliation.",
+        message: "No eligible unresolved marketplace payments found.",
         processed: 0,
-        verified_failed: 0,
-        awaiting_callback: 0,
-        inconclusive: 0,
-        manual_review: 0,
-        errors: 0,
+        results: [],
+        checked_at: new Date().toISOString(),
       });
     }
 
     // -----------------------------------------------------------------------
-    // 3. Obtain one OAuth token for this batch
+    // 3. Obtain Daraja access token once per batch
     // -----------------------------------------------------------------------
 
     const accessToken = await getAccessToken();
 
     // -----------------------------------------------------------------------
-    // 4. Reconcile sequentially to avoid unnecessary Daraja request bursts
+    // 4. Verify each payment against its order and Daraja
     // -----------------------------------------------------------------------
 
-    const summary = {
-      processed: 0,
-      verified_failed: 0,
-      awaiting_callback: 0,
-      inconclusive: 0,
-      manual_review: 0,
-      errors: 0,
-    };
+    const results: Array<Record<string, unknown>> = [];
 
     for (const payment of payments) {
-      const outcome = await reconcilePayment(
-        payment,
-        accessToken,
-      );
+      const result: Record<string, unknown> = {
+        payment_id: payment.id,
+        order_id: payment.marketplace_order_id,
+        outcome: "unknown",
+        action: "none",
+      };
 
-      summary.processed++;
+      try {
+        const checkoutRequestId =
+          String(payment.external_reference ?? "").trim();
 
-      switch (outcome) {
-        case "verified_failed":
-          summary.verified_failed++;
-          break;
+        if (!checkoutRequestId) {
+          result.outcome = "unknown";
+          result.reason = "Missing Daraja checkout reference.";
+          results.push(result);
+          continue;
+        }
 
-        case "awaiting_callback":
-          summary.awaiting_callback++;
-          break;
+        const { data: order, error: orderError } = await admin
+          .from("marketplace_orders")
+          .select(
+            "id,customer_user_id,total_amount,currency,payment_status,order_status",
+          )
+          .eq("id", payment.marketplace_order_id)
+          .eq("customer_user_id", payment.user_id)
+          .maybeSingle();
 
-        case "inconclusive":
-          summary.inconclusive++;
-          break;
+        if (orderError || !order) {
+          result.outcome = "unknown";
+          result.reason = "Order ownership or order lookup could not be verified.";
+          results.push(result);
+          continue;
+        }
 
-        case "manual_review":
-          summary.manual_review++;
-          break;
+        const orderAmount = Number(order.total_amount);
+        const paymentAmount = Number(payment.amount);
 
-        case "error":
-          summary.errors++;
-          break;
+        const amountMatches =
+          Number.isFinite(orderAmount) &&
+          Number.isFinite(paymentAmount) &&
+          orderAmount === paymentAmount;
+
+        const currencyMatches =
+          String(order.currency ?? "").toUpperCase() ===
+          String(payment.currency ?? "").toUpperCase();
+
+        if (!amountMatches || !currencyMatches) {
+          result.outcome = "reconciliation_required";
+          result.reason = "Order and payment amount or currency mismatch.";
+          results.push(result);
+          continue;
+        }
+
+        const daraja = await queryStkStatus(
+          accessToken,
+          checkoutRequestId,
+        );
+
+        if (daraja.outcome === "success") {
+          result.outcome = "daraja_success_requires_callback_verification";
+          result.reason =
+            "Daraja STK Query returned success. Verify the callback transaction details and receipt before updating the order.";
+          result.action = "manual_or_callback_verification_required";
+        } else if (daraja.outcome === "failed") {
+          result.outcome = "daraja_terminal_failure";
+          result.reason =
+            "Daraja returned a recognized terminal failure. Verify transaction history before any database update.";
+          result.action = "manual_review_required";
+        } else {
+          result.outcome = "pending_or_inconclusive";
+          result.reason =
+            "Daraja did not provide a conclusive terminal result.";
+        }
+
+        result.daraja_result_code = daraja.resultCode;
+      } catch (error) {
+        result.outcome = "unknown";
+        result.reason =
+          error instanceof Error
+            ? error.message
+            : "Unexpected reconciliation error.";
       }
+
+      results.push(result);
     }
 
-    console.info("Marketplace reconciliation completed:", {
-      ...summary,
-      batch_size: payments.length,
-      environment: MPESA_ENVIRONMENT,
-    });
+    // -----------------------------------------------------------------------
+    // 5. Return verification results
+    //
+    // No payment or order records have been modified.
+    // -----------------------------------------------------------------------
 
-    return response({
+    return jsonResponse({
       success: true,
-      message: "Marketplace reconciliation batch completed.",
-      ...summary,
+      mode: "verification_only",
+      processed: results.length,
+      updated_records: 0,
+      results,
+      checked_at: new Date().toISOString(),
     });
   } catch (error) {
     console.error(
-      "Reconciliation service error:",
-      error instanceof Error ? error.message : "Unknown error",
+      "Marketplace reconciliation error:",
+      error instanceof Error
+        ? error.message
+        : "Unknown error",
     );
 
-    return response(
+    return jsonResponse(
       {
         success: false,
-        error: "Reconciliation batch could not be completed.",
+        error: "Marketplace payment reconciliation failed.",
       },
       500,
     );
