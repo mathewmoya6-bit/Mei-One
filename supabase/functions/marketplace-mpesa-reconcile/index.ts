@@ -1,3 +1,4 @@
+
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // ============================================================================
@@ -6,18 +7,14 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // File:
 // supabase/functions/marketplace-mpesa-reconcile/index.ts
 //
-// Purpose:
-// - Authenticate scheduled reconciliation requests using a private secret.
-// - Find stale marketplace M-Pesa payment attempts.
-// - Query Safaricom Daraja STK status.
-// - Verify amount and transaction identity.
-// - Never treat an inconclusive result as successful.
-// - Avoid automatically marking an order paid.
+// Mode: VERIFICATION ONLY
 //
-// IMPORTANT:
-// This implementation is intentionally verification-only.
-// It does not update payments or marketplace orders.
-// A verified success is returned for controlled downstream processing.
+// - Authenticates private reconciliation requests.
+// - Finds eligible unresolved marketplace M-Pesa payments.
+// - Checks order ownership, amount and currency.
+// - Queries Safaricom Daraja STK status.
+// - Never marks payments or orders as paid.
+// - Never assumes STK Query success proves receipt ownership.
 // ============================================================================
 
 // ---------------------------------------------------------------------------
@@ -25,6 +22,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // ---------------------------------------------------------------------------
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+
 const SUPABASE_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
@@ -43,36 +41,49 @@ const MPESA_SHORTCODE =
 const MPESA_ENVIRONMENT =
   (Deno.env.get("MPESA_ENVIRONMENT") || "production").toLowerCase();
 
-const MPESA_TRANSACTION_TYPE =
-  Deno.env.get("MPESA_TRANSACTION_TYPE") ?? "";
-
 const RECONCILIATION_SECRET =
   Deno.env.get("RECONCILIATION_SECRET") ?? "";
 
 const MAX_BATCH_SIZE = 50;
+const DEFAULT_BATCH_SIZE = 20;
 const MIN_AGE_MINUTES = 5;
 const MAX_AGE_HOURS = 48;
-
-const admin = createClient(
-  SUPABASE_URL,
-  SUPABASE_SERVICE_ROLE_KEY,
-  {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  },
-);
-
-// ---------------------------------------------------------------------------
-// Daraja endpoints
-// ---------------------------------------------------------------------------
 
 const DARAJA_BASE_URL =
   MPESA_ENVIRONMENT === "production"
     ? "https://api.safaricom.co.ke"
     : "https://sandbox.safaricom.co.ke";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+interface StkQueryResult {
+  outcome: "success" | "unknown";
+  resultCode: string | null;
+  resultDescription: string | null;
+}
+
+interface PaymentRow {
+  id: string;
+  marketplace_order_id: string | null;
+  user_id: string | null;
+  amount: number | string;
+  currency: string | null;
+  payment_method: string | null;
+  payment_status: string | null;
+  external_reference: string | null;
+  created_at: string;
+}
+
+interface ReconciliationResult {
+  payment_id: string;
+  order_id: string | null;
+  outcome: string;
+  action: string;
+  reason?: string;
+  daraja_result_code?: string | null;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -100,10 +111,46 @@ function configurationIsValid(): boolean {
     MPESA_CONSUMER_SECRET &&
     MPESA_PASSKEY &&
     MPESA_SHORTCODE &&
-    MPESA_TRANSACTION_TYPE &&
-    RECONCILIATION_SECRET &&
+    RECONCILIATION_SECRET.length >= 32 &&
     /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(SUPABASE_URL) &&
-    ["production", "sandbox"].includes(MPESA_ENVIRONMENT),
+    /^\d{5,7}$/.test(MPESA_SHORTCODE) &&
+    ["production", "sandbox"].includes(MPESA_ENVIRONMENT)
+  );
+}
+
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return Boolean(value) &&
+    typeof value === "object" &&
+    !Array.isArray(value);
+}
+
+function safeNumber(value: unknown): number | null {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ""
+  ) {
+    return null;
+  }
+
+  const result = Number(value);
+
+  return Number.isFinite(result) ? result : null;
+}
+
+function amountsMatch(a: unknown, b: unknown): boolean {
+  const left = safeNumber(a);
+  const right = safeNumber(b);
+
+  if (left === null || right === null) {
+    return false;
+  }
+
+  return (
+    Math.round(left * 100) ===
+    Math.round(right * 100)
   );
 }
 
@@ -122,29 +169,47 @@ function constantTimeEqual(a: string, b: string): boolean {
   return difference === 0;
 }
 
-function normalizePhone(value: unknown): string | null {
-  const digits = String(value ?? "").replace(/\D/g, "");
+// ---------------------------------------------------------------------------
+// Safaricom timestamp
+//
+// Safaricom Daraja STK password timestamps use the local transaction
+// time format YYYYMMDDHHmmss. Kenya uses Africa/Nairobi (UTC+3).
+// ---------------------------------------------------------------------------
 
-  if (/^2547\d{8}$/.test(digits)) return digits;
-  if (/^2541\d{8}$/.test(digits)) return digits;
-  if (/^07\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
-  if (/^01\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
-  if (/^7\d{8}$/.test(digits)) return `254${digits}`;
-  if (/^1\d{8}$/.test(digits)) return `254${digits}`;
+function getSafaricomTimestamp(): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Nairobi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
 
-  return null;
+  const values: Record<string, string> = {};
+
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = part.value;
+    }
+  }
+
+  return (
+    values.year +
+    values.month +
+    values.day +
+    values.hour +
+    values.minute +
+    values.second
+  );
 }
 
-function safeNumber(value: unknown): number | null {
-  const result = Number(value);
-
-  return Number.isFinite(result) ? result : null;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) &&
-    typeof value === "object" &&
-    !Array.isArray(value);
+function getStkPassword(timestamp: string): string {
+  return btoa(
+    `${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -185,48 +250,14 @@ async function getAccessToken(): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// STK password
-// ---------------------------------------------------------------------------
-
-function getTimestamp(): string {
-  const date = new Date();
-
-  return [
-    date.getUTCFullYear(),
-    String(date.getUTCMonth() + 1).padStart(2, "0"),
-    String(date.getUTCDate()).padStart(2, "0"),
-    String(date.getUTCHours()).padStart(2, "0"),
-    String(date.getUTCMinutes()).padStart(2, "0"),
-    String(date.getUTCSeconds()).padStart(2, "0"),
-  ].join("");
-}
-
-function getStkPassword(timestamp: string): string {
-  return btoa(
-    `${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`,
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Daraja STK Query
 // ---------------------------------------------------------------------------
-
-interface StkQueryResult {
-  outcome:
-    | "success"
-    | "failed"
-    | "pending"
-    | "unknown";
-
-  resultCode: string | null;
-  resultDescription: string | null;
-}
 
 async function queryStkStatus(
   accessToken: string,
   checkoutRequestId: string,
 ): Promise<StkQueryResult> {
-  const timestamp = getTimestamp();
+  const timestamp = getSafaricomTimestamp();
 
   const response = await fetch(
     `${DARAJA_BASE_URL}/mpesa/stkpushquery/v1/query`,
@@ -258,7 +289,7 @@ async function queryStkStatus(
 
   const resultCode =
     result.ResultCode === undefined ||
-      result.ResultCode === null
+    result.ResultCode === null
       ? null
       : String(result.ResultCode);
 
@@ -275,29 +306,8 @@ async function queryStkStatus(
     };
   }
 
-  // A non-zero ResultCode is not automatically proof of a failed
-  // customer transaction. Only explicitly recognized terminal
-  // results may be treated as failures.
-  //
-  // Daraja may return transient errors for requests that are not
-  // yet available for querying. Such responses remain inconclusive.
-
-  const description = (resultDescription || "").toLowerCase();
-
-  const terminalFailure =
-    description.includes("cancelled by user") ||
-    description.includes("request cancelled") ||
-    description.includes("insufficient funds") ||
-    description.includes("invalid account");
-
-  if (terminalFailure) {
-    return {
-      outcome: "failed",
-      resultCode,
-      resultDescription,
-    };
-  }
-
+  // Do not infer a final customer payment failure from an arbitrary
+  // non-zero result code or description. Treat it as inconclusive.
   return {
     outcome: "unknown",
     resultCode,
@@ -362,9 +372,22 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  // Create the privileged client only after validating configuration.
+  const admin = createClient(
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    },
+  );
+
   try {
     // -----------------------------------------------------------------------
-    // 1. Validate optional batch size
+    // 1. Validate request body
     // -----------------------------------------------------------------------
 
     const rawBody = await req.text();
@@ -382,7 +405,19 @@ Deno.serve(async (req: Request) => {
     let body: Record<string, unknown> = {};
 
     if (rawBody.trim()) {
-      const parsed: unknown = JSON.parse(rawBody);
+      let parsed: unknown;
+
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        return jsonResponse(
+          {
+            success: false,
+            error: "Invalid JSON request body.",
+          },
+          400,
+        );
+      }
 
       if (!isObject(parsed)) {
         return jsonResponse(
@@ -397,17 +432,18 @@ Deno.serve(async (req: Request) => {
       body = parsed;
     }
 
-    const requestedLimit = safeNumber(body.limit) ?? 20;
+    const requestedLimit = safeNumber(body.limit);
 
     const limit = Math.max(
       1,
-      Math.min(MAX_BATCH_SIZE, Math.floor(requestedLimit)),
+      Math.min(
+        MAX_BATCH_SIZE,
+        Math.floor(requestedLimit ?? DEFAULT_BATCH_SIZE),
+      ),
     );
 
     // -----------------------------------------------------------------------
-    // 2. Find stale unresolved M-Pesa payment attempts
-    //
-    // Never reconcile records outside the configured age window.
+    // 2. Find eligible unresolved M-Pesa attempts
     // -----------------------------------------------------------------------
 
     const oldestAllowed = new Date(
@@ -418,30 +454,29 @@ Deno.serve(async (req: Request) => {
       Date.now() - MIN_AGE_MINUTES * 60 * 1000,
     ).toISOString();
 
-    const { data: payments, error: paymentError } =
-      await admin
-        .from("payments")
-        .select(
-          [
-            "id",
-            "marketplace_order_id",
-            "user_id",
-            "amount",
-            "currency",
-            "payment_method",
-            "payment_status",
-            "external_reference",
-            "created_at",
-          ].join(","),
-        )
-        .eq("payment_method", "mpesa")
-        .eq("payment_status", "processing")
-        .not("marketplace_order_id", "is", null)
-        .not("external_reference", "is", null)
-        .gte("created_at", oldestAllowed)
-        .lte("created_at", newestAllowed)
-        .order("created_at", { ascending: true })
-        .limit(limit);
+    const { data, error: paymentError } = await admin
+      .from("payments")
+      .select(
+        [
+          "id",
+          "marketplace_order_id",
+          "user_id",
+          "amount",
+          "currency",
+          "payment_method",
+          "payment_status",
+          "external_reference",
+          "created_at",
+        ].join(","),
+      )
+      .eq("payment_method", "mpesa")
+      .eq("payment_status", "processing")
+      .not("marketplace_order_id", "is", null)
+      .not("external_reference", "is", null)
+      .gte("created_at", oldestAllowed)
+      .lte("created_at", newestAllowed)
+      .order("created_at", { ascending: true })
+      .limit(limit);
 
     if (paymentError) {
       console.error(
@@ -458,30 +493,34 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    if (!payments || payments.length === 0) {
+    const payments = (data ?? []) as PaymentRow[];
+
+    if (payments.length === 0) {
       return jsonResponse({
         success: true,
+        mode: "verification_only",
         message: "No eligible unresolved marketplace payments found.",
         processed: 0,
+        updated_records: 0,
         results: [],
         checked_at: new Date().toISOString(),
       });
     }
 
     // -----------------------------------------------------------------------
-    // 3. Obtain Daraja access token once per batch
+    // 3. Obtain one Daraja token for the batch
     // -----------------------------------------------------------------------
 
     const accessToken = await getAccessToken();
 
     // -----------------------------------------------------------------------
-    // 4. Verify each payment against its order and Daraja
+    // 4. Check each payment and its associated order
     // -----------------------------------------------------------------------
 
-    const results: Array<Record<string, unknown>> = [];
+    const results: ReconciliationResult[] = [];
 
     for (const payment of payments) {
-      const result: Record<string, unknown> = {
+      const result: ReconciliationResult = {
         payment_id: payment.id,
         order_id: payment.marketplace_order_id,
         outcome: "unknown",
@@ -493,8 +532,14 @@ Deno.serve(async (req: Request) => {
           String(payment.external_reference ?? "").trim();
 
         if (!checkoutRequestId) {
-          result.outcome = "unknown";
           result.reason = "Missing Daraja checkout reference.";
+          results.push(result);
+          continue;
+        }
+
+        if (!payment.user_id || !payment.marketplace_order_id) {
+          result.reason =
+            "Payment is missing its customer or marketplace order reference.";
           results.push(result);
           continue;
         }
@@ -502,62 +547,98 @@ Deno.serve(async (req: Request) => {
         const { data: order, error: orderError } = await admin
           .from("marketplace_orders")
           .select(
-            "id,customer_user_id,total_amount,currency,payment_status,order_status",
+            [
+              "id",
+              "customer_user_id",
+              "total_amount",
+              "currency",
+              "payment_status",
+              "order_status",
+            ].join(","),
           )
           .eq("id", payment.marketplace_order_id)
           .eq("customer_user_id", payment.user_id)
           .maybeSingle();
 
         if (orderError || !order) {
-          result.outcome = "unknown";
-          result.reason = "Order ownership or order lookup could not be verified.";
-          results.push(result);
-          continue;
-        }
-
-        const orderAmount = Number(order.total_amount);
-        const paymentAmount = Number(payment.amount);
-
-        const amountMatches =
-          Number.isFinite(orderAmount) &&
-          Number.isFinite(paymentAmount) &&
-          orderAmount === paymentAmount;
-
-        const currencyMatches =
-          String(order.currency ?? "").toUpperCase() ===
-          String(payment.currency ?? "").toUpperCase();
-
-        if (!amountMatches || !currencyMatches) {
           result.outcome = "reconciliation_required";
-          result.reason = "Order and payment amount or currency mismatch.";
+          result.reason =
+            "Order ownership or order lookup could not be verified.";
           results.push(result);
           continue;
         }
+
+        // Never treat an already-paid order as an ordinary outstanding
+        // transaction. This requires an audit, not automatic processing.
+        if (order.payment_status === "paid") {
+          result.outcome = "reconciliation_required";
+          result.reason =
+            "The order is already marked paid while this attempt remains processing.";
+          result.action = "manual_review_required";
+          results.push(result);
+          continue;
+        }
+
+        if (
+          ["cancelled", "canceled"].includes(
+            String(order.order_status ?? "").toLowerCase(),
+          )
+        ) {
+          result.outcome = "reconciliation_required";
+          result.reason =
+            "The marketplace order is cancelled.";
+          result.action = "manual_review_required";
+          results.push(result);
+          continue;
+        }
+
+        if (
+          String(payment.currency ?? "").toUpperCase() !== "KES" ||
+          String(order.currency ?? "").toUpperCase() !== "KES"
+        ) {
+          result.outcome = "reconciliation_required";
+          result.reason = "Payment or order currency is not KES.";
+          results.push(result);
+          continue;
+        }
+
+        if (!amountsMatch(payment.amount, order.total_amount)) {
+          result.outcome = "reconciliation_required";
+          result.reason =
+            "Order and payment amount do not match.";
+          results.push(result);
+          continue;
+        }
+
+        // -------------------------------------------------------------------
+        // 5. Query Safaricom
+        // -------------------------------------------------------------------
 
         const daraja = await queryStkStatus(
           accessToken,
           checkoutRequestId,
         );
 
+        result.daraja_result_code = daraja.resultCode;
+
         if (daraja.outcome === "success") {
-          result.outcome = "daraja_success_requires_callback_verification";
+          result.outcome =
+            "daraja_success_requires_callback_verification";
+
           result.reason =
-            "Daraja STK Query returned success. Verify the callback transaction details and receipt before updating the order.";
-          result.action = "manual_or_callback_verification_required";
-        } else if (daraja.outcome === "failed") {
-          result.outcome = "daraja_terminal_failure";
-          result.reason =
-            "Daraja returned a recognized terminal failure. Verify transaction history before any database update.";
-          result.action = "manual_review_required";
+            "Daraja STK Query returned success. A genuine transaction receipt and matching callback evidence are still required.";
+
+          result.action =
+            "manual_or_callback_verification_required";
         } else {
           result.outcome = "pending_or_inconclusive";
-          result.reason =
-            "Daraja did not provide a conclusive terminal result.";
-        }
 
-        result.daraja_result_code = daraja.resultCode;
+          result.reason =
+            "Daraja did not provide a conclusive successful result. No payment or order changes were made.";
+        }
       } catch (error) {
         result.outcome = "unknown";
+
         result.reason =
           error instanceof Error
             ? error.message
@@ -568,9 +649,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // -----------------------------------------------------------------------
-    // 5. Return verification results
-    //
-    // No payment or order records have been modified.
+    // 6. Return verification results only
     // -----------------------------------------------------------------------
 
     return jsonResponse({
