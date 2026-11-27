@@ -1,488 +1,424 @@
 
 /*
- * MEI One Marketplace
+ * MEI ONE MARKETPLACE — SECURE CHECKOUT BRIDGE
  * File: public/js/marketplace-checkout.js
  *
- * Customer checkout and order submission.
+ * Integrates the existing marketplace-commerce.js cart
+ * with the database RPC:
  *
- * Requires:
- *   - Supabase client from js/config.js and js/supabase.js
- *   - SQL function: public.mei_create_marketplace_order
- *   - Checkout form IDs from marketplace.html
+ *   mei_create_marketplace_order
  *
- * Security:
- *   - No client-submitted prices or totals.
- *   - No service-role key.
- *   - Customer identity is verified by Supabase.
- *   - Order totals are calculated by the database.
- *   - Does not mark payments as paid.
+ * Cart storage:
+ *   mei_one_marketplace_cart_v1
+ *
+ * Expected cart format:
+ *   {
+ *     "PRODUCT_UUID": { "qty": 2 },
+ *     "ANOTHER_PRODUCT_UUID": { "qty": 1 }
+ *   }
+ *
+ * The database calculates prices, validates stock and
+ * creates the order. The browser never supplies prices.
  */
 
 (() => {
   "use strict";
 
-  const CONFIG = {
-    rpcName: "mei_create_marketplace_order",
+  const CART_KEY = "mei_one_marketplace_cart_v1";
+  const RPC_NAME = "mei_create_marketplace_order";
+  const ORDERS_PAGE = "marketplace-orders.html";
 
-    // The cart key used by this checkout integration.
-    cartStorageKey: "mei_marketplace_cart",
+  let supabase = null;
+  let submitting = false;
 
-    // Existing MEI One pages.
-    ordersPage: "marketplace-orders.html",
-    marketplacePage: "marketplace.html",
-    accountPage: "customer-dashboard.html"
-  };
+  const $ = (id) => document.getElementById(id);
 
-  const state = {
-    client: null,
-    user: null,
-    submitting: false,
-    cart: []
-  };
-
-  const el = {};
-
-  function getElement(id) {
-    return document.getElementById(id);
+  function getClient() {
+    return (
+      window.MEI_SUPABASE ||
+      window.supabaseClient ||
+      window.MEISupabase ||
+      null
+    );
   }
 
-  function cacheElements() {
-    [
-      "checkoutForm",
-      "deliveryAddress",
-      "deliveryPhone",
-      "orderNotes",
-      "checkoutTotal",
-      "checkoutNotice",
-      "placeOrder",
-      "cartMessage",
-      "cartItems",
-      "cartCount",
-      "cartSubtotal"
-    ].forEach((id) => {
-      el[id] = getElement(id);
-    });
-  }
+  function showNotice(message, type = "error") {
+    const notice = $("checkoutNotice");
 
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (char) => {
-      const entities = {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      };
-
-      return entities[char];
-    });
-  }
-
-  function showNotice(message, type = "info") {
-    const target = el.checkoutNotice || el.cartMessage;
-
-    if (!target) {
+    if (!notice) {
       window.alert(message);
       return;
     }
 
-    target.textContent = message;
-    target.hidden = false;
-    target.dataset.type = type;
-    target.setAttribute("role", type === "error" ? "alert" : "status");
+    notice.textContent = message;
+    notice.className = `notice ${type}`;
+    notice.hidden = false;
+    notice.setAttribute(
+      "role",
+      type === "error" ? "alert" : "status"
+    );
   }
 
-  function hideNotice() {
-    [el.checkoutNotice, el.cartMessage].forEach((target) => {
-      if (!target) return;
+  function clearNotice() {
+    const notice = $("checkoutNotice");
 
-      target.textContent = "";
-      target.hidden = true;
-      delete target.dataset.type;
-    });
+    if (!notice) return;
+
+    notice.textContent = "";
+    notice.className = "notice";
+    notice.hidden = false;
   }
 
-  function setSubmitting(submitting) {
-    state.submitting = submitting;
+  function setButtonState(isBusy) {
+    const button = $("placeOrder");
 
-    if (el.placeOrder) {
-      el.placeOrder.disabled = submitting;
-      el.placeOrder.textContent = submitting
-        ? "Placing order..."
-        : "Place order";
-    }
+    if (!button) return;
+
+    button.disabled = isBusy;
+    button.textContent = isBusy
+      ? "Creating your order..."
+      : "Place order";
   }
 
   function readCart() {
-    /*
-     * Preferred integration:
-     *   window.MEI_MARKETPLACE_CART
-     *
-     * Supported formats:
-     *   [{ product_id: "...", quantity: 2 }]
-     *   [{ id: "...", quantity: 2 }]
-     *   { items: [...] }
-     *
-     * The localStorage key below is the standard checkout
-     * storage key. If File 3 uses another key, update the
-     * integration there or configure this key accordingly.
-     */
+    let stored;
 
-    let source = window.MEI_MARKETPLACE_CART;
-
-    if (!source) {
-      try {
-        const stored = localStorage.getItem(CONFIG.cartStorageKey);
-
-        if (stored) {
-          source = JSON.parse(stored);
-        }
-      } catch (error) {
-        console.warn("Could not read marketplace cart:", error);
-      }
+    try {
+      stored = JSON.parse(
+        localStorage.getItem(CART_KEY) || "{}"
+      );
+    } catch (error) {
+      console.error("Invalid marketplace cart:", error);
+      throw new Error(
+        "Your shopping cart could not be read. Please refresh the page."
+      );
     }
 
-    if (source && !Array.isArray(source) && Array.isArray(source.items)) {
-      source = source.items;
+    if (
+      !stored ||
+      typeof stored !== "object" ||
+      Array.isArray(stored)
+    ) {
+      throw new Error("Your shopping cart is invalid.");
     }
 
-    if (!Array.isArray(source)) {
-      return [];
-    }
+    return stored;
+  }
 
-    return source
-      .map((item) => {
-        const productId = item?.product_id || item?.id;
-        const quantity = Number(item?.quantity);
+  function getOrderItems() {
+    const cart = readCart();
+
+    const items = Object.entries(cart).map(
+      ([productId, item]) => {
+        const quantity = Number(item?.qty);
 
         if (
-          typeof productId !== "string" ||
-          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId) ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)
+        ) {
+          throw new Error(
+            "A product in your cart has an invalid identifier."
+          );
+        }
+
+        if (
           !Number.isSafeInteger(quantity) ||
           quantity < 1 ||
           quantity > 10000
         ) {
-          return null;
+          throw new Error(
+            "A product in your cart has an invalid quantity."
+          );
         }
 
         return {
           product_id: productId,
           quantity
         };
-      })
-      .filter(Boolean);
+      }
+    );
+
+    if (!items.length) {
+      throw new Error(
+        "Your shopping cart is empty. Add products before checkout."
+      );
+    }
+
+    return items;
   }
 
-  function refreshCart() {
-    state.cart = readCart();
+  function validateDeliveryDetails() {
+    const address = $("deliveryAddress")?.value?.trim() || "";
+    const phone = $("deliveryPhone")?.value?.trim() || "";
+    const notes = $("orderNotes")?.value?.trim() || "";
 
-    return state.cart;
+    if (address.length < 8 || address.length > 1000) {
+      throw new Error(
+        "Please enter a complete delivery address."
+      );
+    }
+
+    if (phone.length < 7 || phone.length > 30) {
+      throw new Error(
+        "Please enter a valid delivery phone number."
+      );
+    }
+
+    if (notes.length > 1000) {
+      throw new Error(
+        "Order notes cannot exceed 1,000 characters."
+      );
+    }
+
+    return {
+      address,
+      phone,
+      notes: notes || null
+    };
   }
 
-  function clearCart() {
-    try {
-      localStorage.removeItem(CONFIG.cartStorageKey);
-    } catch (error) {
-      console.warn("Could not clear marketplace cart:", error);
+  function safeText(value) {
+    return String(value ?? "").replace(
+      /[&<>"']/g,
+      (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[character]
+    );
+  }
+
+  function displaySuccess(order) {
+    const notice = $("checkoutNotice");
+
+    const orderNumber =
+      order?.order_number ||
+      order?.id ||
+      "Order created";
+
+    const total = Number(order?.total_amount);
+
+    const totalText = Number.isFinite(total)
+      ? new Intl.NumberFormat("en-KE", {
+          style: "currency",
+          currency: order?.currency || "KES"
+        }).format(total)
+      : "Confirmed in your order details";
+
+    if (notice) {
+      notice.className = "notice success";
+      notice.hidden = false;
+      notice.setAttribute("role", "status");
+
+      notice.innerHTML = `
+        <strong>Your order has been created successfully.</strong>
+        <p>Order number: ${safeText(orderNumber)}</p>
+        <p>Order total: ${safeText(totalText)}</p>
+        <p>Payment status: Awaiting payment.</p>
+        <a href="${ORDERS_PAGE}">View your orders</a>
+      `;
+    }
+
+    const button = $("placeOrder");
+
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Order created";
+    }
+
+    const form = $("checkoutForm");
+
+    if (form) {
+      form.reset();
     }
 
     /*
-     * Also clear the optional shared cart object if File 3
-     * exposes it as a mutable array.
+     * Notify other MEI One components.
      */
-    if (Array.isArray(window.MEI_MARKETPLACE_CART)) {
-      window.MEI_MARKETPLACE_CART.length = 0;
-    } else if (
-      window.MEI_MARKETPLACE_CART &&
-      Array.isArray(window.MEI_MARKETPLACE_CART.items)
-    ) {
-      window.MEI_MARKETPLACE_CART.items.length = 0;
-    }
-
-    state.cart = [];
-
     window.dispatchEvent(
       new CustomEvent("mei:cart-updated", {
         detail: { items: [] }
       })
     );
-  }
 
-  function validateCheckout() {
-    refreshCart();
-
-    if (!state.user) {
-      return "Please sign in before placing an order.";
-    }
-
-    if (!state.cart.length) {
-      return "Your shopping cart is empty.";
-    }
-
-    const address = String(el.deliveryAddress?.value || "").trim();
-    const phone = String(el.deliveryPhone?.value || "").trim();
-    const notes = String(el.orderNotes?.value || "").trim();
-
-    if (address.length < 5 || address.length > 1000) {
-      return "Enter a valid delivery address.";
-    }
-
-    if (phone.length < 7 || phone.length > 30) {
-      return "Enter a valid delivery phone number.";
-    }
-
-    if (notes.length > 1000) {
-      return "Order notes must not exceed 1,000 characters.";
-    }
-
-    return null;
-  }
-
-  function getCheckoutPayload() {
-    return {
-      p_items: state.cart.map((item) => ({
-        product_id: item.product_id,
-        quantity: item.quantity
-      })),
-
-      p_delivery_address: String(
-        el.deliveryAddress.value
-      ).trim(),
-
-      p_delivery_phone: String(
-        el.deliveryPhone.value
-      ).trim(),
-
-      p_customer_notes: String(
-        el.orderNotes?.value || ""
-      ).trim() || null
-    };
-  }
-
-  function getRpcResult(data) {
-    /*
-     * PostgreSQL jsonb RPC results are normally returned
-     * as an object. This also supports an array wrapper.
-     */
-    if (Array.isArray(data)) {
-      return data[0] || null;
-    }
-
-    return data;
-  }
-
-  function displayOrderConfirmation(order) {
-    const orderNumber = order?.order_number || "Created successfully";
-    const total = Number(order?.total_amount);
-
-    const formattedTotal = Number.isFinite(total)
-      ? new Intl.NumberFormat("en-KE", {
-          style: "currency",
-          currency: order?.currency || "KES"
-        }).format(total)
-      : "Amount confirmed by marketplace";
-
-    const target = el.checkoutNotice || el.cartMessage;
-
-    if (target) {
-      target.innerHTML = `
-        <div class="mei-checkout-success">
-          <strong>Order placed successfully!</strong>
-          <p>Order number: ${escapeHTML(orderNumber)}</p>
-          <p>Total: ${escapeHTML(formattedTotal)}</p>
-          <p>Payment status: Awaiting payment</p>
-          <a href="${CONFIG.ordersPage}" class="mei-checkout-order-link">
-            View your orders
-          </a>
-        </div>
-      `;
-
-      target.hidden = false;
-      target.dataset.type = "success";
-      target.setAttribute("role", "status");
-    } else {
-      window.alert(
-        `Order placed successfully.\nOrder number: ${orderNumber}\nTotal: ${formattedTotal}`
-      );
-    }
+    window.dispatchEvent(
+      new CustomEvent("mei:order-created", {
+        detail: {
+          orderId: order?.id || null,
+          orderNumber
+        }
+      })
+    );
 
     /*
-     * Close checkout only after the server confirms success.
+     * The order is saved. Navigate to order history
+     * after allowing the customer to see confirmation.
      */
-    const modal = getElement("checkoutModal");
-
-    if (modal) {
-      modal.hidden = true;
-      modal.setAttribute("aria-hidden", "true");
-    }
-
-    const drawer = getElement("cartDrawer");
-
-    if (drawer) {
-      drawer.classList.remove("open");
-      drawer.setAttribute("aria-hidden", "true");
-    }
+    window.setTimeout(() => {
+      window.location.href = ORDERS_PAGE;
+    }, 2500);
   }
 
-  async function placeOrder(event) {
-    if (event) {
-      event.preventDefault();
-    }
+  async function submitSecureOrder(event) {
+    /*
+     * This handler is attached in capture mode.
+     * It prevents the older File 3 checkout handler
+     * from submitting a second order.
+     */
+    event.preventDefault();
+    event.stopImmediatePropagation();
 
-    if (state.submitting) return;
+    if (submitting) return;
 
-    hideNotice();
-
-    const validationMessage = validateCheckout();
-
-    if (validationMessage) {
-      showNotice(validationMessage, "warning");
-      return;
-    }
-
-    if (!state.client) {
-      showNotice("Marketplace connection is unavailable.", "error");
-      return;
-    }
-
-    setSubmitting(true);
+    submitting = true;
+    clearNotice();
+    setButtonState(true);
 
     try {
-      /*
-       * Recheck authentication immediately before submission.
-       */
-      const { data: authData, error: authError } =
-        await state.client.auth.getUser();
-
-      if (authError || !authData?.user) {
-        throw new Error("Your session has expired. Please sign in again.");
-      }
-
-      state.user = authData.user;
-
-      const payload = getCheckoutPayload();
-
-      /*
-       * No price, subtotal, delivery fee or total is sent.
-       * The database calculates all authoritative values.
-       */
-      const { data, error } = await state.client.rpc(
-        CONFIG.rpcName,
-        payload
-      );
-
-      if (error) {
-        throw new Error(error.message || "Order creation failed.");
-      }
-
-      const result = getRpcResult(data);
-
-      if (!result || result.success !== true || !result.order?.id) {
+      if (!supabase) {
         throw new Error(
-          result?.message || "The marketplace could not confirm your order."
+          "Marketplace connection is unavailable. Please refresh and try again."
         );
       }
 
-      clearCart();
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
 
-      displayOrderConfirmation(result.order);
+      if (authError) {
+        throw authError;
+      }
+
+      if (!authData?.user) {
+        window.location.href =
+          "customer-signin.html?next=marketplace.html";
+        return;
+      }
+
+      const items = getOrderItems();
+      const delivery = validateDeliveryDetails();
 
       /*
-       * Update any other cart UI listening for this event.
+       * Only product IDs, quantities and delivery details
+       * are sent to the database.
+       *
+       * No browser prices, totals or payment status.
        */
-      window.dispatchEvent(
-        new CustomEvent("mei:order-created", {
-          detail: {
-            orderId: result.order.id,
-            orderNumber: result.order.order_number
-          }
-        })
+      const rpcPayload = {
+        p_items: items,
+        p_delivery_address: delivery.address,
+        p_delivery_phone: delivery.phone,
+        p_customer_notes: delivery.notes
+      };
+
+      const { data, error } = await supabase.rpc(
+        RPC_NAME,
+        rpcPayload
       );
 
+      if (error) {
+        console.error("Order RPC error:", error);
+        throw new Error(
+          error.message ||
+          "The order could not be created."
+        );
+      }
+
+      let result = data;
+
+      if (typeof result === "string") {
+        try {
+          result = JSON.parse(result);
+        } catch {
+          throw new Error(
+            "The server returned an unreadable order response."
+          );
+        }
+      }
+
+      if (Array.isArray(result)) {
+        result = result[0];
+      }
+
+      if (
+        !result ||
+        result.success !== true ||
+        !result.order ||
+        !result.order.id
+      ) {
+        throw new Error(
+          result?.message ||
+          "The server did not confirm order creation."
+        );
+      }
+
+      /*
+       * Clear the exact cart key used by File 3,
+       * but only after confirmed server success.
+       */
+      localStorage.removeItem(CART_KEY);
+
+      displaySuccess(result.order);
+
     } catch (error) {
-      console.error("Marketplace checkout failed:", error);
+      console.error("MEI One checkout:", error);
 
       showNotice(
-        error.message ||
-          "We could not place your order. Please review your details and try again.",
+        error?.message ||
+        "We could not create your order. Please try again.",
         "error"
       );
 
+      setButtonState(false);
+
     } finally {
-      setSubmitting(false);
+      submitting = false;
     }
   }
 
-  async function initialise() {
-    cacheElements();
+  function initialise() {
+    supabase = getClient();
 
-    const client =
-      window.MEI_SUPABASE ||
-      window.supabaseClient ||
-      window.MEISupabase;
+    const form = $("checkoutForm");
 
-    if (!client) {
+    if (!form) {
+      console.error(
+        "MEI One checkout: checkoutForm was not found."
+      );
+      return;
+    }
+
+    if (!supabase) {
       showNotice(
-        "Marketplace connection is unavailable. Please try again later.",
+        "Marketplace connection is unavailable. Please refresh the page.",
         "error"
       );
       return;
     }
 
-    state.client = client;
-
-    const { data, error } = await client.auth.getUser();
-
-    if (error || !data?.user) {
-      showNotice("Please sign in to continue checkout.", "warning");
-
-      if (el.placeOrder) {
-        el.placeOrder.disabled = true;
-      }
-
-      return;
-    }
-
-    state.user = data.user;
-
-    refreshCart();
-
-    if (el.checkoutForm) {
-      el.checkoutForm.addEventListener("submit", placeOrder);
-    }
-
     /*
-     * Fallback for pages where the Place Order button is
-     * not inside the checkout form.
+     * Capture-phase listener runs before File 3's
+     * existing normal submit listener.
      */
-    if (el.placeOrder && !el.checkoutForm?.contains(el.placeOrder)) {
-      el.placeOrder.addEventListener("click", placeOrder);
-    }
+    form.addEventListener(
+      "submit",
+      submitSecureOrder,
+      true
+    );
 
-    /*
-     * Keep the checkout integration in sync with File 3
-     * when the storefront cart changes.
-     */
-    window.addEventListener("mei:cart-updated", () => {
-      refreshCart();
-    });
-
-    console.info("MEI One checkout integration initialised.");
+    console.info(
+      "MEI One secure checkout bridge initialised."
+    );
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initialise);
+    document.addEventListener(
+      "DOMContentLoaded",
+      initialise,
+      { once: true }
+    );
   } else {
     initialise();
   }
-
-  /*
-   * Optional public integration for the storefront.
-   */
-  window.MEI_CHECKOUT = {
-    refreshCart,
-    placeOrder,
-    getCart: () => [...state.cart]
-  };
 
 })();
