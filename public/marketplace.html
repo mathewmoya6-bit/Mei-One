@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,11 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#071a2f">
   <meta name="description" content="Shop products from verified Kenyan sellers and approved international suppliers on MEI One.">
+
   <title>MEI One Marketplace | Shop Kenya</title>
+
   <link rel="stylesheet" href="css/marketplace-commerce.css">
 </head>
 
 <body>
+
 <header class="topbar">
   <a class="brand" href="index.html">
     <span class="brandmark">M</span>
@@ -18,9 +20,12 @@
   </a>
 
   <form id="searchForm" class="search">
-    <input id="searchInput" type="search"
+    <input
+      id="searchInput"
+      type="search"
       placeholder="Search products, brands and shops"
-      aria-label="Search products">
+      aria-label="Search products"
+    >
     <button type="submit">Search</button>
   </form>
 
@@ -29,7 +34,8 @@
     <a href="marketplace-orders.html">My orders</a>
     <a href="seller-centre.html">Seller Centre</a>
     <a href="seller-register.html">Become a seller</a>
-    <button id="cartOpen" class="cartbtn">
+
+    <button id="cartOpen" class="cartbtn" type="button">
       Cart <b id="cartCount">0</b>
     </button>
   </nav>
@@ -43,14 +49,22 @@
 </section>
 
 <main>
+
+  <!-- Marketplace hero -->
   <section class="hero">
     <div>
       <p class="eyebrow">THE MEI ONE MARKETPLACE</p>
-      <h1>Everything you need.<br><em>All in one place.</em></h1>
+
+      <h1>
+        Everything you need.<br>
+        <em>All in one place.</em>
+      </h1>
+
       <p>
         Shop from Kenyan retailers, wholesalers and approved
         international suppliers. Compare products and buy with confidence.
       </p>
+
       <a href="#catalog" class="primary">Explore products</a>
     </div>
 
@@ -63,23 +77,53 @@
     </div>
   </section>
 
+  <!-- Product categories -->
   <section class="category-strip" id="categories">
-    <button class="category active" data-category="">All products</button>
-    <button class="category" data-category="Building materials">🏗 Building</button>
-    <button class="category" data-category="Hardware">🔧 Hardware</button>
-    <button class="category" data-category="Electronics">💻 Electronics</button>
-    <button class="category" data-category="Fashion">👕 Fashion</button>
-    <button class="category" data-category="Home">🛋 Home</button>
-    <button class="category" data-category="Stationery">✏️ Stationery</button>
-    <button class="category" data-category="Agriculture">🌱 Agriculture</button>
-    <button class="category" data-category="Other">📦 Other</button>
+    <button class="category active" data-category="" type="button">
+      All products
+    </button>
+
+    <button class="category" data-category="Building materials" type="button">
+      🏗 Building
+    </button>
+
+    <button class="category" data-category="Hardware" type="button">
+      🔧 Hardware
+    </button>
+
+    <button class="category" data-category="Electronics" type="button">
+      💻 Electronics
+    </button>
+
+    <button class="category" data-category="Fashion" type="button">
+      👕 Fashion
+    </button>
+
+    <button class="category" data-category="Home" type="button">
+      🛋 Home
+    </button>
+
+    <button class="category" data-category="Stationery" type="button">
+      ✏️ Stationery
+    </button>
+
+    <button class="category" data-category="Agriculture" type="button">
+      🌱 Agriculture
+    </button>
+
+    <button class="category" data-category="Other" type="button">
+      📦 Other
+    </button>
   </section>
 
+  <!-- Product catalogue -->
   <section class="catalog" id="catalog">
+
     <div class="sectionhead">
       <div>
         <p class="eyebrow">DISCOVER</p>
         <h2>Shop products</h2>
+
         <p id="resultCount" class="muted">
           Loading available products…
         </p>
@@ -101,49 +145,74 @@
     </div>
 
     <div id="productGrid" class="product-grid"></div>
+
   </section>
 
+  <!-- Seller registration callout -->
   <section class="seller-callout">
     <div>
       <p class="eyebrow">SELL ON MEI ONE</p>
+
       <h2>Grow your business with more customers.</h2>
+
       <p>
         Open a retail or wholesale shop and manage your products
         through MEI One.
       </p>
     </div>
-    <a class="primary" href="seller-register.html">Open your shop</a>
+
+    <a class="primary" href="seller-register.html">
+      Open your shop
+    </a>
   </section>
+
 </main>
 
+<!-- Footer -->
 <footer>
   <a class="brand" href="index.html">
     <span class="brandmark">M</span>
     <span>MEI <b>One</b></span>
   </a>
+
   <span>
     © <span id="year"></span> MEI One · A MEI Press Holdings Ltd platform
   </span>
+
   <a href="terms.html">Terms & conditions</a>
 </footer>
 
-<!-- Shopping cart -->
+<!-- Shopping cart backdrop -->
 <div id="cartBackdrop" class="backdrop" hidden></div>
 
-<aside id="cartDrawer" class="drawer"
-  aria-label="Shopping cart" aria-hidden="true">
+<!-- Shopping cart drawer -->
+<aside
+  id="cartDrawer"
+  class="drawer"
+  aria-label="Shopping cart"
+  aria-hidden="true"
+>
 
   <div class="drawerhead">
     <div>
       <p class="eyebrow">YOUR BASKET</p>
       <h2>Shopping cart</h2>
     </div>
-    <button id="cartClose" class="iconbtn" aria-label="Close cart">×</button>
+
+    <button
+      id="cartClose"
+      class="iconbtn"
+      type="button"
+      aria-label="Close cart"
+    >
+      ×
+    </button>
   </div>
 
   <div id="cartItems" class="cartitems"></div>
 
   <div class="cartfoot">
+
     <div class="subtotal">
       <span>Subtotal</span>
       <strong id="cartSubtotal">KES 0</strong>
@@ -153,39 +222,72 @@
       Delivery fees, where applicable, are confirmed before payment.
     </p>
 
-    <button id="checkoutOpen" class="primary full">
+    <button
+      id="checkoutOpen"
+      class="primary full"
+      type="button"
+    >
       Proceed to checkout
     </button>
 
     <p id="cartMessage" class="muted tiny"></p>
+
   </div>
 </aside>
 
-<!-- Checkout -->
+<!-- Secure checkout modal -->
 <div id="checkoutModal" class="modal" hidden>
+
   <div class="modalbox">
-    <button class="iconbtn modalx" data-close-checkout>×</button>
+
+    <button
+      class="iconbtn modalx"
+      data-close-checkout
+      type="button"
+      aria-label="Close checkout"
+    >
+      ×
+    </button>
 
     <p class="eyebrow">SECURE CHECKOUT</p>
     <h2>Delivery details</h2>
 
     <form id="checkoutForm">
+
       <label>
         Delivery address
-        <textarea id="deliveryAddress" required minlength="8"
-          placeholder="Building, street, estate, town and county"></textarea>
+
+        <textarea
+          id="deliveryAddress"
+          required
+          minlength="8"
+          maxlength="1000"
+          placeholder="Building, street, estate, town and county"
+        ></textarea>
       </label>
 
       <label>
         Phone number
-        <input id="deliveryPhone" type="tel" required
-          placeholder="+254 7XX XXX XXX">
+
+        <input
+          id="deliveryPhone"
+          type="tel"
+          required
+          minlength="7"
+          maxlength="30"
+          autocomplete="tel"
+          placeholder="+254 7XX XXX XXX"
+        >
       </label>
 
       <label>
         Order notes (optional)
-        <textarea id="orderNotes"
-          placeholder="Delivery instructions"></textarea>
+
+        <textarea
+          id="orderNotes"
+          maxlength="1000"
+          placeholder="Delivery instructions"
+        ></textarea>
       </label>
 
       <div class="checkout-total">
@@ -193,9 +295,19 @@
         <strong id="checkoutTotal">KES 0</strong>
       </div>
 
-      <div id="checkoutNotice" class="notice" role="status"></div>
+      <div
+        id="checkoutNotice"
+        class="notice"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></div>
 
-      <button id="placeOrder" class="primary full" type="submit">
+      <button
+        id="placeOrder"
+        class="primary full"
+        type="submit"
+      >
         Place order
       </button>
 
@@ -203,25 +315,50 @@
         Orders are created as unpaid. Payment is not collected by this
         page until the MEI One payment gateway is enabled.
       </p>
+
     </form>
+
   </div>
 </div>
 
-<!-- Product details -->
+<!-- Product details modal -->
 <div id="productModal" class="modal" hidden>
+
   <div class="modalbox productmodal">
-    <button class="iconbtn modalx" data-close-product>×</button>
+
+    <button
+      class="iconbtn modalx"
+      data-close-product
+      type="button"
+      aria-label="Close product details"
+    >
+      ×
+    </button>
+
     <div id="productDetail"></div>
+
   </div>
 </div>
 
-<div id="toast" class="toast" role="status"></div>
+<!-- Notifications -->
+<div
+  id="toast"
+  class="toast"
+  role="status"
+  aria-live="polite"
+></div>
 
 <!-- Application scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+
 <script src="js/config.js"></script>
 <script src="js/supabase.js"></script>
+
+<!-- Existing storefront and cart -->
 <script src="js/marketplace-commerce.js"></script>
+
+<!-- Secure database checkout integration -->
+<script src="js/marketplace-checkout.js"></script>
 
 </body>
 </html>
