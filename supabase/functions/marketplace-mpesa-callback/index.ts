@@ -1,114 +1,139 @@
 
-// ============================================================
-// MEI ONE MARKETPLACE
-// FILE 33: SAFARICOM M-PESA CALLBACK
-// Path: supabase/functions/marketplace-mpesa-callback/index.ts
-//
-// Replaces File 31.
-//
-// Workflow:
-// 1. Receive Safaricom STK callback.
-// 2. Validate callback structure and successful result.
-// 3. Extract CheckoutRequestID, receipt and amount.
-// 4. Find the matching marketplace payment.
-// 5. Verify the transaction independently using Daraja STK Query.
-// 6. Call File 32 atomic finalization RPC.
-// 7. Acknowledge the callback.
-//
-// This function never treats an STK Push acceptance as payment.
-// ============================================================
+/**
+ * MEI ONE MARKETPLACE
+ * FILE 33 — SECURE M-PESA STK CALLBACK
+ *
+ * Path:
+ * supabase/functions/marketplace-mpesa-callback/index.ts
+ *
+ * PayBill: 4095377
+ * Transaction type used by STK Push: CustomerPayBillOnline
+ *
+ * Dependencies:
+ *   File 19 — marketplace_order_id relationship
+ *   File 20 — marketplace-mpesa-stkpush
+ *   File 32 — mei_finalize_marketplace_mpesa_payment RPC
+ *
+ * Security:
+ *   - No browser authentication; Safaricom calls this endpoint.
+ *   - Supabase service key is server-side only.
+ *   - STK Query must confirm successful processing.
+ *   - Callback must contain a genuine receipt and amount.
+ *   - Finalization is delegated to the atomic database RPC.
+ *
+ * IMPORTANT:
+ *   STK Query does not independently return the M-Pesa receipt.
+ *   The receipt below is taken from the Safaricom callback.
+ */
 
-import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SUPABASE_SERVICE_ROLE_KEY =
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-const MPESA_CONSUMER_KEY = Deno.env.get("MPESA_CONSUMER_KEY") ?? "";
+const MPESA_CONSUMER_KEY =
+  Deno.env.get("MPESA_CONSUMER_KEY") ?? "";
+
 const MPESA_CONSUMER_SECRET =
   Deno.env.get("MPESA_CONSUMER_SECRET") ?? "";
-const MPESA_PASSKEY = Deno.env.get("MPESA_PASSKEY") ?? "";
-const MPESA_SHORTCODE = Deno.env.get("MPESA_SHORTCODE") ?? "";
+
+const MPESA_PASSKEY =
+  Deno.env.get("MPESA_PASSKEY") ?? "";
+
+const MPESA_SHORTCODE =
+  Deno.env.get("MPESA_SHORTCODE") ?? "";
+
 const MPESA_ENVIRONMENT =
-  (Deno.env.get("MPESA_ENVIRONMENT") ?? "production").toLowerCase();
+  (Deno.env.get("MPESA_ENVIRONMENT") ?? "").toLowerCase();
 
-const ALLOWED_ORIGINS = (
-  Deno.env.get("ALLOWED_ORIGINS") ?? "https://mei-one.com"
-)
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const EXPECTED_SHORTCODE = "4095377";
 
-const DARAJA_BASE_URL =
+const DARaja_BASE_URL =
   MPESA_ENVIRONMENT === "production"
     ? "https://api.safaricom.co.ke"
-    : "https://sandbox.safaricom.co.ke";
+    : MPESA_ENVIRONMENT === "sandbox"
+      ? "https://sandbox.safaricom.co.ke"
+      : "";
 
-const supabase =
-  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
-    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false,
-        },
-      })
-    : null;
+const MAX_BODY_BYTES = 64 * 1024;
+const REQUEST_TIMEOUT_MS = 15000;
 
 type JsonObject = Record<string, unknown>;
+
+type CallbackMetadata = {
+  Item?: Array<{
+    Name?: string;
+    Value?: unknown;
+  }>;
+};
+
+type StkCallback = {
+  MerchantRequestID?: string;
+  CheckoutRequestID?: string;
+  ResultCode?: number | string;
+  ResultDesc?: string;
+  CallbackMetadata?: CallbackMetadata;
+};
 
 function jsonResponse(
   body: JsonObject,
   status = 200,
-  origin = "",
 ): Response {
-  const headers = new Headers({
-    "Content-Type": "application/json",
-    "Cache-Control": "no-store",
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
-
-  if (origin && ALLOWED_ORIGINS.includes(origin)) {
-    headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Vary", "Origin");
-  }
-
-  return new Response(JSON.stringify(body), { status, headers });
 }
 
-function getTimestamp(): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Nairobi",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date());
+function getRequiredEnv(name: string): string {
+  const value = Deno.env.get(name)?.trim();
 
-  const values: Record<string, string> = {};
+  if (!value) {
+    throw new Error(`Missing server configuration: ${name}`);
+  }
 
-  for (const part of parts) {
-    if (part.type !== "literal") {
-      values[part.type] = part.value;
+  return value;
+}
+
+/**
+ * Supports the legacy Supabase service-role environment variable
+ * and the newer secret-key dictionary.
+ *
+ * Never expose this value to browser code.
+ */
+function getSupabaseServiceKey(): string {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+  if (legacy?.trim()) {
+    return legacy.trim();
+  }
+
+  const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+
+  if (secretKeysRaw) {
+    try {
+      const secretKeys = JSON.parse(secretKeysRaw);
+      const defaultKey = secretKeys?.default;
+
+      if (typeof defaultKey === "string" && defaultKey.trim()) {
+        return defaultKey.trim();
+      }
+    } catch {
+      throw new Error("Invalid SUPABASE_SECRET_KEYS configuration");
     }
   }
 
-  return (
-    values.year +
-    values.month +
-    values.day +
-    values.hour +
-    values.minute +
-    values.second
-  );
+  throw new Error("Supabase server secret key is not configured");
 }
 
-function safeString(value: unknown): string {
+function cleanString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function safeNumber(value: unknown): number | null {
+function numericValue(value: unknown): number | null {
   if (
     typeof value !== "number" &&
     typeof value !== "string"
@@ -121,54 +146,85 @@ function safeNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-async function fetchJson(
+function getMetadataValue(
+  metadata: CallbackMetadata | undefined,
+  name: string,
+): unknown {
+  const items = metadata?.Item;
+
+  if (!Array.isArray(items)) {
+    return undefined;
+  }
+
+  const matches = items.filter(
+    (item) => item?.Name === name,
+  );
+
+  // Reject duplicate fields instead of guessing.
+  if (matches.length !== 1) {
+    return undefined;
+  }
+
+  return matches[0].Value;
+}
+
+function isValidReceipt(receipt: string): boolean {
+  return /^[A-Z0-9]{6,20}$/.test(receipt);
+}
+
+function isValidCheckoutId(value: string): boolean {
+  return (
+    value.length >= 5 &&
+    value.length <= 128 &&
+    /^[A-Za-z0-9_-]+$/.test(value)
+  );
+}
+
+function getDarajaTimestamp(): string {
+  const now = new Date();
+
+  const year = now.getUTCFullYear();
+  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(now.getUTCDate()).padStart(2, "0");
+  const hours = String(now.getUTCHours()).padStart(2, "0");
+  const minutes = String(now.getUTCMinutes()).padStart(2, "0");
+  const seconds = String(now.getUTCSeconds()).padStart(2, "0");
+
+  return `${year}${month}${day}${hours}${minutes}${seconds}`;
+}
+
+function base64Encode(value: string): string {
+  return btoa(value);
+}
+
+async function fetchWithTimeout(
   url: string,
-  options: RequestInit,
-): Promise<JsonObject> {
+  init: RequestInit,
+): Promise<Response> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  const timeout = setTimeout(
+    () => controller.abort(),
+    REQUEST_TIMEOUT_MS,
+  );
 
   try {
-    const response = await fetch(url, {
-      ...options,
+    return await fetch(url, {
+      ...init,
       signal: controller.signal,
     });
-
-    const text = await response.text();
-
-    let parsed: unknown;
-
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error(`Daraja returned non-JSON response (${response.status})`);
-    }
-
-    if (!response.ok) {
-      throw new Error(`Daraja request failed (${response.status})`);
-    }
-
-    if (!parsed || typeof parsed !== "object") {
-      throw new Error("Invalid Daraja response");
-    }
-
-    return parsed as JsonObject;
   } finally {
     clearTimeout(timeout);
   }
 }
 
 async function getDarajaAccessToken(): Promise<string> {
-  if (!MPESA_CONSUMER_KEY || !MPESA_CONSUMER_SECRET) {
-    throw new Error("Daraja credentials are not configured");
-  }
-
-  const credentials = btoa(
+  const credentials = base64Encode(
     `${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`,
   );
 
-  const result = await fetchJson(
-    `${DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
+  const response = await fetchWithTimeout(
+    `${DARaja_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
     {
       method: "GET",
       headers: {
@@ -178,32 +234,42 @@ async function getDarajaAccessToken(): Promise<string> {
     },
   );
 
-  const token = safeString(result.access_token);
+  if (!response.ok) {
+    throw new Error(
+      `Daraja OAuth failed with HTTP ${response.status}`,
+    );
+  }
+
+  const data = await response.json();
+
+  const token = cleanString(data?.access_token);
 
   if (!token) {
-    throw new Error("Daraja did not return an access token");
+    throw new Error("Daraja OAuth returned no access token");
   }
 
   return token;
 }
 
-async function verifyWithDaraja(
+/**
+ * Queries the exact STK CheckoutRequestID with Safaricom.
+ *
+ * A successful query confirms the STK request result.
+ * It does not independently provide or verify the receipt.
+ */
+async function queryDarajaStk(
   checkoutRequestId: string,
-): Promise<{ verified: boolean; resultCode: string }> {
-  if (!MPESA_SHORTCODE || !MPESA_PASSKEY) {
-    throw new Error("Daraja shortcode or passkey is not configured");
-  }
+): Promise<JsonObject> {
+  const token = await getDarajaAccessToken();
 
-  const timestamp = getTimestamp();
+  const timestamp = getDarajaTimestamp();
 
-  const password = btoa(
+  const password = base64Encode(
     `${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`,
   );
 
-  const token = await getDarajaAccessToken();
-
-  const result = await fetchJson(
-    `${DARAJA_BASE_URL}/mpesa/stkpushquery/v1/query`,
+  const response = await fetchWithTimeout(
+    `${DARaja_BASE_URL}/mpesa/stkpushquery/v1/query`,
     {
       method: "POST",
       headers: {
@@ -220,330 +286,447 @@ async function verifyWithDaraja(
     },
   );
 
-  const responseCode = safeString(result.ResponseCode);
-  const resultCode = safeString(result.ResultCode);
+  const result = await response.json().catch(() => null);
 
-  return {
-    verified: responseCode === "0" && resultCode === "0",
-    resultCode,
-  };
-}
-
-function extractCallback(body: unknown): {
-  checkoutRequestId: string;
-  merchantRequestId: string;
-  resultCode: number | null;
-  receipt: string;
-  amount: number | null;
-} {
-  if (!body || typeof body !== "object") {
-    throw new Error("Invalid callback body");
-  }
-
-  const root = body as JsonObject;
-  const bodyObject = root.Body as JsonObject | undefined;
-  const callback = bodyObject?.stkCallback as JsonObject | undefined;
-
-  if (!callback) {
-    throw new Error("Missing STK callback object");
-  }
-
-  const checkoutRequestId = safeString(callback.CheckoutRequestID);
-  const merchantRequestId = safeString(callback.MerchantRequestID);
-  const resultCode = safeNumber(callback.ResultCode);
-
-  if (!checkoutRequestId || resultCode === null) {
-    throw new Error("Callback is missing required transaction fields");
-  }
-
-  let receipt = "";
-  let amount: number | null = null;
-
-  const metadataObject = callback.CallbackMetadata as
-    | JsonObject
-    | undefined;
-
-  const items = Array.isArray(metadataObject?.Item)
-    ? metadataObject.Item
-    : [];
-
-  for (const item of items) {
-    if (!item || typeof item !== "object") continue;
-
-    const entry = item as JsonObject;
-    const name = safeString(entry.Name);
-    const value = entry.Value;
-
-    if (name === "MpesaReceiptNumber") {
-      receipt = safeString(value);
-    }
-
-    if (name === "Amount") {
-      amount = safeNumber(value);
-    }
-  }
-
-  return {
-    checkoutRequestId,
-    merchantRequestId,
-    resultCode,
-    receipt,
-    amount,
-  };
-}
-
-function callbackAcknowledgement(): JsonObject {
-  return {
-    ResultCode: 0,
-    ResultDesc: "Accepted",
-  };
-}
-
-Deno.serve(async (request: Request): Promise<Response> => {
-  const origin = request.headers.get("origin") ?? "";
-
-  if (request.method === "OPTIONS") {
-    if (origin && !ALLOWED_ORIGINS.includes(origin)) {
-      return new Response(null, { status: 403 });
-    }
-
-    return new Response(null, {
-      status: 204,
-      headers: {
-        "Access-Control-Allow-Origin": origin || "https://mei-one.com",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "content-type, authorization",
-        "Access-Control-Max-Age": "86400",
-      },
-    });
-  }
-
-  if (request.method !== "POST") {
-    return jsonResponse(
-      { success: false, error: "Method not allowed" },
-      405,
-      origin,
+  if (!response.ok || !result || typeof result !== "object") {
+    throw new Error(
+      `Daraja STK Query failed with HTTP ${response.status}`,
     );
   }
 
-  // Safaricom server callbacks may not include an Origin header.
-  // Browser requests with an unapproved origin are rejected.
-  if (origin && !ALLOWED_ORIGINS.includes(origin)) {
-    return jsonResponse(
-      { success: false, error: "Origin not allowed" },
-      403,
-      origin,
+  return result as JsonObject;
+}
+
+function validateConfiguration(): void {
+  getRequiredEnv("SUPABASE_URL");
+
+  getSupabaseServiceKey();
+
+  getRequiredEnv("MPESA_CONSUMER_KEY");
+  getRequiredEnv("MPESA_CONSUMER_SECRET");
+  getRequiredEnv("MPESA_PASSKEY");
+  getRequiredEnv("MPESA_SHORTCODE");
+
+  if (MPESA_SHORTCODE !== EXPECTED_SHORTCODE) {
+    throw new Error("Unexpected M-Pesa PayBill shortcode");
+  }
+
+  if (
+    MPESA_ENVIRONMENT !== "production" &&
+    MPESA_ENVIRONMENT !== "sandbox"
+  ) {
+    throw new Error("Invalid MPESA_ENVIRONMENT");
+  }
+}
+
+function createSupabaseAdmin() {
+  return createClient(
+    SUPABASE_URL,
+    getSupabaseServiceKey(),
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+        detectSessionInUrl: false,
+      },
+      global: {
+        headers: {
+          "X-Application-Name": "MEI-One-Marketplace",
+        },
+      },
+    },
+  );
+}
+
+async function processSuccessfulCallback(
+  callback: StkCallback,
+): Promise<JsonObject> {
+  const checkoutRequestId =
+    cleanString(callback.CheckoutRequestID);
+
+  const merchantRequestId =
+    cleanString(callback.MerchantRequestID);
+
+  if (!isValidCheckoutId(checkoutRequestId)) {
+    throw new Error("Invalid CheckoutRequestID");
+  }
+
+  if (
+    !merchantRequestId ||
+    merchantRequestId.length > 128
+  ) {
+    throw new Error("Invalid MerchantRequestID");
+  }
+
+  const receiptValue = getMetadataValue(
+    callback.CallbackMetadata,
+    "MpesaReceiptNumber",
+  );
+
+  const amountValue = getMetadataValue(
+    callback.CallbackMetadata,
+    "Amount",
+  );
+
+  const receipt = cleanString(receiptValue).toUpperCase();
+  const callbackAmount = numericValue(amountValue);
+
+  if (!isValidReceipt(receipt)) {
+    throw new Error("Missing or invalid M-Pesa receipt");
+  }
+
+  if (
+    callbackAmount === null ||
+    callbackAmount <= 0 ||
+    !Number.isInteger(callbackAmount)
+  ) {
+    throw new Error("Missing or invalid callback amount");
+  }
+
+  const supabase = createSupabaseAdmin();
+
+  // ----------------------------------------------------------
+  // 1. Match callback to the exact stored payment attempt.
+  // ----------------------------------------------------------
+
+  const { data: payment, error: paymentError } = await supabase
+    .from("payments")
+    .select(`
+      id,
+      marketplace_order_id,
+      user_id,
+      amount,
+      currency,
+      payment_method,
+      payment_status,
+      transaction_reference,
+      external_reference
+    `)
+    .eq("external_reference", checkoutRequestId)
+    .eq("payment_method", "mpesa")
+    .maybeSingle();
+
+  if (paymentError) {
+    throw new Error(
+      `Payment lookup failed: ${paymentError.message}`,
+    );
+  }
+
+  if (!payment) {
+    // Safaricom may retry the callback. Do not acknowledge
+    // an unknown checkout as successfully processed.
+    throw new Error("No matching marketplace payment found");
+  }
+
+  if (!payment.marketplace_order_id) {
+    throw new Error("Payment is not linked to a marketplace order");
+  }
+
+  if (payment.external_reference !== checkoutRequestId) {
+    throw new Error("Stored checkout reference mismatch");
+  }
+
+  if (payment.payment_method !== "mpesa") {
+    throw new Error("Payment method mismatch");
+  }
+
+  if (
+    payment.currency?.toUpperCase() !== "KES" ||
+    Number(payment.amount) !== callbackAmount
+  ) {
+    throw new Error("Callback amount or currency mismatch");
+  }
+
+  // ----------------------------------------------------------
+  // 2. Query Safaricom for this exact checkout request.
+  // ----------------------------------------------------------
+
+  const stkResult = await queryDarajaStk(checkoutRequestId);
+
+  if (
+    cleanString(stkResult.CheckoutRequestID) !== checkoutRequestId
+  ) {
+    throw new Error("Safaricom checkout response mismatch");
+  }
+
+  if (String(stkResult.ResponseCode) !== "0") {
+    throw new Error(
+      "Safaricom did not accept the STK Query request",
+    );
+  }
+
+  // Safaricom must report a completed successful STK request.
+  // A missing ResultCode is not considered successful.
+  if (String(stkResult.ResultCode) !== "0") {
+    throw new Error(
+      "Safaricom STK Query has not confirmed successful payment",
+    );
+  }
+
+  // Compare MerchantRequestID if Safaricom returns it.
+  // File 20 does not persist this field, so the callback's
+  // MerchantRequestID cannot be checked against our database.
+  const queriedMerchantRequestId =
+    cleanString(stkResult.MerchantRequestID);
+
+  if (
+    queriedMerchantRequestId &&
+    queriedMerchantRequestId !== merchantRequestId
+  ) {
+    throw new Error("MerchantRequestID mismatch");
+  }
+
+  // ----------------------------------------------------------
+  // 3. Call the atomic File 32 finalization RPC.
+  // ----------------------------------------------------------
+
+  const { data: finalization, error: finalizationError } =
+    await supabase.rpc(
+      "mei_finalize_marketplace_mpesa_payment",
+      {
+        p_payment_id: payment.id,
+        p_checkout_request_id: checkoutRequestId,
+        p_receipt: receipt,
+        p_verified_amount: callbackAmount,
+        p_verified_currency: "KES",
+      },
+    );
+
+  if (finalizationError) {
+    throw new Error(
+      `Atomic payment finalization failed: ${finalizationError.message}`,
     );
   }
 
   if (
-    !supabase ||
-    !MPESA_CONSUMER_KEY ||
-    !MPESA_CONSUMER_SECRET ||
-    !MPESA_PASSKEY ||
-    !MPESA_SHORTCODE
+    !finalization ||
+    typeof finalization !== "object" ||
+    finalization.success !== true
   ) {
-    console.error("Marketplace callback configuration is incomplete");
+    const code = cleanString(finalization?.code);
 
+    // These are permanent business/security conflicts.
+    // A repeated Safaricom callback cannot resolve them.
+    const permanentCodes = new Set([
+      "INVALID_PAYMENT_ID",
+      "INVALID_CHECKOUT_REQUEST_ID",
+      "INVALID_MPESA_RECEIPT",
+      "INVALID_VERIFIED_AMOUNT",
+      "UNSUPPORTED_CURRENCY",
+      "PAYMENT_NOT_FOUND",
+      "NOT_A_MARKETPLACE_PAYMENT",
+      "INVALID_PAYMENT_METHOD",
+      "CHECKOUT_REFERENCE_MISMATCH",
+      "MARKETPLACE_ORDER_NOT_FOUND",
+      "CUSTOMER_OWNERSHIP_MISMATCH",
+      "CURRENCY_MISMATCH",
+      "AMOUNT_MISMATCH",
+      "ORDER_NOT_PAYABLE",
+      "ORDER_ALREADY_REFUNDED",
+      "PAYMENT_ALREADY_FINALIZED_DIFFERENT_RECEIPT",
+      "ORDER_ALREADY_PAID_BY_ANOTHER_ATTEMPT",
+      "PAYMENT_NOT_FINALIZABLE",
+      "MPESA_RECEIPT_ALREADY_USED",
+      "MPESA_RECEIPT_UNIQUENESS_CONFLICT",
+    ]);
+
+    if (permanentCodes.has(code)) {
+      return {
+        success: false,
+        acknowledged: true,
+        code: code || "PAYMENT_FINALIZATION_REJECTED",
+        payment_id: payment.id,
+        order_id: payment.marketplace_order_id,
+      };
+    }
+
+    throw new Error(
+      `Unexpected finalization result: ${code || "UNKNOWN"}`,
+    );
+  }
+
+  const resultCode = cleanString(finalization.code);
+
+  if (
+    resultCode !== "PAYMENT_FINALIZED" &&
+    resultCode !== "ALREADY_FINALIZED"
+  ) {
+    throw new Error("Unexpected payment finalization response");
+  }
+
+  return {
+    success: true,
+    acknowledged: true,
+    code: resultCode,
+    payment_id: payment.id,
+    order_id: payment.marketplace_order_id,
+    receipt,
+    amount: callbackAmount,
+    currency: "KES",
+  };
+}
+
+// ------------------------------------------------------------
+// HTTP ENTRY POINT
+// ------------------------------------------------------------
+
+Deno.serve(async (request: Request): Promise<Response> => {
+  if (request.method !== "POST") {
     return jsonResponse(
-      { success: false, error: "Payment service is not configured" },
-      500,
-      origin,
+      {
+        success: false,
+        error: "METHOD_NOT_ALLOWED",
+      },
+      405,
+    );
+  }
+
+  const contentLength = Number(
+    request.headers.get("content-length") ?? "0",
+  );
+
+  if (
+    Number.isFinite(contentLength) &&
+    contentLength > MAX_BODY_BYTES
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        error: "REQUEST_TOO_LARGE",
+      },
+      413,
     );
   }
 
   try {
-    let body: unknown;
+    validateConfiguration();
 
-    try {
-      body = await request.json();
-    } catch {
-      return jsonResponse(
-        { success: false, error: "Invalid JSON callback" },
-        400,
-        origin,
-      );
-    }
-
-    const callback = extractCallback(body);
-
-    // A non-zero callback is a failed or unsuccessful STK result.
-    // Do not mark the payment paid or change the order.
-    // Reconciliation can investigate unresolved attempts.
-    if (callback.resultCode !== 0) {
-      console.info("Marketplace STK callback was not successful", {
-        checkoutRequestId: callback.checkoutRequestId,
-        resultCode: callback.resultCode,
-      });
-
-      return jsonResponse(callbackAcknowledgement(), 200, origin);
-    }
-
-    if (!callback.receipt || callback.amount === null) {
-      console.error("Successful callback is missing receipt or amount", {
-        checkoutRequestId: callback.checkoutRequestId,
-      });
-
-      // A successful result without its receipt cannot be finalized.
-      return jsonResponse(
-        { success: false, error: "Payment receipt metadata is incomplete" },
-        500,
-        origin,
-      );
-    }
-
-    // --------------------------------------------------------
-    // Find the matching payment attempt
-    // --------------------------------------------------------
-
-    const { data: payment, error: paymentError } = await supabase
-      .from("payments")
-      .select(
-        "id, marketplace_order_id, user_id, amount, currency, payment_method, payment_status, external_reference, transaction_reference",
-      )
-      .eq("external_reference", callback.checkoutRequestId)
-      .eq("payment_method", "mpesa")
-      .maybeSingle();
-
-    if (paymentError) {
-      console.error("Marketplace payment lookup failed", paymentError.message);
-
-      return jsonResponse(
-        { success: false, error: "Unable to verify payment record" },
-        500,
-        origin,
-      );
-    }
-
-    if (!payment || !payment.marketplace_order_id) {
-      console.error("No marketplace payment matches callback", {
-        checkoutRequestId: callback.checkoutRequestId,
-      });
-
-      // Do not finalize an unknown payment.
-      return jsonResponse(
-        { success: false, error: "Payment record not found" },
-        500,
-        origin,
-      );
-    }
-
-    if (String(payment.currency).toUpperCase() !== "KES") {
-      console.error("Unexpected payment currency", {
-        paymentId: payment.id,
-      });
-
-      return jsonResponse(
-        { success: false, error: "Payment currency mismatch" },
-        409,
-        origin,
-      );
-    }
-
-    if (Number(payment.amount) !== callback.amount) {
-      console.error("Callback amount mismatch", {
-        paymentId: payment.id,
-        callbackAmount: callback.amount,
-      });
-
-      return jsonResponse(
-        { success: false, error: "Payment amount mismatch" },
-        409,
-        origin,
-      );
-    }
-
-    // --------------------------------------------------------
-    // Independently query Safaricom Daraja
-    // --------------------------------------------------------
-
-    const verification = await verifyWithDaraja(
-      callback.checkoutRequestId,
-    );
-
-    if (!verification.verified) {
-      console.error("Daraja STK query did not confirm payment", {
-        paymentId: payment.id,
-        resultCode: verification.resultCode,
-      });
-
-      // Do not finalize. This may require later reconciliation.
-      return jsonResponse(
-        { success: false, error: "Safaricom has not verified this payment" },
-        503,
-        origin,
-      );
-    }
-
-    // --------------------------------------------------------
-    // Call File 32 atomic finalizer
-    // --------------------------------------------------------
-
-    const { data: finalization, error: finalizationError } =
-      await supabase.rpc(
-        "mei_finalize_marketplace_mpesa_payment",
-        {
-          p_payment_id: payment.id,
-          p_checkout_request_id: callback.checkoutRequestId,
-          p_receipt: callback.receipt,
-          p_verified_amount: callback.amount,
-          p_verified_currency: "KES",
-        },
-      );
-
-    if (finalizationError) {
-      console.error("Atomic payment finalization failed", {
-        paymentId: payment.id,
-        code: finalizationError.code,
-        message: finalizationError.message,
-      });
-
-      // Return an error so the unresolved payment can be retried
-      // or reconciled. Do not acknowledge a database failure as paid.
-      return jsonResponse(
-        { success: false, error: "Payment finalization failed" },
-        500,
-        origin,
-      );
-    }
+    const rawBody = await request.text();
 
     if (
-      !finalization ||
-      typeof finalization !== "object" ||
-      (finalization as JsonObject).success !== true
+      new TextEncoder().encode(rawBody).byteLength >
+      MAX_BODY_BYTES
     ) {
-      console.error("Atomic finalizer returned an unexpected result", {
-        paymentId: payment.id,
-      });
-
       return jsonResponse(
-        { success: false, error: "Payment finalization was not confirmed" },
-        500,
-        origin,
+        {
+          success: false,
+          error: "REQUEST_TOO_LARGE",
+        },
+        413,
       );
     }
 
-    console.info("Marketplace M-Pesa payment finalized", {
-      paymentId: payment.id,
-      orderId: payment.marketplace_order_id,
-      receipt: callback.receipt,
-    });
+    let payload: JsonObject;
 
-    return jsonResponse(
-      callbackAcknowledgement(),
-      200,
-      origin,
-    );
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse(
+        {
+          success: false,
+          error: "INVALID_JSON",
+        },
+        400,
+      );
+    }
+
+    const body = payload?.Body as JsonObject | undefined;
+
+    const callback = body?.stkCallback as
+      | StkCallback
+      | undefined;
+
+    if (!callback || typeof callback !== "object") {
+      return jsonResponse(
+        {
+          success: false,
+          error: "INVALID_STK_CALLBACK",
+        },
+        400,
+      );
+    }
+
+    const checkoutRequestId =
+      cleanString(callback.CheckoutRequestID);
+
+    if (!isValidCheckoutId(checkoutRequestId)) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "INVALID_CHECKOUT_REQUEST_ID",
+        },
+        400,
+      );
+    }
+
+    const resultCode = numericValue(callback.ResultCode);
+
+    if (resultCode === null) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "INVALID_RESULT_CODE",
+        },
+        400,
+      );
+    }
+
+    // --------------------------------------------------------
+    // Non-success callback.
+    //
+    // Do not mark an order paid.
+    // Do not automatically change the order to failed here.
+    // The status and reconciliation workflow handles this.
+    // --------------------------------------------------------
+
+    if (resultCode !== 0) {
+      return jsonResponse({
+        success: true,
+        acknowledged: true,
+        code: "NON_SUCCESS_STK_CALLBACK",
+        checkout_request_id: checkoutRequestId,
+      });
+    }
+
+    // --------------------------------------------------------
+    // Successful callback.
+    // --------------------------------------------------------
+
+    try {
+      const result = await processSuccessfulCallback(callback);
+
+      return jsonResponse(result, 200);
+    } catch (error) {
+      // Do not log access tokens, passkeys, customer phone
+      // numbers, or the full callback payload.
+      console.error(
+        "MEI marketplace callback processing error:",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+
+      // A temporary failure should permit callback retry.
+      return jsonResponse(
+        {
+          success: false,
+          acknowledged: false,
+          error: "PAYMENT_VERIFICATION_PENDING",
+          checkout_request_id: checkoutRequestId,
+        },
+        503,
+      );
+    }
   } catch (error) {
     console.error(
-      "Marketplace M-Pesa callback error",
+      "MEI marketplace callback configuration error:",
       error instanceof Error ? error.message : "Unknown error",
     );
 
     return jsonResponse(
-      { success: false, error: "Callback processing failed" },
+      {
+        success: false,
+        error: "CALLBACK_CONFIGURATION_ERROR",
+      },
       500,
-      origin,
     );
   }
 });
