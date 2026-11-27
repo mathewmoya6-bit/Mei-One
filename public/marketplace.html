@@ -1,296 +1,227 @@
-<!DOCTYPE html>
+
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#071A2F">
-  <meta name="description" content="Order building materials, hardware and stationery sourced from global marketplaces and delivered to you in Kenya. No stock to hold, no upfront inventory.">
-  <title>Marketplace | MEI One</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23c7f36b%27/%3E%3Ctext x=%2732%27 y=%2745%27 font-size=%2740%27 font-weight=%27900%27 text-anchor=%27middle%27 fill=%27%23102b25%27 font-family=%27Arial%27%3EM%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071a2f">
+  <meta name="description" content="Shop products from verified Kenyan sellers and approved international suppliers on MEI One.">
+  <title>MEI One Marketplace | Shop Kenya</title>
+  <link rel="stylesheet" href="css/marketplace-commerce.css">
 </head>
 
-<body class="site">
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="brandmark">M</span>
+    <span>MEI <b>One</b><small>MARKETPLACE</small></span>
+  </a>
 
-<header class="site-header">
-  <div class="nav-container">
-    <a href="index.html" class="brand">
-      <span class="brand-mark">M</span>
-      <span class="brand-name">MEI <strong>One</strong></span>
-    </a>
-    <button id="mobileMenuButton" class="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mainNavigation">
-      <span></span><span></span><span></span>
+  <form id="searchForm" class="search">
+    <input id="searchInput" type="search"
+      placeholder="Search products, brands and shops"
+      aria-label="Search products">
+    <button type="submit">Search</button>
+  </form>
+
+  <nav>
+    <a href="customer-dashboard.html">My account</a>
+    <a href="marketplace-orders.html">My orders</a>
+    <a href="seller-centre.html">Seller Centre</a>
+    <a href="seller-register.html">Become a seller</a>
+    <button id="cartOpen" class="cartbtn">
+      Cart <b id="cartCount">0</b>
     </button>
-    <nav id="mainNavigation" class="main-navigation">
-      <a href="index.html">Home</a>
-      <a href="index.html#services">Services</a>
-      <a href="index.html#how">How It Works</a>
-      <a href="index.html#partners">Business</a>
-      <div class="nav-actions">
-        <a class="btn btn-outline" href="seller-register.html">Open a Shop</a>
-        <button class="btn btn-outline" type="button" data-modal="login">Log In</button>
-        <button class="btn btn-primary" type="button" data-modal="signup">Get Started</button>
-      </div>
-    </nav>
-  </div>
+  </nav>
 </header>
 
+<section class="trustbar">
+  <span>✓ Verified sellers</span>
+  <span>✓ Secure checkout</span>
+  <span>✓ Kenya-wide delivery options</span>
+  <span>✓ Retail & wholesale prices</span>
+</section>
+
 <main>
-
-<section class="hero-section">
-  <div class="hero-grid">
-    <div class="hero-content">
-      <span class="eyebrow">MARKETPLACE · DROPSHIPPING</span>
-      <h1>
-        Global supply,
-        <span>delivered to your site.</span>
-      </h1>
-      <p class="hero-description">Order building materials, hardware and stationery sourced from major global marketplaces and suppliers. We handle sourcing, shipping and delivery, so you don't hold stock or pay for inventory upfront.</p>
-      <div class="hero-actions">
-        <a href="customer-dashboard.html?service=marketplace" class="btn btn-primary btn-large">Request Marketplace</a>
-        <a href="seller-register.html" class="btn btn-outline btn-large">Open a Shop</a>
-      </div>
-    </div>
-    <div class="hero-preview">
-      <div class="app-preview">
-        <div class="preview-header">
-          <div>
-            <span class="preview-label">DROPSHIPPING</span>
-            <strong>Marketplace</strong>
-          </div>
-          <span class="online-badge">Global</span>
-        </div>
-        <div class="preview-services">
-          <div class="preview-service">
-            <span class="preview-service-icon">🏗️</span>
-            <span>
-              <strong>Building &amp; Construction</strong>
-              <small>Materials, fittings, finishes</small>
-            </span>
-          </div>
-          <div class="preview-service">
-            <span class="preview-service-icon">🔧</span>
-            <span>
-              <strong>Hardware &amp; Tools</strong>
-              <small>Hand tools, power tools, fasteners</small>
-            </span>
-          </div>
-          <div class="preview-service">
-            <span class="preview-service-icon">✏️</span>
-            <span>
-              <strong>Stationery &amp; Office</strong>
-              <small>Paper, supplies, school and office</small>
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="services-section" id="categories">
-  <div class="section-heading">
-    <span class="eyebrow">CATEGORIES</span>
-    <h2>What you can<span> source.</span></h2>
-    <p>Pick a category when you submit your request. Items are sourced from global marketplaces and suppliers such as Alibaba and Amazon.</p>
-  </div>
-  <div class="steps-grid">
-    <article class="step-card">
-      <div class="step-icon">🏗️</div>
-      <h3>Building &amp; Construction</h3>
-      <p>Roofing, tiles, plumbing, electrical, paint, doors, windows and finishing materials.</p>
-      <a class="btn btn-outline" href="customer-dashboard.html?service=marketplace&amp;category=building">Request Building Items</a>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">🔧</div>
-      <h3>Hardware &amp; Tools</h3>
-      <p>Hand tools, power tools, locks, fasteners, safety gear and workshop supplies.</p>
-      <a class="btn btn-outline" href="customer-dashboard.html?service=marketplace&amp;category=hardware">Request Hardware</a>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">✏️</div>
-      <h3>Stationery &amp; Office</h3>
-      <p>Paper, notebooks, pens, files, printer supplies and school or office essentials.</p>
-      <a class="btn btn-outline" href="customer-dashboard.html?service=marketplace&amp;category=stationery">Request Stationery</a>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">📦</div>
-      <h3>Bulk &amp; Project Orders</h3>
-      <p>Buying for a site, school or business? Request a quote on larger quantities.</p>
-      <a class="btn btn-outline" href="customer-dashboard.html?service=marketplace&amp;category=bulk">Request a Quote</a>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">🔍</div>
-      <h3>Can't Find It?</h3>
-      <p>Share a product link or description and we'll source the closest match.</p>
-      <a class="btn btn-outline" href="customer-dashboard.html?service=marketplace&amp;category=custom">Source an Item</a>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">📋</div>
-      <h3>Your Orders</h3>
-      <p>Track every request and delivery from your account.</p>
-      <a class="btn btn-outline" href="customer-dashboard.html">Open Dashboard</a>
-    </article>
-  </div>
-</section>
-
-<section class="services-section" id="how-it-works">
-  <div class="section-heading">
-    <span class="eyebrow">HOW IT WORKS</span>
-    <h2>Dropshipping,<span> end to end.</span></h2>
-    <p>You can read through the service first. You only need an account when you are ready to make a request.</p>
-  </div>
-  <div class="steps-grid">
-    <article class="step-card">
-      <div class="step-number">01</div><div class="step-icon">🔍</div>
-      <h3>Choose</h3>
-      <p>Select a category or share the item you need, with quantity and delivery location.</p>
-    </article>
-    <article class="step-card">
-      <div class="step-number">02</div><div class="step-icon">💰</div>
-      <h3>Get a Landed Price</h3>
-      <p>We quote the item, shipping and applicable import charges up front, so there are no surprises.</p>
-    </article>
-    <article class="step-card">
-      <div class="step-number">03</div><div class="step-icon">✅</div>
-      <h3>Confirm &amp; Pay</h3>
-      <p>Confirm your order and pay. We place it with the supplier on your behalf.</p>
-    </article>
-    <article class="step-card">
-      <div class="step-number">04</div><div class="step-icon">🚚</div>
-      <h3>Shipped to You</h3>
-      <p>The supplier ships, we track the order, and it is delivered to your address in Kenya.</p>
-    </article>
-  </div>
-  <div class="hero-actions">
-    <a href="customer-dashboard.html?service=marketplace" class="btn btn-primary btn-large">Request Marketplace</a>
-  </div>
-</section>
-
-<section class="services-section" id="sourcing">
-  <div class="section-heading">
-    <span class="eyebrow">SOURCING</span>
-    <h2>One catalogue,<span> many suppliers.</span></h2>
-    <p>MEI One brings supplier listings into a single catalogue, so you compare and order in one place.</p>
-  </div>
-  <div class="steps-grid">
-    <article class="step-card">
-      <div class="step-icon">🌍</div>
-      <h3>Global Marketplaces</h3>
-      <p>Products sourced from large international marketplaces and verified suppliers.</p>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">🔄</div>
-      <h3>Synced Listings</h3>
-      <p>Prices and availability are refreshed from supplier catalogues, so what you see stays current.</p>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">🤝</div>
-      <h3>Local Providers Too</h3>
-      <p>Kenyan retail and wholesale shops in the MEI One network list alongside global suppliers.</p>
-    </article>
-    <article class="step-card">
-      <div class="step-icon">📉</div>
-      <h3>No Inventory Risk</h3>
-      <p>Nothing is bought until you confirm an order, so there is no stock to carry or leave unsold.</p>
-    </article>
-  </div>
-</section>
-
-<section class="services-section">
-  <div class="section-heading">
-    <span class="eyebrow">GOOD TO KNOW</span>
-    <h2>Before you<span> order.</span></h2>
-  </div>
-  <div class="steps-grid">
-    <article class="step-card">
-      <h3>Delivery times</h3>
-      <p>Imported items take longer than local stock. The estimated delivery time is shown with your quote.</p>
-    </article>
-    <article class="step-card">
-      <h3>Import charges</h3>
-      <p>Shipping, duty and taxes depend on the item and are included in the landed price you confirm.</p>
-    </article>
-    <article class="step-card">
-      <h3>Check specifications</h3>
-      <p>Confirm sizes, voltage, materials and quantities before you pay, as custom orders are not always returnable.</p>
-    </article>
-    <article class="step-card">
-      <h3>Returns &amp; support</h3>
-      <p>Contact us through your dashboard if an order arrives damaged or incorrect.</p>
-    </article>
-  </div>
-</section>
-
-<section class="emergency-section">
-  <div class="emergency-content">
+  <section class="hero">
     <div>
-      <span class="eyebrow">ARE YOU A SUPPLIER OR SELLER?</span>
-      <h2>
-        List your products
-        <span>and reach more buyers.</span>
-      </h2>
-      <p>Register a retail, wholesale or combined shop and apply to sell through MEI One.</p>
+      <p class="eyebrow">THE MEI ONE MARKETPLACE</p>
+      <h1>Everything you need.<br><em>All in one place.</em></h1>
+      <p>
+        Shop from Kenyan retailers, wholesalers and approved
+        international suppliers. Compare products and buy with confidence.
+      </p>
+      <a href="#catalog" class="primary">Explore products</a>
     </div>
-    <a href="seller-register.html" class="btn btn-primary btn-large">Register Your Shop</a>
-  </div>
-</section>
 
+    <div class="hero-art">
+      <div class="hero-card">
+        <span>MEI ONE</span>
+        <strong>Shop local.<br>Source global.</strong>
+        <small>One cart · Multiple shops</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="category-strip" id="categories">
+    <button class="category active" data-category="">All products</button>
+    <button class="category" data-category="Building materials">🏗 Building</button>
+    <button class="category" data-category="Hardware">🔧 Hardware</button>
+    <button class="category" data-category="Electronics">💻 Electronics</button>
+    <button class="category" data-category="Fashion">👕 Fashion</button>
+    <button class="category" data-category="Home">🛋 Home</button>
+    <button class="category" data-category="Stationery">✏️ Stationery</button>
+    <button class="category" data-category="Agriculture">🌱 Agriculture</button>
+    <button class="category" data-category="Other">📦 Other</button>
+  </section>
+
+  <section class="catalog" id="catalog">
+    <div class="sectionhead">
+      <div>
+        <p class="eyebrow">DISCOVER</p>
+        <h2>Shop products</h2>
+        <p id="resultCount" class="muted">
+          Loading available products…
+        </p>
+      </div>
+
+      <div class="filters">
+        <select id="sortSelect" aria-label="Sort products">
+          <option value="newest">Newest first</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="price-desc">Price: high to low</option>
+          <option value="name">Name A–Z</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="catalogState" class="state">
+      <span class="spinner"></span>
+      Loading the marketplace catalogue…
+    </div>
+
+    <div id="productGrid" class="product-grid"></div>
+  </section>
+
+  <section class="seller-callout">
+    <div>
+      <p class="eyebrow">SELL ON MEI ONE</p>
+      <h2>Grow your business with more customers.</h2>
+      <p>
+        Open a retail or wholesale shop and manage your products
+        through MEI One.
+      </p>
+    </div>
+    <a class="primary" href="seller-register.html">Open your shop</a>
+  </section>
 </main>
 
-<footer class="site-footer">
-  <div class="footer-grid">
-    <div class="footer-brand">
-      <a href="index.html" class="brand">
-        <span class="brand-mark">M</span>
-        <span class="brand-name">MEI <strong>One</strong></span>
-      </a>
-      <p>One connected platform for everyday services.</p>
-    </div>
-    <div class="footer-column">
-      <h3>Services</h3>
-      <a href="rides.html">Rides</a>
-      <a href="delivery.html">Delivery</a>
-      <a href="towing.html">Towing</a>
-      <a href="roadside.html">Roadside Assistance</a>
-      <a href="auto.html">MEI Auto</a>
-      <a href="accident.html">Accident Scene</a>
-      <a href="home-services.html">Home Services</a>
-      <a href="marketplace.html">Marketplace</a>
-      <a href="https://www.meidriveafrica.com" target="_blank" rel="noopener">MEI Learn</a>
-    </div>
-    <div class="footer-column">
-      <h3>Platform</h3>
-      <a href="index.html#how">How It Works</a>
-      <a href="index.html#partners">Business</a>
-      <a href="privacy.html">Privacy Policy</a>
-      <a href="terms.html">Terms of Service</a>
-    </div>
-    <div class="footer-column">
-      <h3>Account</h3>
-      <button type="button" data-modal="login">Log In</button>
-      <button type="button" data-modal="signup">Create Account</button>
-    </div>
-  </div>
-  <div class="footer-bottom">
-    <p>© <span data-current-year id="currentYear"></span> MEI One. All rights reserved.</p>
-  </div>
+<footer>
+  <a class="brand" href="index.html">
+    <span class="brandmark">M</span>
+    <span>MEI <b>One</b></span>
+  </a>
+  <span>
+    © <span id="year"></span> MEI One · A MEI Press Holdings Ltd platform
+  </span>
+  <a href="terms.html">Terms & conditions</a>
 </footer>
 
-<div id="globalModal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
-  <div class="modal-backdrop" data-modal-close></div>
-  <div class="modal-dialog">
-    <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">&times;</button>
-    <div id="modalContent" class="modal-content"></div>
+<!-- Shopping cart -->
+<div id="cartBackdrop" class="backdrop" hidden></div>
+
+<aside id="cartDrawer" class="drawer"
+  aria-label="Shopping cart" aria-hidden="true">
+
+  <div class="drawerhead">
+    <div>
+      <p class="eyebrow">YOUR BASKET</p>
+      <h2>Shopping cart</h2>
+    </div>
+    <button id="cartClose" class="iconbtn" aria-label="Close cart">×</button>
+  </div>
+
+  <div id="cartItems" class="cartitems"></div>
+
+  <div class="cartfoot">
+    <div class="subtotal">
+      <span>Subtotal</span>
+      <strong id="cartSubtotal">KES 0</strong>
+    </div>
+
+    <p class="muted tiny">
+      Delivery fees, where applicable, are confirmed before payment.
+    </p>
+
+    <button id="checkoutOpen" class="primary full">
+      Proceed to checkout
+    </button>
+
+    <p id="cartMessage" class="muted tiny"></p>
+  </div>
+</aside>
+
+<!-- Checkout -->
+<div id="checkoutModal" class="modal" hidden>
+  <div class="modalbox">
+    <button class="iconbtn modalx" data-close-checkout>×</button>
+
+    <p class="eyebrow">SECURE CHECKOUT</p>
+    <h2>Delivery details</h2>
+
+    <form id="checkoutForm">
+      <label>
+        Delivery address
+        <textarea id="deliveryAddress" required minlength="8"
+          placeholder="Building, street, estate, town and county"></textarea>
+      </label>
+
+      <label>
+        Phone number
+        <input id="deliveryPhone" type="tel" required
+          placeholder="+254 7XX XXX XXX">
+      </label>
+
+      <label>
+        Order notes (optional)
+        <textarea id="orderNotes"
+          placeholder="Delivery instructions"></textarea>
+      </label>
+
+      <div class="checkout-total">
+        <span>Items subtotal</span>
+        <strong id="checkoutTotal">KES 0</strong>
+      </div>
+
+      <div id="checkoutNotice" class="notice" role="status"></div>
+
+      <button id="placeOrder" class="primary full" type="submit">
+        Place order
+      </button>
+
+      <p class="tiny muted">
+        Orders are created as unpaid. Payment is not collected by this
+        page until the MEI One payment gateway is enabled.
+      </p>
+    </form>
   </div>
 </div>
 
-<div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<!-- Product details -->
+<div id="productModal" class="modal" hidden>
+  <div class="modalbox productmodal">
+    <button class="iconbtn modalx" data-close-product>×</button>
+    <div id="productDetail"></div>
+  </div>
+</div>
 
-<script src="js/config.js"></script>
+<div id="toast" class="toast" role="status"></div>
+
+<!-- Application scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
 <script src="js/supabase.js"></script>
-<script src="js/site.js"></script>
+<script src="js/marketplace-commerce.js"></script>
 
 </body>
 </html>
