@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -72,7 +73,7 @@
       <div class="hero-card">
         <span>MEI ONE</span>
         <strong>Shop local.<br>Source global.</strong>
-        <small>One cart · Multiple shops</small>
+        <small>Secure checkout · M-Pesa payments</small>
       </div>
     </div>
   </section>
@@ -249,12 +250,15 @@
       ×
     </button>
 
-    <p class="eyebrow">SECURE CHECKOUT</p>
-    <h2>Delivery details</h2>
+    <p class="eyebrow">MEI ONE SECURE CHECKOUT</p>
+    <h2>Delivery and payment details</h2>
 
     <form id="checkoutForm">
 
-      <label>
+      <!-- Delivery details -->
+      <h3>1. Delivery information</h3>
+
+      <label for="deliveryAddress">
         Delivery address
 
         <textarea
@@ -262,12 +266,13 @@
           required
           minlength="8"
           maxlength="1000"
+          autocomplete="street-address"
           placeholder="Building, street, estate, town and county"
         ></textarea>
       </label>
 
-      <label>
-        Phone number
+      <label for="deliveryPhone">
+        Delivery contact number
 
         <input
           id="deliveryPhone"
@@ -280,7 +285,7 @@
         >
       </label>
 
-      <label>
+      <label for="orderNotes">
         Order notes (optional)
 
         <textarea
@@ -295,6 +300,63 @@
         <strong id="checkoutTotal">KES 0</strong>
       </div>
 
+      <hr>
+
+      <!-- Payment method -->
+      <h3>2. Payment method</h3>
+
+      <div class="payment-method">
+        <label for="paymentMethod">
+          Select payment method
+
+          <select id="paymentMethod" name="payment_method" required>
+            <option value="mpesa" selected>M-Pesa STK Push</option>
+          </select>
+        </label>
+
+        <p class="tiny muted">
+          Pay securely using your Safaricom M-Pesa registered phone.
+        </p>
+      </div>
+
+      <label for="paymentPhone">
+        M-Pesa phone number
+
+        <input
+          id="paymentPhone"
+          name="payment_phone"
+          type="tel"
+          required
+          minlength="9"
+          maxlength="15"
+          inputmode="tel"
+          autocomplete="tel"
+          placeholder="07XX XXX XXX or 2547XXXXXXXX"
+        >
+      </label>
+
+      <p class="tiny muted">
+        You will receive an M-Pesa payment request on this phone.
+        Enter your M-Pesa PIN on your phone to authorize payment.
+      </p>
+
+      <!-- Payment status -->
+      <div
+        id="mpesaPaymentStatus"
+        class="notice"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></div>
+
+      <div
+        id="mpesaPaymentReference"
+        class="tiny muted"
+        aria-live="polite"
+        hidden
+      ></div>
+
+      <!-- General checkout notice -->
       <div
         id="checkoutNotice"
         class="notice"
@@ -303,17 +365,24 @@
         hidden
       ></div>
 
+      <!-- Submit -->
       <button
         id="placeOrder"
         class="primary full"
         type="submit"
       >
-        Place order
+        Place order and pay with M-Pesa
       </button>
 
       <p class="tiny muted">
-        Orders are created as unpaid. Payment is not collected by this
-        page until the MEI One payment gateway is enabled.
+        Your order is created before payment initiation. It is not
+        considered paid until MEI One receives and verifies confirmation
+        from Safaricom.
+      </p>
+
+      <p class="tiny muted">
+        Never share your M-Pesa PIN or one-time password with anyone.
+        MEI One will never ask you to disclose your PIN.
       </p>
 
     </form>
@@ -357,8 +426,11 @@
 <!-- Existing storefront and cart -->
 <script src="js/marketplace-commerce.js"></script>
 
-<!-- Secure database checkout integration -->
+<!-- Database order creation -->
 <script src="js/marketplace-checkout.js"></script>
+
+<!-- Customer M-Pesa STK Push and payment status integration -->
+<script src="js/marketplace-mpesa.js"></script>
 
 </body>
 </html>
