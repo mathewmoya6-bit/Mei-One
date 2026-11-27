@@ -7,15 +7,15 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // File:
 // supabase/functions/marketplace-mpesa-status/index.ts
 //
-// Purpose:
-// - Authenticate marketplace customers.
-// - Verify order ownership.
+// Responsibilities:
+// - Authenticate the customer.
+// - Verify marketplace order ownership.
 // - Retrieve the latest M-Pesa payment attempt.
-// - Return safe payment progress information.
-// - Never initiate, approve, refund or modify a payment.
+// - Verify order/payment status, amount and currency.
+// - Return a safe response for the customer payment-status page.
 //
-// Required deployment:
-// Supabase Edge Function: marketplace-mpesa-status
+// This endpoint is READ-ONLY.
+// It does not initiate, approve, refund or modify payments.
 // ============================================================================
 
 // ---------------------------------------------------------------------------
@@ -31,22 +31,20 @@ const ALLOWED_ORIGINS = (
   Deno.env.get("ALLOWED_ORIGINS") || "https://mei-one.com"
 )
   .split(",")
-  .map((value) => value.trim())
+  .map((value) => value.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
-const admin = createClient(
-  SUPABASE_URL,
-  SUPABASE_SERVICE_ROLE_KEY,
-  {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  },
-);
+function configurationIsValid(): boolean {
+  return Boolean(
+    SUPABASE_URL &&
+    SUPABASE_ANON_KEY &&
+    SUPABASE_SERVICE_ROLE_KEY &&
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(SUPABASE_URL),
+  );
+}
 
 // ---------------------------------------------------------------------------
-// Response helper
+// Response helpers
 // ---------------------------------------------------------------------------
 
 function jsonResponse(
@@ -57,34 +55,36 @@ function jsonResponse(
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store, no-cache, must-revalidate",
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate, private",
       "Pragma": "no-cache",
+      "Expires": "0",
       "Vary": "Origin",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers":
         "authorization, apikey, content-type, x-client-info",
-      ...(origin
-        ? { "Access-Control-Allow-Origin": origin }
-        : {}),
+      ...(origin ? { "Access-Control-Allow-Origin": origin } : {}),
     },
   });
 }
 
-// ---------------------------------------------------------------------------
-// Configuration validation
-// ---------------------------------------------------------------------------
-
-function configurationIsValid(): boolean {
-  return Boolean(
-    SUPABASE_URL &&
-    SUPABASE_ANON_KEY &&
-    SUPABASE_SERVICE_ROLE_KEY,
+function errorResponse(
+  message: string,
+  status: number,
+  origin: string,
+): Response {
+  return jsonResponse(
+    {
+      success: false,
+      error: message,
+    },
+    status,
+    origin,
   );
 }
 
 // ---------------------------------------------------------------------------
-// UUID validation
+// Validation helpers
 // ---------------------------------------------------------------------------
 
 function isValidUuid(value: string): boolean {
@@ -92,8 +92,18 @@ function isValidUuid(value: string): boolean {
     .test(value);
 }
 
+function normalizeStatus(value: unknown): string {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function isValidAmount(value: unknown): boolean {
+  const amount = Number(value);
+
+  return Number.isFinite(amount) && amount >= 0;
+}
+
 // ---------------------------------------------------------------------------
-// Payment status presentation
+// Public payment statuses
 // ---------------------------------------------------------------------------
 
 type PublicPaymentStatus =
@@ -111,40 +121,45 @@ function getPublicPaymentStatus(
   orderPaymentStatus: string,
   latestPaymentStatus: string | null,
 ): PublicPaymentStatus {
-  const orderStatus = orderPaymentStatus.toLowerCase();
-  const paymentStatus = latestPaymentStatus?.toLowerCase() ?? null;
+  const orderStatus = normalizeStatus(orderPaymentStatus);
+  const paymentStatus = normalizeStatus(latestPaymentStatus);
 
-  // A verified paid order is the final customer-facing state.
-  // A mismatch is surfaced separately as a reconciliation warning.
-  if (orderStatus === "paid") {
+  // The caller separately verifies amount and currency.
+  // Both records must agree before "paid" can be returned.
+  if (orderStatus === "paid" && paymentStatus === "paid") {
     return "paid";
   }
 
-  if (paymentStatus === "paid") {
+  if (paymentStatus === "paid" || orderStatus === "paid") {
     return "reconciliation_required";
   }
 
-  if (paymentStatus === "processing") {
-    return "processing";
+  switch (paymentStatus) {
+    case "processing":
+      return "processing";
+
+    case "pending":
+      return "pending";
+
+    case "failed":
+      return "failed";
+
+    case "cancelled":
+      return "cancelled";
+
+    case "refunded":
+      return "refunded";
+
+    case "":
+      return orderStatus === "unpaid" || orderStatus === ""
+        ? "unpaid"
+        : "unknown";
+
+    default:
+      break;
   }
 
-  if (paymentStatus === "pending") {
-    return "pending";
-  }
-
-  if (paymentStatus === "failed") {
-    return "failed";
-  }
-
-  if (paymentStatus === "cancelled") {
-    return "cancelled";
-  }
-
-  if (paymentStatus === "refunded") {
-    return "refunded";
-  }
-
-  if (!paymentStatus || orderStatus === "unpaid") {
+  if (orderStatus === "unpaid") {
     return "unpaid";
   }
 
@@ -165,7 +180,7 @@ function getCustomerMessage(
       return "Your payment attempt is awaiting processing.";
 
     case "failed":
-      return "The payment attempt was unsuccessful. You may try again after confirming your M-Pesa account has not been charged.";
+      return "The payment attempt was unsuccessful. Please confirm your M-Pesa account has not been charged before trying again.";
 
     case "cancelled":
       return "The payment attempt was cancelled.";
@@ -174,7 +189,7 @@ function getCustomerMessage(
       return "The payment has been recorded as refunded.";
 
     case "reconciliation_required":
-      return "Your payment needs additional verification. Please contact MEI One support before trying again.";
+      return "Your payment requires additional verification. Please contact MEI One support before trying again.";
 
     case "unpaid":
       return "This order has not yet been paid.";
@@ -189,64 +204,57 @@ function getCustomerMessage(
 // ---------------------------------------------------------------------------
 
 Deno.serve(async (req: Request) => {
-  const origin = req.headers.get("origin") || "";
+  const requestOrigin = req.headers.get("origin") || "";
+  const normalizedOrigin = requestOrigin.replace(/\/+$/, "");
 
   // -------------------------------------------------------------------------
   // 1. CORS
   // -------------------------------------------------------------------------
 
-  if (origin && !ALLOWED_ORIGINS.includes(origin)) {
-    return jsonResponse(
-      {
-        success: false,
-        error: "Origin not allowed.",
-      },
-      403,
-    );
+  if (
+    requestOrigin &&
+    !ALLOWED_ORIGINS.includes(normalizedOrigin)
+  ) {
+    return errorResponse("Origin not allowed.", 403, "");
   }
 
   if (req.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
       headers: {
-        ...(origin
-          ? { "Access-Control-Allow-Origin": origin }
+        ...(requestOrigin
+          ? { "Access-Control-Allow-Origin": normalizedOrigin }
           : {}),
         "Access-Control-Allow-Methods": "POST, OPTIONS",
         "Access-Control-Allow-Headers":
           "authorization, apikey, content-type, x-client-info",
+        "Access-Control-Max-Age": "86400",
         "Vary": "Origin",
       },
     });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse(
-      {
-        success: false,
-        error: "Method not allowed.",
-      },
+    return errorResponse(
+      "Method not allowed.",
       405,
-      origin,
+      normalizedOrigin,
     );
   }
 
   // -------------------------------------------------------------------------
-  // 2. Validate service configuration
+  // 2. Validate server configuration
   // -------------------------------------------------------------------------
 
   if (!configurationIsValid()) {
     console.error(
-      "Marketplace payment status function is missing Supabase configuration.",
+      "Marketplace payment status: missing or invalid Supabase configuration.",
     );
 
-    return jsonResponse(
-      {
-        success: false,
-        error: "Payment status service is temporarily unavailable.",
-      },
+    return errorResponse(
+      "Payment status service is temporarily unavailable.",
       503,
-      origin,
+      normalizedOrigin,
     );
   }
 
@@ -260,16 +268,15 @@ Deno.serve(async (req: Request) => {
 
     const bearer = authorization.match(/^Bearer\s+(.+)$/i);
 
-    if (!bearer) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Please sign in to check your payment.",
-        },
+    if (!bearer || !bearer[1].trim()) {
+      return errorResponse(
+        "Please sign in to check your payment.",
         401,
-        origin,
+        normalizedOrigin,
       );
     }
+
+    const accessToken = bearer[1].trim();
 
     const userClient = createClient(
       SUPABASE_URL,
@@ -278,112 +285,120 @@ Deno.serve(async (req: Request) => {
         auth: {
           persistSession: false,
           autoRefreshToken: false,
+          detectSessionInUrl: false,
         },
         global: {
           headers: {
-            Authorization: `Bearer ${bearer[1]}`,
+            Authorization: `Bearer ${accessToken}`,
           },
         },
       },
     );
 
     const { data: authData, error: authError } =
-      await userClient.auth.getUser();
+      await userClient.auth.getUser(accessToken);
 
     if (authError || !authData.user) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Your session is invalid or has expired. Please sign in again.",
-        },
+      return errorResponse(
+        "Your session is invalid or has expired. Please sign in again.",
         401,
-        origin,
+        normalizedOrigin,
       );
     }
 
     const userId = authData.user.id;
 
     // -----------------------------------------------------------------------
-    // 4. Validate request
+    // 4. Validate request body
     // -----------------------------------------------------------------------
 
     const contentLength = Number(
       req.headers.get("content-length") || 0,
     );
 
-    if (contentLength > 8_192) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Request is too large.",
-        },
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > 8192
+    ) {
+      return errorResponse(
+        "Request is too large.",
         413,
-        origin,
+        normalizedOrigin,
       );
     }
 
     const rawBody = await req.text();
 
     if (
-      new TextEncoder().encode(rawBody).length > 8_192
+      new TextEncoder().encode(rawBody).length > 8192
     ) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Request is too large.",
-        },
+      return errorResponse(
+        "Request is too large.",
         413,
-        origin,
+        normalizedOrigin,
       );
     }
 
     let body: Record<string, unknown>;
 
     try {
-      body = JSON.parse(rawBody);
+      const parsed: unknown = JSON.parse(rawBody);
+
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
+      ) {
+        return errorResponse(
+          "Invalid request body.",
+          400,
+          normalizedOrigin,
+        );
+      }
+
+      body = parsed as Record<string, unknown>;
     } catch {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Invalid JSON request.",
-        },
+      return errorResponse(
+        "Invalid JSON request.",
         400,
-        origin,
+        normalizedOrigin,
       );
     }
 
-    if (
-      !body ||
-      typeof body !== "object" ||
-      Array.isArray(body)
-    ) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Invalid request body.",
-        },
-        400,
-        origin,
-      );
-    }
-
-    const orderId = String(body.order_id || "").trim();
+    const orderId = String(body.order_id ?? "").trim();
 
     if (!isValidUuid(orderId)) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "A valid marketplace order ID is required.",
-        },
+      return errorResponse(
+        "A valid marketplace order ID is required.",
         400,
-        origin,
+        normalizedOrigin,
       );
     }
 
     // -----------------------------------------------------------------------
-    // 5. Verify order belongs to authenticated customer
+    // 5. Create privileged read-only lookup client
     //
-    // Never accept customer_user_id from the request body.
+    // Service role is used only inside this server-side function.
+    // Never return this key or expose it to the browser.
+    // -----------------------------------------------------------------------
+
+    const admin = createClient(
+      SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      },
+    );
+
+    // -----------------------------------------------------------------------
+    // 6. Verify order ownership
+    //
+    // Customer identity comes from the verified access token.
+    // Never trust customer_user_id supplied in the request.
     // -----------------------------------------------------------------------
 
     const { data: order, error: orderError } = await admin
@@ -407,34 +422,28 @@ Deno.serve(async (req: Request) => {
 
     if (orderError) {
       console.error(
-        "Marketplace order status lookup failed:",
+        "Marketplace order lookup failed:",
         orderError.message,
       );
 
-      return jsonResponse(
-        {
-          success: false,
-          error: "Unable to retrieve order payment status.",
-        },
+      return errorResponse(
+        "Unable to retrieve order payment status.",
         500,
-        origin,
+        normalizedOrigin,
       );
     }
 
     if (!order) {
-      // Do not disclose whether an order exists for another customer.
-      return jsonResponse(
-        {
-          success: false,
-          error: "Order not found.",
-        },
+      // Do not disclose whether another customer's order exists.
+      return errorResponse(
+        "Order not found.",
         404,
-        origin,
+        normalizedOrigin,
       );
     }
 
     // -----------------------------------------------------------------------
-    // 6. Retrieve latest M-Pesa attempt for this order
+    // 7. Retrieve latest M-Pesa payment attempt
     // -----------------------------------------------------------------------
 
     const { data: payment, error: paymentError } = await admin
@@ -456,6 +465,7 @@ Deno.serve(async (req: Request) => {
       .eq("user_id", userId)
       .eq("payment_method", "mpesa")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(1)
       .maybeSingle();
 
@@ -465,61 +475,62 @@ Deno.serve(async (req: Request) => {
         paymentError.message,
       );
 
-      return jsonResponse(
-        {
-          success: false,
-          error: "Unable to retrieve payment attempt.",
-        },
+      return errorResponse(
+        "Unable to retrieve payment attempt.",
         500,
-        origin,
+        normalizedOrigin,
       );
     }
 
     // -----------------------------------------------------------------------
-    // 7. Validate order and payment amounts
+    // 8. Verify amount and currency
     // -----------------------------------------------------------------------
 
     const orderAmount = Number(order.total_amount);
 
     if (
-      !Number.isFinite(orderAmount) ||
-      orderAmount < 0
+      !isValidAmount(order.total_amount) ||
+      !String(order.currency ?? "").trim()
     ) {
       console.error(
-        "Invalid marketplace order amount:",
+        "Marketplace order has invalid payment details:",
         order.id,
       );
 
-      return jsonResponse(
-        {
-          success: false,
-          error: "Order payment details require verification.",
-        },
+      return errorResponse(
+        "Order payment details require verification.",
         500,
-        origin,
+        normalizedOrigin,
       );
     }
 
-    let amountMatches = true;
+    const orderCurrency = String(order.currency).trim().toUpperCase();
+
+    let amountMatches = false;
 
     if (payment) {
       const paymentAmount = Number(payment.amount);
+      const paymentCurrency = String(
+        payment.currency ?? "",
+      ).trim().toUpperCase();
 
       amountMatches =
-        payment.currency === order.currency &&
         Number.isFinite(paymentAmount) &&
-        paymentAmount === orderAmount;
+        paymentAmount >= 0 &&
+        paymentAmount === orderAmount &&
+        paymentCurrency === orderCurrency;
     }
 
     // -----------------------------------------------------------------------
-    // 8. Derive safe customer-facing status
+    // 9. Derive verified customer-facing payment status
     // -----------------------------------------------------------------------
 
-    const rawOrderPaymentStatus =
-      String(order.payment_status || "unpaid");
+    const rawOrderPaymentStatus = normalizeStatus(
+      order.payment_status,
+    );
 
     const rawPaymentStatus = payment
-      ? String(payment.payment_status || "")
+      ? normalizeStatus(payment.payment_status)
       : null;
 
     let publicStatus = getPublicPaymentStatus(
@@ -527,25 +538,36 @@ Deno.serve(async (req: Request) => {
       rawPaymentStatus,
     );
 
+    // A payment can only be reported as paid when:
+    // - The order is marked paid.
+    // - The latest M-Pesa attempt is marked paid.
+    // - The amount matches.
+    // - The currency matches.
+    //
+    // Any mismatch fails closed and requires reconciliation.
+
     const reconciliationRequired =
+      !payment ||
       !amountMatches ||
-      (
-        rawOrderPaymentStatus.toLowerCase() === "paid" &&
-        rawPaymentStatus !== "paid"
-      ) ||
-      (
-        rawOrderPaymentStatus.toLowerCase() !== "paid" &&
-        rawPaymentStatus === "paid"
-      );
+      rawOrderPaymentStatus !== "paid" ||
+      rawPaymentStatus !== "paid";
 
     if (reconciliationRequired) {
-      publicStatus = "reconciliation_required";
+      if (
+        rawOrderPaymentStatus === "paid" ||
+        rawPaymentStatus === "paid" ||
+        (payment && !amountMatches)
+      ) {
+        publicStatus = "reconciliation_required";
+      }
     }
 
-    // A cancelled order must not be presented as eligible for another
-    // ordinary checkout attempt.
+    // -----------------------------------------------------------------------
+    // 10. Handle cancelled orders
+    // -----------------------------------------------------------------------
+
     const orderCancelled =
-      String(order.order_status).toLowerCase() === "cancelled";
+      normalizeStatus(order.order_status) === "cancelled";
 
     if (
       orderCancelled &&
@@ -555,9 +577,14 @@ Deno.serve(async (req: Request) => {
       publicStatus = "cancelled";
     }
 
+    // -----------------------------------------------------------------------
+    // 11. Determine whether another payment attempt is permitted
+    // -----------------------------------------------------------------------
+
     const canRetryPayment =
       !orderCancelled &&
-      order.payment_status !== "paid" &&
+      rawOrderPaymentStatus !== "paid" &&
+      !reconciliationRequired &&
       (
         publicStatus === "unpaid" ||
         publicStatus === "failed" ||
@@ -565,12 +592,31 @@ Deno.serve(async (req: Request) => {
       );
 
     // -----------------------------------------------------------------------
-    // 9. Return customer-safe result
+    // 12. Receipt visibility
     //
-    // Do not return:
+    // Receipt and paid timestamp are returned only when the entire
+    // payment verification has succeeded.
+    // -----------------------------------------------------------------------
+
+    const verifiedPaid = publicStatus === "paid" &&
+      !reconciliationRequired &&
+      !orderCancelled;
+
+    const receiptNumber = verifiedPaid
+      ? payment?.transaction_reference ?? null
+      : null;
+
+    const paidAt = verifiedPaid
+      ? payment?.paid_at ?? null
+      : null;
+
+    // -----------------------------------------------------------------------
+    // 13. Return safe customer response
+    //
+    // Deliberately excludes:
+    // - Daraja credentials
     // - CheckoutRequestID
     // - MerchantRequestID
-    // - Daraja credentials
     // - Service-role credentials
     // - Internal payment snapshots
     // - Database error details
@@ -579,53 +625,71 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(
       {
         success: true,
+
         order: {
           id: order.id,
           order_number: order.order_number,
           order_status: order.order_status,
+
+          // File 27 uses this field to verify payment before
+          // clearing the customer's shopping cart.
+          payment_status: rawOrderPaymentStatus,
+
           currency: order.currency,
           total_amount: orderAmount,
           created_at: order.created_at,
           updated_at: order.updated_at,
         },
+
         payment: {
-          status: publicStatus,
+          // This is "paid" only after all verification checks pass.
+          status: verifiedPaid
+            ? "paid"
+            : publicStatus,
+
           order_payment_status: rawOrderPaymentStatus,
           latest_attempt_status: rawPaymentStatus,
+
           payment_method: payment?.payment_method ?? null,
-          amount: payment ? Number(payment.amount) : null,
+
+          amount: payment && isValidAmount(payment.amount)
+            ? Number(payment.amount)
+            : null,
+
           currency: payment?.currency ?? order.currency,
-          receipt_number:
-            payment?.payment_status === "paid"
-              ? payment.transaction_reference
-              : null,
-          paid_at:
-            payment?.payment_status === "paid"
-              ? payment.paid_at
-              : null,
+
+          receipt_number: receiptNumber,
+          paid_at: paidAt,
+
           attempt_created_at: payment?.created_at ?? null,
+
           can_retry: canRetryPayment,
-          reconciliation_required: reconciliationRequired,
-          message: getCustomerMessage(publicStatus),
+
+          reconciliation_required:
+            reconciliationRequired,
+
+          message: getCustomerMessage(
+            verifiedPaid ? "paid" : publicStatus,
+          ),
         },
+
         checked_at: new Date().toISOString(),
       },
       200,
-      origin,
+      normalizedOrigin,
     );
   } catch (error) {
     console.error(
       "Marketplace payment status error:",
-      error instanceof Error ? error.message : "Unknown error",
+      error instanceof Error
+        ? error.message
+        : "Unknown error",
     );
 
-    return jsonResponse(
-      {
-        success: false,
-        error: "Unable to check payment status. Please try again.",
-      },
+    return errorResponse(
+      "Unable to check payment status. Please try again.",
       500,
-      origin,
+      normalizedOrigin,
     );
   }
 });
