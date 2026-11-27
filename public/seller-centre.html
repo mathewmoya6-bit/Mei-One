@@ -1,0 +1,714 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#071a2f">
+  <title>Seller Centre | MEI One</title>
+  <meta name="description" content="Manage your MEI One shop, products, stock and wholesale prices.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/marketplace-commerce.css">
+
+  <style>
+    :root {
+      --seller-navy: #071a2f;
+      --seller-green: #00d68f;
+      --seller-bg: #f4f7f9;
+      --seller-border: #e5eaf0;
+      --seller-muted: #718096;
+    }
+
+    body {
+      margin: 0;
+      background: var(--seller-bg);
+      color: var(--seller-navy);
+      font-family: Inter, sans-serif;
+    }
+
+    .seller-shell {
+      width: min(1200px, calc(100% - 32px));
+      margin: 28px auto 60px;
+    }
+
+    .seller-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .seller-brand {
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -1px;
+    }
+
+    .seller-brand span {
+      color: var(--seller-green);
+    }
+
+    .seller-nav {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .seller-nav a {
+      color: var(--seller-navy);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .seller-heading {
+      margin-bottom: 22px;
+    }
+
+    .seller-heading h1 {
+      font-size: clamp(25px, 4vw, 34px);
+      margin: 0 0 7px;
+      letter-spacing: -1.2px;
+    }
+
+    .seller-heading p {
+      color: var(--seller-muted);
+      margin: 0;
+      font-size: 14px;
+    }
+
+    .seller-card {
+      background: white;
+      border: 1px solid var(--seller-border);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 5px 20px rgba(7, 26, 47, .035);
+    }
+
+    .seller-card h2 {
+      font-size: 17px;
+      margin: 0 0 16px;
+    }
+
+    .seller-status {
+      display: inline-flex;
+      align-items: center;
+      padding: 7px 11px;
+      border-radius: 30px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: capitalize;
+      background: #edf2f7;
+      color: #344054;
+    }
+
+    .seller-status.approved,
+    .seller-status.active {
+      background: #e4fbf1;
+      color: #087443;
+    }
+
+    .seller-status.pending {
+      background: #fff5d9;
+      color: #8a5a00;
+    }
+
+    .seller-status.rejected,
+    .seller-status.suspended {
+      background: #ffebeb;
+      color: #b42318;
+    }
+
+    .seller-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+
+    .seller-stat {
+      background: white;
+      border: 1px solid var(--seller-border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+
+    .seller-stat span {
+      color: var(--seller-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .seller-stat strong {
+      display: block;
+      margin-top: 9px;
+      font-size: 26px;
+      letter-spacing: -1px;
+    }
+
+    .seller-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .seller-toolbar h2 {
+      margin: 0;
+    }
+
+    .seller-button {
+      border: 0;
+      border-radius: 9px;
+      padding: 11px 16px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      background: var(--seller-green);
+      color: var(--seller-navy);
+    }
+
+    .seller-button.secondary {
+      background: #edf2f7;
+      color: var(--seller-navy);
+    }
+
+    .seller-button.danger {
+      background: #fff0f0;
+      color: #b42318;
+    }
+
+    .seller-button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .seller-table-wrap {
+      overflow-x: auto;
+    }
+
+    .seller-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 650px;
+    }
+
+    .seller-table th,
+    .seller-table td {
+      padding: 13px 10px;
+      border-bottom: 1px solid var(--seller-border);
+      text-align: left;
+      font-size: 13px;
+    }
+
+    .seller-table th {
+      color: var(--seller-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+    }
+
+    .seller-product {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 190px;
+    }
+
+    .seller-product img {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #edf2f7;
+    }
+
+    .seller-product strong {
+      display: block;
+      max-width: 190px;
+      overflow-wrap: anywhere;
+    }
+
+    .seller-product small {
+      display: block;
+      color: var(--seller-muted);
+      margin-top: 4px;
+    }
+
+    .seller-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .seller-actions button {
+      padding: 7px 10px;
+      font-size: 11px;
+    }
+
+    .seller-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 15px;
+    }
+
+    .seller-field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .seller-field.full {
+      grid-column: 1 / -1;
+    }
+
+    .seller-field label {
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .seller-field input,
+    .seller-field select,
+    .seller-field textarea {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid #d8e0e8;
+      border-radius: 9px;
+      padding: 12px;
+      background: white;
+      color: var(--seller-navy);
+      font: inherit;
+      font-size: 13px;
+    }
+
+    .seller-field textarea {
+      min-height: 95px;
+      resize: vertical;
+    }
+
+    .seller-field input:focus,
+    .seller-field select:focus,
+    .seller-field textarea:focus {
+      outline: 2px solid rgba(0, 214, 143, .2);
+      border-color: var(--seller-green);
+    }
+
+    .seller-check {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .seller-check input {
+      width: 17px;
+      height: 17px;
+    }
+
+    .seller-form-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .seller-notice {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 9px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .seller-notice.show {
+      display: block;
+    }
+
+    .seller-notice.error {
+      background: #fff0f0;
+      color: #b42318;
+    }
+
+    .seller-notice.success {
+      background: #e4fbf1;
+      color: #087443;
+    }
+
+    .seller-notice.info {
+      background: #edf5ff;
+      color: #1756a9;
+    }
+
+    .seller-empty {
+      text-align: center;
+      color: var(--seller-muted);
+      padding: 35px 15px;
+      font-size: 13px;
+    }
+
+    .seller-muted {
+      color: var(--seller-muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .seller-hidden {
+      display: none !important;
+    }
+
+    .seller-loading {
+      color: var(--seller-muted);
+      font-size: 13px;
+      padding: 20px 0;
+    }
+
+    @media (max-width: 800px) {
+      .seller-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .seller-shell {
+        width: calc(100% - 22px);
+        margin-top: 16px;
+      }
+
+      .seller-card {
+        padding: 16px;
+      }
+
+      .seller-form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .seller-field.full {
+        grid-column: auto;
+      }
+
+      .seller-nav {
+        gap: 11px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="seller-shell">
+
+    <header class="seller-topbar">
+      <a class="seller-brand" href="marketplace.html" style="text-decoration:none;color:inherit">
+        MEI<span>One</span>
+      </a>
+
+      <nav class="seller-nav" aria-label="Seller navigation">
+        <a href="marketplace.html">Marketplace</a>
+        <a href="marketplace-orders.html">Orders</a>
+        <a href="customer-dashboard.html">My Account</a>
+        <a href="#" id="sellerSignOut">Sign out</a>
+      </nav>
+    </header>
+
+    <section class="seller-heading">
+      <h1>Seller Centre</h1>
+      <p>Manage your shop, products, pricing and stock from one place.</p>
+    </section>
+
+    <div id="sellerNotice" class="seller-notice" role="status" aria-live="polite"></div>
+
+    <!-- Shop information -->
+    <section class="seller-card" id="shopPanel">
+      <div class="seller-toolbar">
+        <h2>Your shop</h2>
+        <span id="shopStatus" class="seller-status">Loading</span>
+      </div>
+
+      <div id="shopLoading" class="seller-loading">Loading your shop information...</div>
+
+      <div id="shopDetails" class="seller-hidden">
+        <h3 id="shopName" style="margin:0 0 7px;font-size:22px"></h3>
+        <p id="shopDescription" class="seller-muted"></p>
+        <p id="shopLocation" class="seller-muted"></p>
+        <p id="shopType" class="seller-muted"></p>
+        <p id="shopApprovalMessage" class="seller-muted"></p>
+      </div>
+
+      <div id="noShop" class="seller-empty seller-hidden">
+        <h3>No seller shop found</h3>
+        <p>You need to register a shop before listing products.</p>
+        <a class="seller-button" href="seller-register.html"
+           style="display:inline-block;text-decoration:none">
+          Register your shop
+        </a>
+      </div>
+    </section>
+
+    <!-- Seller statistics -->
+    <section class="seller-grid" aria-label="Shop statistics">
+      <div class="seller-stat">
+        <span>Total products</span>
+        <strong id="statProducts">—</strong>
+      </div>
+      <div class="seller-stat">
+        <span>Active listings</span>
+        <strong id="statActive">—</strong>
+      </div>
+      <div class="seller-stat">
+        <span>Out of stock</span>
+        <strong id="statOutOfStock">—</strong>
+      </div>
+      <div class="seller-stat">
+        <span>Pending review</span>
+        <strong id="statPending">—</strong>
+      </div>
+    </section>
+
+    <!-- Product management -->
+    <section class="seller-card">
+      <div class="seller-toolbar">
+        <h2>Product catalogue</h2>
+        <button type="button" class="seller-button" id="addProductButton" disabled>
+          + Add product
+        </button>
+      </div>
+
+      <p class="seller-muted">
+        Add products, update prices, manage inventory and configure wholesale pricing.
+        Product publication remains subject to the marketplace's approval rules.
+      </p>
+
+      <div class="seller-toolbar" style="margin-top:18px">
+        <input
+          type="search"
+          id="productSearch"
+          placeholder="Search your products..."
+          aria-label="Search products"
+          style="max-width:320px;width:100%;padding:11px;border:1px solid #d8e0e8;border-radius:9px;font:inherit;font-size:13px"
+        >
+
+        <select id="productStatusFilter"
+          aria-label="Filter products"
+          style="padding:11px;border:1px solid #d8e0e8;border-radius:9px;background:white;font:inherit;font-size:13px">
+          <option value="">All products</option>
+          <option value="active">Active</option>
+          <option value="draft">Draft</option>
+          <option value="pending">Pending review</option>
+          <option value="rejected">Rejected</option>
+        </select>
+      </div>
+
+      <div class="seller-table-wrap">
+        <table class="seller-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Retail price</th>
+              <th>Stock</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="sellerProductRows">
+            <tr>
+              <td colspan="5" class="seller-empty">Loading products...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="productEmpty" class="seller-empty seller-hidden">
+        No products found. Add your first product to get started.
+      </div>
+    </section>
+
+    <!-- Product editor -->
+    <section class="seller-card seller-hidden" id="productEditor">
+      <div class="seller-toolbar">
+        <h2 id="productEditorTitle">Add a product</h2>
+        <button type="button" class="seller-button secondary" id="closeProductEditor">
+          Close
+        </button>
+      </div>
+
+      <form id="productForm" enctype="multipart/form-data">
+        <input type="hidden" id="productId">
+
+        <div class="seller-form-grid">
+
+          <div class="seller-field full">
+            <label for="productName">Product name *</label>
+            <input id="productName" name="product_name" required maxlength="180"
+              placeholder="e.g. 50kg cement">
+          </div>
+
+          <div class="seller-field">
+            <label for="productCategory">Category *</label>
+            <select id="productCategory" name="category" required>
+              <option value="">Select category</option>
+              <option value="Building materials">Building materials</option>
+              <option value="Hardware">Hardware</option>
+              <option value="Electronics">Electronics</option>
+              <option value="Fashion">Fashion</option>
+              <option value="Home">Home</option>
+              <option value="Stationery">Stationery</option>
+              <option value="Agriculture">Agriculture</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div class="seller-field">
+            <label for="productSku">SKU / Product code</label>
+            <input id="productSku" name="sku" maxlength="80"
+              placeholder="Optional stock code">
+          </div>
+
+          <div class="seller-field">
+            <label for="productPrice">Retail price (KES) *</label>
+            <input id="productPrice" name="retail_price" type="number"
+              min="0.01" step="0.01" required placeholder="0.00">
+          </div>
+
+          <div class="seller-field">
+            <label for="productStock">Available stock *</label>
+            <input id="productStock" name="stock_quantity" type="number"
+              min="0" step="1" required value="0">
+          </div>
+
+          <div class="seller-field">
+            <label for="productUnit">Selling unit</label>
+            <select id="productUnit" name="unit">
+              <option value="piece">Piece</option>
+              <option value="item">Item</option>
+              <option value="bag">Bag</option>
+              <option value="kg">Kilogram</option>
+              <option value="tonne">Tonne</option>
+              <option value="litre">Litre</option>
+              <option value="metre">Metre</option>
+              <option value="box">Box</option>
+              <option value="carton">Carton</option>
+              <option value="set">Set</option>
+              <option value="pack">Pack</option>
+            </select>
+          </div>
+
+          <div class="seller-field">
+            <label for="productStatus">Listing status</label>
+            <select id="productStatus" name="product_status">
+              <option value="draft">Save as draft</option>
+              <option value="pending">Submit for review</option>
+            </select>
+          </div>
+
+          <div class="seller-field full">
+            <label for="productDescription">Product description</label>
+            <textarea id="productDescription" name="description"
+              maxlength="5000"
+              placeholder="Describe the product, specifications, brand, size and other useful details."></textarea>
+          </div>
+
+          <div class="seller-field full">
+            <label for="productImages">Product images</label>
+            <input id="productImages" name="product_images" type="file"
+              accept="image/jpeg,image/png,image/webp" multiple>
+            <small class="seller-muted">
+              Accepted formats: JPG, PNG and WebP. The marketplace image bucket
+              currently has a 5MB per-file limit. Existing images will be retained
+              unless the next upload workflow explicitly changes them.
+            </small>
+          </div>
+
+          <div class="seller-field full">
+            <label class="seller-check">
+              <input type="checkbox" id="allowBackorders">
+              Allow customers to order when stock is unavailable
+            </label>
+          </div>
+
+          <div class="seller-field full">
+            <label class="seller-check">
+              <input type="checkbox" id="wholesaleEnabled">
+              Enable wholesale pricing
+            </label>
+          </div>
+
+          <div class="seller-field" id="wholesaleMinimumField">
+            <label for="wholesaleMinimum">Minimum wholesale quantity</label>
+            <input id="wholesaleMinimum" type="number" min="1" step="1" value="10">
+          </div>
+
+          <div class="seller-field" id="wholesalePriceField">
+            <label for="wholesalePrice">Wholesale price per unit (KES)</label>
+            <input id="wholesalePrice" type="number" min="0.01" step="0.01"
+              placeholder="0.00">
+          </div>
+
+        </div>
+
+        <div class="seller-form-actions">
+          <button type="submit" class="seller-button" id="saveProductButton">
+            Save product
+          </button>
+          <button type="button" class="seller-button secondary" id="cancelProductButton">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="seller-card">
+      <h2>Seller guidance</h2>
+      <ul class="seller-muted" style="padding-left:19px">
+        <li>Use accurate product names, prices and stock quantities.</li>
+        <li>Upload clear images that represent the actual product.</li>
+        <li>Keep your stock information updated to avoid cancelled orders.</li>
+        <li>Wholesale prices should clearly state the minimum quantity.</li>
+        <li>Do not list prohibited, counterfeit or unlawful products.</li>
+      </ul>
+    </section>
+
+    <footer class="seller-muted" style="text-align:center;padding:20px">
+      © <span id="sellerYear"></span> MEI One · MEI Press Holdings Ltd
+    </footer>
+
+  </main>
+
+  <!-- Supabase client: reuse the existing project configuration -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/seller-centre.js" defer></script>
+
+  <script>
+    document.getElementById("sellerYear").textContent = new Date().getFullYear();
+
+    const wholesaleToggle = document.getElementById("wholesaleEnabled");
+    const wholesaleFields = [
+      document.getElementById("wholesaleMinimumField"),
+      document.getElementById("wholesalePriceField")
+    ];
+
+    function updateWholesaleFields() {
+      wholesaleFields.forEach(field => {
+        field.classList.toggle("seller-hidden", !wholesaleToggle.checked);
+      });
+    }
+
+    wholesaleToggle.addEventListener("change", updateWholesaleFields);
+    updateWholesaleFields();
+  </script>
+</body>
+</html>
