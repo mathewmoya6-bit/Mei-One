@@ -1,0 +1,982 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071a2f">
+  <meta name="description" content="Check your MEI One marketplace order and M-Pesa payment confirmation.">
+
+  <title>Payment Status | MEI One</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --navy: #071a2f;
+      --navy-light: #102b49;
+      --green: #00d68f;
+      --green-dark: #009e68;
+      --text: #172334;
+      --muted: #687789;
+      --border: #e5eaf0;
+      --surface: #ffffff;
+      --background: #f4f7fa;
+      --warning: #a96300;
+      --warning-bg: #fff6e6;
+      --danger: #b42318;
+      --danger-bg: #fff0ef;
+      --success: #087b50;
+      --success-bg: #e8f8f0;
+      --shadow: 0 18px 55px rgba(7, 26, 47, .09);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--text);
+      font-family: Inter, Arial, sans-serif;
+      min-height: 100vh;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+    }
+
+    .topbar {
+      min-height: 72px;
+      background: var(--navy);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 14px max(5%, calc((100% - 1180px) / 2));
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 19px;
+      font-weight: 700;
+    }
+
+    .brandmark {
+      width: 39px;
+      height: 39px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: var(--green);
+      color: var(--navy);
+      font-weight: 800;
+      font-size: 22px;
+    }
+
+    .brand small {
+      display: block;
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: #b9c7d5;
+      margin-top: 2px;
+    }
+
+    .toplinks {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 13px;
+      color: #dce5ed;
+    }
+
+    .toplinks a:hover {
+      color: var(--green);
+    }
+
+    main {
+      width: min(920px, 92%);
+      margin: 48px auto 70px;
+    }
+
+    .page-intro {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      color: var(--green-dark);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      margin: 0 0 10px;
+    }
+
+    h1 {
+      color: var(--navy);
+      font-size: clamp(27px, 5vw, 39px);
+      line-height: 1.2;
+      margin: 0 0 10px;
+    }
+
+    .intro-text {
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .status-header {
+      text-align: center;
+      padding: 35px 24px 30px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .status-icon {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 19px;
+      background: #edf2f7;
+      color: var(--navy);
+      font-size: 34px;
+      font-weight: 700;
+    }
+
+    .status-icon.success {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+
+    .status-icon.pending {
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+
+    .status-icon.failed {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    .status-icon.checking {
+      background: #edf2f7;
+      color: var(--navy);
+    }
+
+    .status-title {
+      color: var(--navy);
+      font-size: 23px;
+      font-weight: 800;
+      margin: 0 0 9px;
+    }
+
+    .status-message {
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: 14px;
+      max-width: 580px;
+      margin: 0 auto;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      margin-top: 17px;
+      border-radius: 30px;
+      padding: 7px 13px;
+      background: #edf2f7;
+      color: var(--navy);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+    }
+
+    .status-pill.success {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+
+    .status-pill.pending {
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+
+    .status-pill.failed {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    .details {
+      padding: 26px;
+    }
+
+    .details h2 {
+      color: var(--navy);
+      font-size: 16px;
+      margin: 0 0 18px;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .detail {
+      padding: 15px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      min-width: 0;
+    }
+
+    .detail-label {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      margin-bottom: 7px;
+    }
+
+    .detail-value {
+      display: block;
+      color: var(--navy);
+      font-size: 14px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .receipt {
+      margin-top: 17px;
+      padding: 16px;
+      background: var(--success-bg);
+      border: 1px solid #c9eedb;
+      border-radius: 11px;
+      display: none;
+    }
+
+    .receipt.visible {
+      display: block;
+    }
+
+    .receipt strong {
+      display: block;
+      color: var(--success);
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+
+    .receipt span {
+      color: var(--navy);
+      font-weight: 800;
+      font-size: 17px;
+      overflow-wrap: anywhere;
+    }
+
+    .notice {
+      margin-top: 20px;
+      border-radius: 11px;
+      padding: 14px 16px;
+      line-height: 1.6;
+      font-size: 12px;
+      background: #f0f5fa;
+      color: #40566d;
+    }
+
+    .notice.warning {
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+
+    .notice.error {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    .notice.success {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      padding: 0 26px 28px;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 9px;
+      padding: 13px 20px;
+      min-height: 45px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: .2s ease;
+    }
+
+    .btn:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--navy);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--navy-light);
+    }
+
+    .btn-secondary {
+      background: #edf2f7;
+      color: var(--navy);
+    }
+
+    .btn-secondary:hover {
+      background: #e1e9f1;
+    }
+
+    .loading-spinner {
+      width: 17px;
+      height: 17px;
+      display: inline-block;
+      border: 2px solid #d8e1e9;
+      border-top-color: var(--navy);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .help {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+      margin: 23px auto 0;
+      max-width: 610px;
+    }
+
+    .help a {
+      color: var(--green-dark);
+      font-weight: 700;
+    }
+
+    footer {
+      padding: 24px 5%;
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    @media (max-width: 600px) {
+      .topbar {
+        padding: 13px 4%;
+      }
+
+      .toplinks {
+        gap: 10px;
+        font-size: 11px;
+      }
+
+      main {
+        margin-top: 30px;
+      }
+
+      .status-header {
+        padding: 28px 18px;
+      }
+
+      .details {
+        padding: 19px;
+      }
+
+      .detail-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .actions {
+        padding: 0 19px 23px;
+      }
+
+      .actions .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<header class="topbar">
+  <a class="brand" href="marketplace.html">
+    <span class="brandmark">M</span>
+    <span>MEI One<small>MARKETPLACE</small></span>
+  </a>
+
+  <nav class="toplinks" aria-label="Main navigation">
+    <a href="marketplace.html">Shop</a>
+    <a href="marketplace-orders.html">My orders</a>
+    <a href="customer-dashboard.html">My account</a>
+  </nav>
+</header>
+
+<main>
+
+  <section class="page-intro">
+    <p class="eyebrow">MEI ONE SECURE CHECKOUT</p>
+    <h1>Order payment status</h1>
+    <p class="intro-text">
+      Check your M-Pesa payment and marketplace order confirmation.
+    </p>
+  </section>
+
+  <section class="panel" aria-live="polite">
+
+    <div class="status-header">
+
+      <div id="statusIcon" class="status-icon checking">
+        <span class="loading-spinner" aria-hidden="true"></span>
+      </div>
+
+      <h2 id="statusTitle" class="status-title">
+        Checking your order
+      </h2>
+
+      <p id="statusMessage" class="status-message">
+        Please wait while MEI One retrieves your latest payment status.
+      </p>
+
+      <span id="statusPill" class="status-pill">
+        Checking
+      </span>
+
+    </div>
+
+    <div class="details">
+
+      <h2>Order information</h2>
+
+      <div class="detail-grid">
+
+        <div class="detail">
+          <span class="detail-label">Order number</span>
+          <strong id="orderNumber" class="detail-value">—</strong>
+        </div>
+
+        <div class="detail">
+          <span class="detail-label">Order status</span>
+          <strong id="orderStatus" class="detail-value">—</strong>
+        </div>
+
+        <div class="detail">
+          <span class="detail-label">Payment status</span>
+          <strong id="paymentStatus" class="detail-value">—</strong>
+        </div>
+
+        <div class="detail">
+          <span class="detail-label">Amount</span>
+          <strong id="orderAmount" class="detail-value">—</strong>
+        </div>
+
+        <div class="detail">
+          <span class="detail-label">Payment method</span>
+          <strong id="paymentMethod" class="detail-value">M-Pesa</strong>
+        </div>
+
+        <div class="detail">
+          <span class="detail-label">Currency</span>
+          <strong id="orderCurrency" class="detail-value">KES</strong>
+        </div>
+
+      </div>
+
+      <div id="receiptBox" class="receipt">
+        <strong>M-PESA RECEIPT NUMBER</strong>
+        <span id="receiptNumber">—</span>
+      </div>
+
+      <div id="statusNotice" class="notice" role="status">
+        Payment confirmation is retrieved directly from MEI One's payment service.
+      </div>
+
+    </div>
+
+    <div class="actions">
+      <button id="refreshStatus" class="btn btn-primary" type="button">
+        <span id="refreshLabel">Refresh payment status</span>
+      </button>
+
+      <a class="btn btn-secondary" href="marketplace-orders.html">
+        View my orders
+      </a>
+
+      <a class="btn btn-secondary" href="marketplace.html">
+        Continue shopping
+      </a>
+    </div>
+
+  </section>
+
+  <p class="help">
+    If you have completed the M-Pesa prompt but payment is still pending,
+    please allow time for Safaricom confirmation. Do not pay again while
+    an earlier payment is being verified. For assistance, contact MEI One
+    through its official support channels.
+  </p>
+
+</main>
+
+<footer>
+  © <span id="year"></span> MEI One · A MEI Press Holdings Ltd platform
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/supabase.js"></script>
+
+<script>
+(() => {
+  "use strict";
+
+  const STATUS_FUNCTION = "marketplace-mpesa-status";
+  const POLL_INTERVAL = 7000;
+  const MAX_AUTO_POLL = 120000;
+
+  const state = {
+    client: null,
+    orderId: null,
+    busy: false,
+    timer: null,
+    pollingStarted: 0
+  };
+
+  const el = id => document.getElementById(id);
+
+  const ui = {
+    icon: el("statusIcon"),
+    title: el("statusTitle"),
+    message: el("statusMessage"),
+    pill: el("statusPill"),
+    orderNumber: el("orderNumber"),
+    orderStatus: el("orderStatus"),
+    paymentStatus: el("paymentStatus"),
+    amount: el("orderAmount"),
+    currency: el("orderCurrency"),
+    method: el("paymentMethod"),
+    receiptBox: el("receiptBox"),
+    receipt: el("receiptNumber"),
+    notice: el("statusNotice"),
+    refresh: el("refreshStatus"),
+    refreshLabel: el("refreshLabel")
+  };
+
+  function setText(node, value, fallback = "—") {
+    if (!node) return;
+    node.textContent =
+      value === null || value === undefined || value === ""
+        ? fallback
+        : String(value);
+  }
+
+  function setState(type, title, message, pill) {
+    const symbols = {
+      checking: "…",
+      pending: "…",
+      success: "✓",
+      failed: "!",
+      warning: "!"
+    };
+
+    ui.icon.className = "status-icon " + type;
+    ui.icon.textContent = symbols[type] || "i";
+
+    ui.title.textContent = title;
+    ui.message.textContent = message;
+    ui.pill.className = "status-pill " + type;
+    ui.pill.textContent = pill;
+  }
+
+  function setNotice(message, type = "") {
+    ui.notice.textContent = message;
+    ui.notice.className = "notice" + (type ? " " + type : "");
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    ui.refresh.disabled = busy;
+    ui.refreshLabel.textContent = busy
+      ? "Checking…"
+      : "Refresh payment status";
+  }
+
+  function getClient() {
+    return (
+      window.MEI_SUPABASE ||
+      window.supabaseClient ||
+      window.MEISupabase ||
+      null
+    );
+  }
+
+  function getOrderId() {
+    const params = new URLSearchParams(window.location.search);
+
+    return (
+      params.get("order_id") ||
+      params.get("id") ||
+      ""
+    ).trim();
+  }
+
+  function validUuid(value) {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  }
+
+  async function getSession() {
+    if (!state.client) {
+      throw new Error("MEI One payment service is unavailable. Please refresh the page.");
+    }
+
+    const { data, error } = await state.client.auth.getSession();
+
+    if (error || !data?.session?.access_token) {
+      throw new Error("Please sign in to your MEI One account to view this order.");
+    }
+
+    return data.session;
+  }
+
+  async function retrieveStatus() {
+    await getSession();
+
+    const { data, error } = await state.client.functions.invoke(
+      STATUS_FUNCTION,
+      {
+        body: {
+          order_id: state.orderId
+        }
+      }
+    );
+
+    if (error) {
+      let message = error.message || "Unable to retrieve payment status.";
+
+      try {
+        if (error.context && typeof error.context.json === "function") {
+          const body = await error.context.json();
+          message = body?.message || body?.error || message;
+        }
+      } catch {
+        // Keep the original error message.
+      }
+
+      throw new Error(message);
+    }
+
+    if (!data) {
+      throw new Error("The payment service returned no status information.");
+    }
+
+    return data;
+  }
+
+  function readStatus(data) {
+    const payment = data.payment || {};
+    const order = data.order || {};
+
+    return {
+      payment,
+      order,
+      status: String(
+        payment.status ||
+        payment.latest_attempt_status ||
+        "unpaid"
+      ).toLowerCase(),
+      paid: (
+        String(payment.status || "").toLowerCase() === "paid" &&
+        payment.reconciliation_required !== true &&
+        payment.order_payment_status === "paid"
+      )
+    };
+  }
+
+  function displayDetails(data) {
+    const payment = data.payment || {};
+    const order = data.order || {};
+
+    setText(ui.orderNumber, order.order_number);
+    setText(ui.orderStatus, order.order_status);
+    setText(ui.paymentStatus, payment.status);
+    setText(ui.currency, order.currency || payment.currency || "KES");
+    setText(ui.method, payment.payment_method || "M-Pesa");
+
+    const amount =
+      payment.amount ??
+      order.total_amount;
+
+    if (amount !== null && amount !== undefined) {
+      const currency = order.currency || payment.currency || "KES";
+
+      setText(
+        ui.amount,
+        currency + " " + Number(amount).toLocaleString("en-KE", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        })
+      );
+    } else {
+      setText(ui.amount, "Not available");
+    }
+
+    const receipt =
+      payment.receipt_number ||
+      payment.transaction_reference ||
+      null;
+
+    if (receipt && String(payment.status).toLowerCase() === "paid") {
+      ui.receiptBox.classList.add("visible");
+      setText(ui.receipt, receipt);
+    } else {
+      ui.receiptBox.classList.remove("visible");
+      setText(ui.receipt, "—");
+    }
+  }
+
+  function stopPolling() {
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+  }
+
+  function scheduleNextPoll() {
+    stopPolling();
+
+    if (Date.now() - state.pollingStarted >= MAX_AUTO_POLL) {
+      setNotice(
+        "Automatic checking has paused. Use Refresh payment status to check again. Do not make another payment while your existing payment is unresolved.",
+        "warning"
+      );
+      return;
+    }
+
+    state.timer = setTimeout(checkStatus, POLL_INTERVAL);
+  }
+
+  async function checkStatus() {
+    if (state.busy) return;
+
+    setBusy(true);
+
+    try {
+      const result = await retrieveStatus();
+      displayDetails(result);
+
+      const current = readStatus(result);
+      const payment = current.payment;
+
+      if (current.paid) {
+        stopPolling();
+
+        setState(
+          "success",
+          "Payment confirmed",
+          "Safaricom payment confirmation has been verified by MEI One. Your order is marked as paid.",
+          "Paid"
+        );
+
+        setNotice(
+          "Your order payment has been confirmed. You can view the order details under My Orders.",
+          "success"
+        );
+
+        return;
+      }
+
+      if (payment.reconciliation_required === true) {
+        stopPolling();
+
+        setState(
+          "warning",
+          "Payment verification in progress",
+          "Your payment needs additional reconciliation. Please do not make another payment.",
+          "Verification required"
+        );
+
+        setNotice(
+          payment.message ||
+          "MEI One has not yet completed the payment and order reconciliation.",
+          "warning"
+        );
+
+        return;
+      }
+
+      if (current.status === "paid") {
+        stopPolling();
+
+        setState(
+          "warning",
+          "Payment received — order update pending",
+          "The payment is recorded, but the order confirmation needs reconciliation. Please do not pay again.",
+          "Reconciliation pending"
+        );
+
+        setNotice(
+          "Please contact MEI One support if this status does not change.",
+          "warning"
+        );
+
+        return;
+      }
+
+      if (
+        current.status === "failed" ||
+        current.status === "cancelled" ||
+        current.status === "refunded"
+      ) {
+        stopPolling();
+
+        setState(
+          "failed",
+          "Payment not completed",
+          "MEI One has not confirmed a successful payment for this order.",
+          current.status
+        );
+
+        setNotice(
+          payment.message ||
+          "Check your M-Pesa messages and order details before attempting another payment.",
+          "error"
+        );
+
+        return;
+      }
+
+      setState(
+        "pending",
+        "Awaiting payment confirmation",
+        "Your order is being checked. If you received an M-Pesa prompt, complete it on your phone.",
+        "Pending"
+      );
+
+      setNotice(
+        payment.message ||
+        "Do not share your M-Pesa PIN with anyone. Payment is only confirmed after Safaricom verification.",
+        "warning"
+      );
+
+      scheduleNextPoll();
+
+    } catch (error) {
+      console.error("[MEI One Payment Status]", error);
+
+      setState(
+        "warning",
+        "Unable to confirm payment status",
+        "The payment service could not return a reliable status. Your payment may still be processing.",
+        "Check required"
+      );
+
+      setNotice(
+        error.message + " Do not pay again until you have checked your order.",
+        "warning"
+      );
+
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function initialise() {
+    el("year").textContent = new Date().getFullYear();
+
+    state.client = getClient();
+    state.orderId = getOrderId();
+
+    ui.refresh.addEventListener("click", () => {
+      state.pollingStarted = Date.now();
+      checkStatus();
+    });
+
+    if (!state.orderId || !validUuid(state.orderId)) {
+      setState(
+        "failed",
+        "Order reference missing",
+        "This page needs a valid order reference to retrieve payment information.",
+        "Invalid reference"
+      );
+
+      setNotice(
+        "Open this page from your MEI One order or checkout confirmation.",
+        "error"
+      );
+
+      ui.refresh.disabled = true;
+      return;
+    }
+
+    if (!state.client) {
+      setState(
+        "warning",
+        "Payment service unavailable",
+        "MEI One could not initialise its secure connection.",
+        "Connection error"
+      );
+
+      setNotice(
+        "Please refresh the page. If the problem continues, contact MEI One support.",
+        "error"
+      );
+
+      return;
+    }
+
+    state.pollingStarted = Date.now();
+    checkStatus();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initialise, { once: true });
+  } else {
+    initialise();
+  }
+
+})();
+</script>
+
+</body>
+</html>
