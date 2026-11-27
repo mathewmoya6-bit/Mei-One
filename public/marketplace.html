@@ -6,21 +6,103 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#071a2f">
   <meta name="description" content="Shop products from verified Kenyan sellers and approved international suppliers on MEI One.">
-
   <title>MEI One Marketplace | Shop Kenya</title>
 
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23071a2f'/%3E%3Cpath d='M13 46V18h8l11 15 11-15h8v28h-9V32L32 44 22 32v14z' fill='%2300d68f'/%3E%3C/svg%3E">
+
   <link rel="stylesheet" href="css/marketplace-commerce.css">
+
+  <style>
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+    }
+
+    .mei-logo {
+      display: block;
+      width: 43px;
+      height: 43px;
+      flex: 0 0 43px;
+    }
+
+    .brand-copy {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.05;
+      color: inherit;
+      font-weight: 700;
+      letter-spacing: -.4px;
+    }
+
+    .brand-copy strong {
+      font-size: 19px;
+      font-weight: 800;
+    }
+
+    .brand-copy strong span {
+      color: #00d68f;
+    }
+
+    .brand-copy small {
+      margin-top: 5px;
+      font-size: 9px;
+      letter-spacing: 2px;
+      font-weight: 700;
+      opacity: .75;
+    }
+
+    .brand-footer .mei-logo {
+      width: 36px;
+      height: 36px;
+      flex-basis: 36px;
+    }
+
+    .brand-footer .brand-copy strong {
+      font-size: 17px;
+    }
+
+    .payment-method {
+      margin: 12px 0;
+    }
+
+    #mpesaPaymentStatus,
+    #checkoutNotice {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 9px;
+    }
+
+    #mpesaPaymentReference {
+      display: block;
+      margin-top: 8px;
+      overflow-wrap: anywhere;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+  </style>
 </head>
 
 <body>
 
 <header class="topbar">
-  <a class="brand" href="index.html">
-    <span class="brandmark">M</span>
-    <span>MEI <b>One</b><small>MARKETPLACE</small></span>
+  <a class="brand" href="index.html" aria-label="MEI One home">
+    <svg class="mei-logo" viewBox="0 0 64 64" role="img" aria-label="MEI One logo">
+      <rect width="64" height="64" rx="15" fill="#071a2f"/>
+      <path d="M12 47V17h9l11 15 11-15h9v30h-9V31L32 44 21 31v16z" fill="#00d68f"/>
+      <path d="M51 12h5v5h-5z" fill="#ffffff"/>
+    </svg>
+
+    <span class="brand-copy">
+      <strong>MEI <span>One</span></strong>
+      <small>MARKETPLACE</small>
+    </span>
   </a>
 
-  <form id="searchForm" class="search">
+  <form id="searchForm" class="search" role="search">
     <input
       id="searchInput"
       type="search"
@@ -30,23 +112,23 @@
     <button type="submit">Search</button>
   </form>
 
-  <nav>
+  <nav aria-label="Main navigation">
     <a href="customer-dashboard.html">My account</a>
     <a href="marketplace-orders.html">My orders</a>
     <a href="seller-centre.html">Seller Centre</a>
     <a href="seller-register.html">Become a seller</a>
 
-    <button id="cartOpen" class="cartbtn" type="button">
+    <button id="cartOpen" class="cartbtn" type="button" aria-label="Open shopping cart">
       Cart <b id="cartCount">0</b>
     </button>
   </nav>
 </header>
 
-<section class="trustbar">
+<section class="trustbar" aria-label="Marketplace benefits">
   <span>✓ Verified sellers</span>
   <span>✓ Secure checkout</span>
   <span>✓ Kenya-wide delivery options</span>
-  <span>✓ Retail & wholesale prices</span>
+  <span>✓ Retail &amp; wholesale prices</span>
 </section>
 
 <main>
@@ -79,7 +161,7 @@
   </section>
 
   <!-- Product categories -->
-  <section class="category-strip" id="categories">
+  <section class="category-strip" id="categories" aria-label="Product categories">
     <button class="category active" data-category="" type="button">
       All products
     </button>
@@ -140,7 +222,7 @@
       </div>
     </div>
 
-    <div id="catalogState" class="state">
+    <div id="catalogState" class="state" aria-live="polite">
       <span class="spinner"></span>
       Loading the marketplace catalogue…
     </div>
@@ -171,16 +253,23 @@
 
 <!-- Footer -->
 <footer>
-  <a class="brand" href="index.html">
-    <span class="brandmark">M</span>
-    <span>MEI <b>One</b></span>
+  <a class="brand brand-footer" href="index.html" aria-label="MEI One home">
+    <svg class="mei-logo" viewBox="0 0 64 64" role="img" aria-label="MEI One logo">
+      <rect width="64" height="64" rx="15" fill="#071a2f"/>
+      <path d="M12 47V17h9l11 15 11-15h9v30h-9V31L32 44 21 31v16z" fill="#00d68f"/>
+      <path d="M51 12h5v5h-5z" fill="#ffffff"/>
+    </svg>
+
+    <span class="brand-copy">
+      <strong>MEI <span>One</span></strong>
+    </span>
   </a>
 
   <span>
     © <span id="year"></span> MEI One · A MEI Press Holdings Ltd platform
   </span>
 
-  <a href="terms.html">Terms & conditions</a>
+  <a href="terms.html">Terms &amp; conditions</a>
 </footer>
 
 <!-- Shopping cart backdrop -->
@@ -193,7 +282,6 @@
   aria-label="Shopping cart"
   aria-hidden="true"
 >
-
   <div class="drawerhead">
     <div>
       <p class="eyebrow">YOUR BASKET</p>
@@ -213,7 +301,6 @@
   <div id="cartItems" class="cartitems"></div>
 
   <div class="cartfoot">
-
     <div class="subtotal">
       <span>Subtotal</span>
       <strong id="cartSubtotal">KES 0</strong>
@@ -232,13 +319,11 @@
     </button>
 
     <p id="cartMessage" class="muted tiny"></p>
-
   </div>
 </aside>
 
 <!-- Secure checkout modal -->
 <div id="checkoutModal" class="modal" hidden>
-
   <div class="modalbox">
 
     <button
@@ -392,7 +477,6 @@
 
 <!-- Product details modal -->
 <div id="productModal" class="modal" hidden>
-
   <div class="modalbox productmodal">
 
     <button
@@ -426,10 +510,10 @@
 <!-- Existing storefront and cart -->
 <script src="js/marketplace-commerce.js"></script>
 
-<!-- Database order creation -->
+<!-- Database order creation / legacy checkout handler -->
 <script src="js/marketplace-checkout.js"></script>
 
-<!-- Customer M-Pesa STK Push and payment status integration -->
+<!-- Customer M-Pesa STK Push and payment-status redirect -->
 <script src="js/marketplace-mpesa.js"></script>
 
 </body>
