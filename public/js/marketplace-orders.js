@@ -1,5 +1,3 @@
-
-/*
  * MEI One Marketplace — Customer Order History
  * File: public/js/marketplace-orders.js
  *
@@ -104,20 +102,21 @@
 
   function money(amount, currency = "KES") {
     const numericAmount = Number(amount);
+    const safeCurrency = String(currency || "KES").toUpperCase();
 
     if (!Number.isFinite(numericAmount)) {
-      return `${currency} 0.00`;
+      return `${safeCurrency} 0.00`;
     }
 
     try {
       return new Intl.NumberFormat("en-KE", {
         style: "currency",
-        currency: currency || "KES",
+        currency: safeCurrency,
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       }).format(numericAmount);
     } catch {
-      return `${currency} ${numericAmount.toFixed(2)}`;
+      return `${safeCurrency} ${numericAmount.toFixed(2)}`;
     }
   }
 
@@ -157,25 +156,48 @@
     const status = normaliseStatus(value);
 
     if (
-      ["delivered", "completed", "paid", "successful"].includes(status)
+      [
+        "delivered",
+        "completed",
+        "paid",
+        "successful"
+      ].includes(status)
     ) {
       return "success";
     }
 
     if (
-      ["cancelled", "canceled", "failed", "rejected", "refunded"].includes(status)
+      [
+        "cancelled",
+        "canceled",
+        "failed",
+        "rejected",
+        "refunded"
+      ].includes(status)
     ) {
       return "danger";
     }
 
     if (
-      ["shipped", "dispatched", "out_for_delivery", "processing"].includes(status)
+      [
+        "confirmed",
+        "processing",
+        "ready",
+        "shipped",
+        "dispatched",
+        "out_for_delivery"
+      ].includes(status)
     ) {
       return "info";
     }
 
     if (
-      ["pending", "awaiting_payment", "unpaid", "on_hold"].includes(status)
+      [
+        "pending",
+        "awaiting_payment",
+        "unpaid",
+        "on_hold"
+      ].includes(status)
     ) {
       return "warning";
     }
@@ -241,6 +263,10 @@
     return state.itemsByOrder.get(orderId) || [];
   }
 
+  function getOrderDetailsUrl(orderId) {
+    return `order-detail.html?id=${encodeURIComponent(orderId)}`;
+  }
+
   function renderSummary() {
     const orders = state.orders;
 
@@ -249,8 +275,9 @@
 
       return [
         "pending",
-        "processing",
         "confirmed",
+        "processing",
+        "ready",
         "awaiting_payment",
         "on_hold"
       ].includes(status);
@@ -322,14 +349,19 @@
       : "";
 
     return `
-      <article class="mei-order-card" data-order-id="${escapeHTML(order.id)}">
+      <article
+        class="mei-order-card"
+        data-order-id="${escapeHTML(order.id)}"
+      >
 
         <div class="mei-order-header">
           <div>
             <span class="mei-order-label">Order number</span>
+
             <strong class="mei-order-number">
-              ${escapeHTML(order.order_number)}
+              ${escapeHTML(order.order_number || "Order")}
             </strong>
+
             <span class="mei-order-date">
               ${escapeHTML(formatDate(order.created_at))}
             </span>
@@ -386,6 +418,16 @@
           </div>
         </div>
 
+        <div class="mei-order-actions">
+          <a
+            class="mei-order-details-link"
+            href="${escapeHTML(getOrderDetailsUrl(order.id))}"
+            aria-label="View details for order ${escapeHTML(order.order_number || "")}"
+          >
+            View order details
+          </a>
+        </div>
+
       </article>
     `;
   }
@@ -412,6 +454,7 @@
         order.order_status,
         order.payment_status,
         order.delivery_address,
+        order.delivery_phone,
         getShopName(order.shop_id),
         ...getItems(order.id).map((item) => item.product_name)
       ]
@@ -487,6 +530,7 @@
 
     (data || []).forEach((item) => {
       const existing = state.itemsByOrder.get(item.order_id) || [];
+
       existing.push(item);
       state.itemsByOrder.set(item.order_id, existing);
     });
@@ -517,8 +561,13 @@
       state.orders = data || [];
 
       const orderIds = state.orders.map((order) => order.id);
+
       const shopIds = [
-        ...new Set(state.orders.map((order) => order.shop_id).filter(Boolean))
+        ...new Set(
+          state.orders
+            .map((order) => order.shop_id)
+            .filter(Boolean)
+        )
       ];
 
       await Promise.all([
@@ -535,6 +584,7 @@
       state.shopsById.clear();
 
       renderSummary();
+
       showEmpty("We could not load your orders. Please try again.");
 
       showNotice(
@@ -557,6 +607,7 @@
 
     if (error) {
       console.error("Sign out failed:", error);
+
       showNotice("Could not sign out. Please try again.", "error");
 
       if (el.ordersSignOut) {
@@ -593,47 +644,61 @@
 
     state.client = client;
 
-    const { data, error } = await client.auth.getUser();
+    try {
+      const { data, error } = await client.auth.getUser();
 
-    if (error || !data?.user) {
-      showNotice("Please sign in to view your marketplace orders.", "warning");
+      if (error || !data?.user) {
+        showNotice(
+          "Please sign in to view your marketplace orders.",
+          "warning"
+        );
 
-      window.setTimeout(() => {
-        window.location.href = "customer-dashboard.html";
-      }, 1200);
+        window.setTimeout(() => {
+          window.location.href = "customer-dashboard.html";
+        }, 1200);
 
-      return;
-    }
-
-    state.user = data.user;
-
-    if (el.refreshOrders) {
-      el.refreshOrders.addEventListener("click", loadOrders);
-    }
-
-    if (el.ordersSearch) {
-      el.ordersSearch.addEventListener("input", renderOrders);
-    }
-
-    if (el.ordersStatusFilter) {
-      el.ordersStatusFilter.addEventListener("change", renderOrders);
-    }
-
-    if (el.ordersSignOut) {
-      el.ordersSignOut.addEventListener("click", signOut);
-    }
-
-    await loadOrders();
-
-    /*
-     * Refresh the visible order history when the authentication
-     * state changes. This does not modify order records.
-     */
-    client.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_OUT" || !session?.user) {
-        window.location.href = "customer-dashboard.html";
+        return;
       }
-    });
+
+      state.user = data.user;
+
+      if (el.refreshOrders) {
+        el.refreshOrders.addEventListener("click", loadOrders);
+      }
+
+      if (el.ordersSearch) {
+        el.ordersSearch.addEventListener("input", renderOrders);
+      }
+
+      if (el.ordersStatusFilter) {
+        el.ordersStatusFilter.addEventListener("change", renderOrders);
+      }
+
+      if (el.ordersSignOut) {
+        el.ordersSignOut.addEventListener("click", signOut);
+      }
+
+      await loadOrders();
+
+      /*
+       * Refresh the visible order history when the authentication
+       * state changes. This does not modify order records.
+       */
+      client.auth.onAuthStateChange((event, session) => {
+        if (event === "SIGNED_OUT" || !session?.user) {
+          window.location.href = "customer-dashboard.html";
+        }
+      });
+    } catch (error) {
+      console.error("Marketplace initialisation error:", error);
+
+      showNotice(
+        "Could not initialise your marketplace account. Please refresh the page.",
+        "error"
+      );
+
+      showEmpty("The marketplace service is currently unavailable.");
+    }
   }
 
   if (document.readyState === "loading") {
