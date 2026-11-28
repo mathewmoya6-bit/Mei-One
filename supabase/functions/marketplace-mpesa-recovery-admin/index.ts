@@ -1,30 +1,44 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-/**
- * MEI ONE MARKETPLACE
- * Secure administrator-triggered M-Pesa recovery
- *
- * File:
- * supabase/functions/marketplace-mpesa-recovery-admin/index.ts
- *
- * Purpose:
- * 1. Authenticate the administrator using Supabase Auth.
- * 2. Verify the administrator is active and has an approved role.
- * 3. Invoke the protected File 35 recovery worker server-to-server.
- *
- * This function does not:
- * - Initiate STK Push payments.
- * - Issue refunds.
- * - Mark payments as paid.
- * - Modify marketplace orders or payment records.
- */
+// ============================================================================
+// MEI ONE MARKETPLACE — M-PESA RECOVERY ADMIN
+//
+// File:
+// supabase/functions/marketplace-mpesa-recovery-admin/index.ts
+//
+// PURPOSE:
+// Secure administrator entry point for manual M-Pesa verification.
+//
+// SECURITY:
+// - Supabase JWT verification is enabled in config.toml.
+// - Validates the authenticated user with Supabase Auth.
+// - Requires an active admin_users record.
+// - Allows only SUPER_ADMIN, ADMIN and FINANCE roles.
+// - Requires explicit confirmation.
+// - Calls the protected recovery worker using server-side secrets.
+//
+// SAFETY:
+// - Verification only.
+// - No payment updates.
+// - No order updates.
+// - No refunds.
+// - No new STK Push requests.
+// ============================================================================
 
-const PROJECT_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_SERVICE_ROLE_KEY =
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 const RECOVERY_WORKER_SECRET =
   Deno.env.get("RECOVERY_WORKER_SECRET") ?? "";
+
+const RECOVERY_WORKER_FUNCTION =
+  "marketplace-mpesa-recovery-worker";
+
+const MAX_BATCH_SIZE = 50;
+const DEFAULT_BATCH_SIZE = 20;
+const MAX_BODY_BYTES = 4096;
 
 const ALLOWED_ROLES = new Set([
   "SUPER_ADMIN",
@@ -38,243 +52,517 @@ const ALLOWED_ORIGINS = new Set([
   "https://mei-one.meipressgroup.com",
 ]);
 
-const corsHeaders = (origin: string | null): HeadersInit => {
-  const allowedOrigin =
-    origin && ALLOWED_ORIGINS.has(origin)
-      ? origin
-      : "https://mei-one.com";
-
-  return {
-    "Access-Control-Allow-Origin": allowedOrigin,
-    "Access-Control-Allow-Headers":
-      "authorization, apikey, content-type, x-client-info",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Max-Age": "86400",
-    "Vary": "Origin",
-    "Content-Type": "application/json",
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-  };
+const corsHeaders = {
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers":
+    "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Max-Age": "86400",
 };
 
 function jsonResponse(
-  body: Record<string, unknown>,
-  status: number,
-  origin: string | null,
+  body: unknown,
+  status = 200,
+  origin?: string | null,
 ): Response {
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Pragma": "no-cache",
+    "X-Content-Type-Options": "nosniff",
+    ...corsHeaders,
+  });
+
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Vary", "Origin");
+  }
+
   return new Response(JSON.stringify(body), {
     status,
-    headers: corsHeaders(origin),
+    headers,
   });
+}
+
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return Boolean(value) &&
+    typeof value === "object" &&
+    !Array.isArray(value);
 }
 
 function getBearerToken(req: Request): string | null {
   const header = req.headers.get("Authorization") ?? "";
   const match = header.match(/^Bearer\s+(.+)$/i);
+
   return match?.[1]?.trim() || null;
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+function configurationIsValid(): boolean {
+  return Boolean(
+    SUPABASE_URL &&
+    SUPABASE_SERVICE_ROLE_KEY &&
+    RECOVERY_WORKER_SECRET.length >= 32 &&
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
+      SUPABASE_URL,
+    ),
+  );
+}
+
+function parseBatchLimit(value: unknown): number {
+  if (
+    value === undefined ||
+    value === null ||
+    value === ""
+  ) {
+    return DEFAULT_BATCH_SIZE;
+  }
+
+  const parsed = Number(value);
+
+  if (
+    !Number.isFinite(parsed) ||
+    !Number.isInteger(parsed) ||
+    parsed < 1 ||
+    parsed > MAX_BATCH_SIZE
+  ) {
+    throw new Error(
+      `Batch limit must be an integer between 1 and ${MAX_BATCH_SIZE}.`,
+    );
+  }
+
+  return parsed;
+}
+
+function getRequestId(): string {
+  return crypto.randomUUID();
+}
+
+async function authenticateAdministrator(
+  token: string,
+) {
+  const supabase = createClient(
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+        detectSessionInUrl: false,
+      },
+    },
+  );
+
+  const {
+    data: authData,
+    error: authError,
+  } = await supabase.auth.getUser(token);
+
+  if (authError || !authData.user) {
+    return {
+      authorized: false,
+      reason: "Invalid or expired access token.",
+    };
+  }
+
+  const userId = authData.user.id;
+
+  const {
+    data: adminRecord,
+    error: adminError,
+  } = await supabase
+    .from("admin_users")
+    .select("user_id, role, is_active")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (adminError) {
+    console.error(
+      "Administrator lookup failed:",
+      adminError.message,
+    );
+
+    return {
+      authorized: false,
+      reason: "Administrator authorization could not be verified.",
+    };
+  }
+
+  if (!adminRecord || adminRecord.is_active !== true) {
+    return {
+      authorized: false,
+      reason: "An active administrator account is required.",
+    };
+  }
+
+  const role = String(adminRecord.role ?? "")
+    .trim()
+    .toUpperCase();
+
+  if (!ALLOWED_ROLES.has(role)) {
+    return {
+      authorized: false,
+      reason: "Your administrator role cannot run recovery verification.",
+    };
+  }
+
+  return {
+    authorized: true,
+    userId,
+    role,
+  };
+}
+
+async function invokeRecoveryWorker(
+  limit: number,
+): Promise<{
+  ok: boolean;
+  status: number;
+  result: unknown;
+}> {
+  const endpoint =
+    `${SUPABASE_URL}/functions/v1/${RECOVERY_WORKER_FUNCTION}`;
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Authorization":
+        `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      "Content-Type": "application/json",
+      "x-recovery-worker-secret":
+        RECOVERY_WORKER_SECRET,
+    },
+    body: JSON.stringify({ limit }),
+    signal: AbortSignal.timeout(65000),
+  });
+
+  const responseText = await response.text();
+
+  if (responseText.length > 1_000_000) {
+    return {
+      ok: false,
+      status: response.status,
+      result: {
+        error: "Recovery worker response exceeded the permitted size.",
+      },
+    };
+  }
+
+  let result: unknown = null;
+
+  try {
+    result = responseText
+      ? JSON.parse(responseText)
+      : null;
+  } catch {
+    result = null;
+  }
+
+  return {
+    ok: response.ok && isObject(result) &&
+      result.success === true,
+    status: response.status,
+    result,
+  };
+}
+
+Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
+  const requestId = getRequestId();
+
+  // --------------------------------------------------------------------------
+  // CORS
+  // --------------------------------------------------------------------------
 
   if (req.method === "OPTIONS") {
+    if (
+      origin &&
+      !ALLOWED_ORIGINS.has(origin)
+    ) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "Origin not allowed.",
+          request_id: requestId,
+        },
+        403,
+      );
+    }
+
     return new Response(null, {
       status: 204,
-      headers: corsHeaders(origin),
+      headers: {
+        ...corsHeaders,
+        ...(origin
+          ? {
+              "Access-Control-Allow-Origin": origin,
+              "Vary": "Origin",
+            }
+          : {}),
+      },
     });
   }
 
+  if (
+    origin &&
+    !ALLOWED_ORIGINS.has(origin)
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        error: "Origin not allowed.",
+        request_id: requestId,
+      },
+      403,
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // METHOD
+  // --------------------------------------------------------------------------
+
   if (req.method !== "POST") {
     return jsonResponse(
-      { success: false, error: "METHOD_NOT_ALLOWED" },
+      {
+        success: false,
+        error: "Method not allowed.",
+        request_id: requestId,
+      },
       405,
       origin,
     );
   }
 
-  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+  // --------------------------------------------------------------------------
+  // CONFIGURATION
+  // --------------------------------------------------------------------------
+
+  if (!configurationIsValid()) {
+    console.error(
+      "Recovery admin configuration is incomplete.",
+      requestId,
+    );
+
     return jsonResponse(
-      { success: false, error: "ORIGIN_NOT_ALLOWED" },
-      403,
+      {
+        success: false,
+        error: "Recovery administration is not configured.",
+        request_id: requestId,
+      },
+      503,
       origin,
     );
   }
 
-  if (
-    !PROJECT_URL ||
-    !SERVICE_ROLE_KEY ||
-    RECOVERY_WORKER_SECRET.length < 32
-  ) {
-    console.error("Recovery admin function configuration is incomplete.");
-
-    return jsonResponse(
-      { success: false, error: "SERVER_CONFIGURATION_ERROR" },
-      500,
-      origin,
-    );
-  }
+  // --------------------------------------------------------------------------
+  // AUTHENTICATION
+  // --------------------------------------------------------------------------
 
   const token = getBearerToken(req);
 
   if (!token) {
     return jsonResponse(
-      { success: false, error: "AUTHENTICATION_REQUIRED" },
+      {
+        success: false,
+        error: "A valid administrator access token is required.",
+        request_id: requestId,
+      },
       401,
       origin,
     );
   }
 
   try {
-    const supabase = createClient(
-      PROJECT_URL,
-      SERVICE_ROLE_KEY,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-          detectSessionInUrl: false,
+    const administrator =
+      await authenticateAdministrator(token);
+
+    if (!administrator.authorized) {
+      return jsonResponse(
+        {
+          success: false,
+          error: administrator.reason,
+          request_id: requestId,
         },
-      },
-    );
-
-    // Verify the supplied user access token.
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser(token);
-
-    if (authError || !user) {
-      return jsonResponse(
-        { success: false, error: "INVALID_AUTHENTICATION" },
-        401,
-        origin,
-      );
-    }
-
-    // Verify active administrator status and role.
-    const { data: admin, error: adminError } = await supabase
-      .from("admin_users")
-      .select("user_id, role, is_active")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (adminError) {
-      console.error("Administrator verification failed:", adminError.message);
-
-      return jsonResponse(
-        { success: false, error: "ADMIN_VERIFICATION_FAILED" },
-        500,
-        origin,
-      );
-    }
-
-    if (
-      !admin ||
-      admin.is_active !== true ||
-      !ALLOWED_ROLES.has(String(admin.role ?? "").toUpperCase())
-    ) {
-      return jsonResponse(
-        { success: false, error: "ADMIN_ACCESS_DENIED" },
         403,
         origin,
       );
     }
 
-    // Invoke File 35 without exposing its secret to the browser.
-    const workerUrl =
-      `${PROJECT_URL}/functions/v1/marketplace-mpesa-recovery-worker`;
+    // ------------------------------------------------------------------------
+    // REQUEST VALIDATION
+    // ------------------------------------------------------------------------
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 60000);
+    const rawBody = await req.text();
 
-    let workerResponse: Response;
-
-    try {
-      workerResponse = await fetch(workerUrl, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${SERVICE_ROLE_KEY}`,
-          "apikey": SERVICE_ROLE_KEY,
-          "Content-Type": "application/json",
-          "x-recovery-worker-secret": RECOVERY_WORKER_SECRET,
+    if (
+      new TextEncoder().encode(rawBody).length >
+      MAX_BODY_BYTES
+    ) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "Request body is too large.",
+          request_id: requestId,
         },
-        body: JSON.stringify({
-          source: "administrator",
-          requested_by: user.id,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
+        413,
+        origin,
+      );
     }
 
-    const workerText = await workerResponse.text();
+    let body: Record<string, unknown> = {};
 
-    let workerData: unknown;
+    if (rawBody.trim()) {
+      let parsed: unknown;
+
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        return jsonResponse(
+          {
+            success: false,
+            error: "Invalid JSON request body.",
+            request_id: requestId,
+          },
+          400,
+          origin,
+        );
+      }
+
+      if (!isObject(parsed)) {
+        return jsonResponse(
+          {
+            success: false,
+            error: "Request body must be a JSON object.",
+            request_id: requestId,
+          },
+          400,
+          origin,
+        );
+      }
+
+      body = parsed;
+    }
+
+    if (body.confirm !== true) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "Explicit confirmation is required.",
+          required_confirmation: {
+            confirm: true,
+          },
+          request_id: requestId,
+        },
+        400,
+        origin,
+      );
+    }
+
+    let limit: number;
 
     try {
-      workerData = workerText ? JSON.parse(workerText) : {};
-    } catch {
-      workerData = {
-        message: "Recovery worker returned a non-JSON response.",
-      };
+      limit = parseBatchLimit(body.limit);
+    } catch (error) {
+      return jsonResponse(
+        {
+          success: false,
+          error: error instanceof Error
+            ? error.message
+            : "Invalid batch limit.",
+          request_id: requestId,
+        },
+        400,
+        origin,
+      );
     }
 
-    if (!workerResponse.ok) {
+    // ------------------------------------------------------------------------
+    // INVOKE PROTECTED WORKER
+    // ------------------------------------------------------------------------
+
+    console.info(
+      "Administrator started M-Pesa verification.",
+      {
+        request_id: requestId,
+        administrator_id: administrator.userId,
+        role: administrator.role,
+        batch_limit: limit,
+      },
+    );
+
+    const worker = await invokeRecoveryWorker(limit);
+
+    if (!worker.ok) {
       console.error(
-        "Recovery worker returned HTTP status:",
-        workerResponse.status,
+        "Recovery worker returned an unsuccessful response.",
+        {
+          request_id: requestId,
+          worker_status: worker.status,
+        },
       );
 
       return jsonResponse(
         {
           success: false,
-          error: "RECOVERY_WORKER_FAILED",
-          worker_status: workerResponse.status,
-          message: "The recovery worker did not complete successfully.",
+          mode: "verification_only",
+          error: "The recovery worker did not complete successfully.",
+          worker_http_status: worker.status,
+          updated_records: 0,
+          request_id: requestId,
         },
         502,
         origin,
       );
     }
 
+    // ------------------------------------------------------------------------
+    // SUCCESS
+    // ------------------------------------------------------------------------
+
     return jsonResponse(
       {
         success: true,
-        message: "Recovery worker completed its request.",
-        requested_by: user.id,
-        worker: workerData,
-        safety: {
-          stk_push_initiated: false,
-          refund_initiated: false,
-          payment_records_modified: false,
-          order_records_modified: false,
+        function: "marketplace-mpesa-recovery-admin",
+        mode: "verification_only",
+        message:
+          "M-Pesa verification completed. No payment or order records were modified.",
+        administrator: {
+          user_id: administrator.userId,
+          role: administrator.role,
         },
+        batch_limit: limit,
+        worker_result: worker.result,
+        updated_records: 0,
+        payment_updates_performed: false,
+        order_updates_performed: false,
+        refunds_performed: false,
+        stk_push_requests_created: 0,
+        completed_at: new Date().toISOString(),
+        request_id: requestId,
       },
       200,
       origin,
     );
   } catch (error) {
-    const timedOut =
-      error instanceof DOMException && error.name === "AbortError";
-
     console.error(
-      "Recovery admin execution failed:",
-      error instanceof Error ? error.message : "Unknown error",
+      "Recovery admin execution failed.",
+      {
+        request_id: requestId,
+        message: error instanceof Error
+          ? error.message
+          : "Unknown error",
+      },
     );
 
     return jsonResponse(
       {
         success: false,
-        error: timedOut
-          ? "RECOVERY_WORKER_TIMEOUT"
-          : "INTERNAL_SERVER_ERROR",
-        message: timedOut
-          ? "The recovery worker did not respond within 60 seconds."
-          : "The recovery request could not be completed.",
+        mode: "verification_only",
+        error: "Recovery administration failed.",
+        updated_records: 0,
+        request_id: requestId,
       },
-      timedOut ? 504 : 500,
+      500,
       origin,
     );
   }
