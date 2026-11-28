@@ -3,18 +3,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 // ============================================================================
 // MEI ONE MARKETPLACE — M-PESA PAYMENT AUDIT API
-//
-// File:
-// supabase/functions/marketplace-mpesa-audit/index.ts
-//
+// File: supabase/functions/marketplace-mpesa-audit/index.ts
 // MODE: READ ONLY
-//
-// - Requires a valid Supabase user JWT.
-// - Requires an active authorized administrator.
-// - Reads marketplace M-Pesa payment records.
-// - Detects payment/order inconsistencies.
-// - Supports pagination.
-// - Never modifies payments, orders, balances or receipts.
 // ============================================================================
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -31,10 +21,6 @@ const ALLOWED_ROLES = [
   "FINANCE",
   "AUDITOR",
 ];
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface MarketplaceOrder {
   id: string;
@@ -68,14 +54,7 @@ interface AuditFinding {
   description: string;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function jsonResponse(
-  body: unknown,
-  status = 200,
-): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -87,25 +66,12 @@ function jsonResponse(
   });
 }
 
-function isObject(
-  value: unknown,
-): value is Record<string, unknown> {
-  return Boolean(value) &&
-    typeof value === "object" &&
-    !Array.isArray(value);
-}
-
 function safeNumber(value: unknown): number | null {
-  if (
-    value === null ||
-    value === undefined ||
-    value === ""
-  ) {
+  if (value === null || value === undefined || value === "") {
     return null;
   }
 
   const result = Number(value);
-
   return Number.isFinite(result) ? result : null;
 }
 
@@ -117,14 +83,13 @@ function amountsMatch(a: unknown, b: unknown): boolean {
     return false;
   }
 
-  return Math.round(left * 100) ===
-    Math.round(right * 100);
+  return Math.round(left * 100) === Math.round(right * 100);
 }
 
+// FIXED: Correctly extracts a Bearer token from the Authorization header.
 function getBearerToken(req: Request): string | null {
   const header = req.headers.get("Authorization") ?? "";
   const match = header.match(/^Bearer\s+(.+)$/i);
-
   return match?.[1]?.trim() || null;
 }
 
@@ -156,7 +121,7 @@ function getFindings(
 
   if (
     String(payment.currency ?? "").toUpperCase() !==
-      String(order.currency ?? "").toUpperCase()
+    String(order.currency ?? "").toUpperCase()
   ) {
     findings.push({
       code: "CURRENCY_MISMATCH",
@@ -175,14 +140,17 @@ function getFindings(
     });
   }
 
-  const paymentStatus =
-    String(payment.payment_status ?? "").toLowerCase();
+  const paymentStatus = String(
+    payment.payment_status ?? "",
+  ).toLowerCase();
 
-  const orderPaymentStatus =
-    String(order.payment_status ?? "").toLowerCase();
+  const orderPaymentStatus = String(
+    order.payment_status ?? "",
+  ).toLowerCase();
 
-  const orderStatus =
-    String(order.order_status ?? "").toLowerCase();
+  const orderStatus = String(
+    order.order_status ?? "",
+  ).toLowerCase();
 
   if (
     paymentStatus === "paid" &&
@@ -272,30 +240,25 @@ function getFindings(
 function configurationIsValid(): boolean {
   return Boolean(
     SUPABASE_URL &&
-    SUPABASE_SERVICE_ROLE_KEY &&
-    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
-      SUPABASE_URL,
-    ),
+      SUPABASE_SERVICE_ROLE_KEY &&
+      /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
+        SUPABASE_URL,
+      ),
   );
 }
-
-// ---------------------------------------------------------------------------
-// Main handler
-// ---------------------------------------------------------------------------
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return jsonResponse(
-      {
-        success: false,
-        error: "Method not allowed.",
-      },
+      { success: false, error: "Method not allowed." },
       405,
     );
   }
 
   if (!configurationIsValid()) {
-    console.error("Payment audit configuration is incomplete.");
+    console.error(
+      "Payment audit configuration is incomplete.",
+    );
 
     return jsonResponse(
       {
@@ -331,14 +294,9 @@ Deno.serve(async (req: Request) => {
   );
 
   try {
-    // -----------------------------------------------------------------------
-    // 1. Verify the Supabase user JWT
-    // -----------------------------------------------------------------------
-
-    const {
-      data: authData,
-      error: authError,
-    } = await admin.auth.getUser(token);
+    // Authenticate the supplied access token.
+    const { data: authData, error: authError } =
+      await admin.auth.getUser(token);
 
     if (authError || !authData.user) {
       return jsonResponse(
@@ -352,19 +310,14 @@ Deno.serve(async (req: Request) => {
 
     const userId = authData.user.id;
 
-    // -----------------------------------------------------------------------
-    // 2. Verify active administrator and permitted role
-    // -----------------------------------------------------------------------
-
-    const {
-      data: adminRecord,
-      error: adminError,
-    } = await admin
-      .from("admin_users")
-      .select("id,user_id,role,is_active")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .maybeSingle();
+    // Verify the user has an active administrator account.
+    const { data: adminRecord, error: adminError } =
+      await admin
+        .from("admin_users")
+        .select("id,user_id,role,is_active")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .maybeSingle();
 
     if (adminError) {
       console.error(
@@ -375,7 +328,8 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(
         {
           success: false,
-          error: "Unable to verify administrator permissions.",
+          error:
+            "Unable to verify administrator permissions.",
         },
         500,
       );
@@ -390,16 +344,14 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(
         {
           success: false,
-          error: "You are not authorized to access payment audits.",
+          error:
+            "You are not authorized to access payment audits.",
         },
         403,
       );
     }
 
-    // -----------------------------------------------------------------------
-    // 3. Validate pagination request
-    // -----------------------------------------------------------------------
-
+    // Read and validate the request body.
     const rawBody = await req.text();
 
     if (new TextEncoder().encode(rawBody).length > 4096) {
@@ -429,7 +381,11 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      if (!isObject(parsed)) {
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
+      ) {
         return jsonResponse(
           {
             success: false,
@@ -439,7 +395,7 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      body = parsed;
+      body = parsed as Record<string, unknown>;
     }
 
     const requestedLimit = safeNumber(body.limit);
@@ -461,15 +417,12 @@ Deno.serve(async (req: Request) => {
       ),
     );
 
-    // -----------------------------------------------------------------------
-    // 4. Retrieve recent marketplace M-Pesa payments
-    // -----------------------------------------------------------------------
-
     const since = new Date(
       Date.now() -
         AUDIT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
     ).toISOString();
 
+    // Retrieve marketplace-linked M-Pesa payments.
     const {
       data,
       error: paymentError,
@@ -517,17 +470,14 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(
         {
           success: false,
-          error: "Unable to retrieve payment audit records.",
+          error:
+            "Unable to retrieve payment audit records.",
         },
         500,
       );
     }
 
     const payments = (data ?? []) as unknown as PaymentRow[];
-
-    // -----------------------------------------------------------------------
-    // 5. Analyze records without modifying the database
-    // -----------------------------------------------------------------------
 
     const audited = payments.map((payment) => {
       const order = payment.marketplace_orders ?? null;
@@ -544,8 +494,7 @@ Deno.serve(async (req: Request) => {
         order_status: order?.order_status ?? null,
         transaction_reference:
           payment.transaction_reference,
-        external_reference:
-          payment.external_reference,
+        external_reference: payment.external_reference,
         paid_at: payment.paid_at,
         created_at: payment.created_at,
         updated_at: payment.updated_at,
@@ -559,10 +508,7 @@ Deno.serve(async (req: Request) => {
       };
     });
 
-    // -----------------------------------------------------------------------
-    // 6. Build page-level audit summary
-    // -----------------------------------------------------------------------
-
+    // Page-level audit summary.
     const summary = {
       records_on_page: audited.length,
       total_matching_records: count ?? 0,
@@ -576,8 +522,9 @@ Deno.serve(async (req: Request) => {
     };
 
     for (const record of audited) {
-      const status =
-        String(record.payment_status ?? "").toLowerCase();
+      const status = String(
+        record.payment_status ?? "",
+      ).toLowerCase();
 
       if (status === "processing") summary.processing++;
       if (status === "paid") summary.paid++;
@@ -599,21 +546,19 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // -----------------------------------------------------------------------
-    // 7. Return audit results
-    // -----------------------------------------------------------------------
-
     return jsonResponse({
       success: true,
+
       audit: {
         mode: "read_only",
-        source: "marketplace_mpesapayments",
+        source: "marketplace_mpesa_payments",
         period_days: AUDIT_WINDOW_DAYS,
         since,
         generated_at: new Date().toISOString(),
         generated_by: userId,
         administrator_role: adminRecord.role,
       },
+
       pagination: {
         limit,
         offset,
@@ -621,8 +566,10 @@ Deno.serve(async (req: Request) => {
         has_more:
           offset + audited.length < (count ?? 0),
       },
+
       summary,
       records: audited,
+
       safety: {
         database_writes: false,
         payments_modified: false,
