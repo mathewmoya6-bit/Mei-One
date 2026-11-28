@@ -4,9 +4,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // ============================================================================
 // MEI ONE MARKETPLACE — M-PESA RECOVERY WORKER
 //
-// File:
-// supabase/functions/marketplace-mpesa-recovery-worker/index.ts
-//
 // MODE: AUDIT / VERIFICATION ONLY
 //
 // - Requires Supabase JWT verification at the gateway.
@@ -17,9 +14,15 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // - Does not initiate or repeat customer payments.
 // ============================================================================
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_URL =
+  Deno.env.get("MEI_SUPABASE_URL") ??
+  Deno.env.get("SUPABASE_URL") ??
+  "";
+
 const SUPABASE_SERVICE_ROLE_KEY =
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  Deno.env.get("MEI_SUPABASE_SERVICE_ROLE_KEY") ??
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+  "";
 
 const RECOVERY_WORKER_SECRET =
   Deno.env.get("RECOVERY_WORKER_SECRET") ?? "";
@@ -73,15 +76,39 @@ function constantTimeEqual(
   return difference === 0;
 }
 
+// Reports configuration status only.
+// Never returns or logs secret values.
+function configurationDiagnostics() {
+  return {
+    supabase_url_present: SUPABASE_URL.length > 0,
+
+    supabase_url_format_valid:
+      /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
+        SUPABASE_URL,
+      ),
+
+    service_role_key_present:
+      SUPABASE_SERVICE_ROLE_KEY.length > 0,
+
+    recovery_worker_secret_present:
+      RECOVERY_WORKER_SECRET.length > 0,
+
+    recovery_worker_secret_length_valid:
+      RECOVERY_WORKER_SECRET.length >= 32,
+
+    reconciliation_secret_present:
+      RECONCILIATION_SECRET.length > 0,
+
+    reconciliation_secret_length_valid:
+      RECONCILIATION_SECRET.length >= 32,
+  };
+}
+
 function configurationIsValid(): boolean {
-  return Boolean(
-    SUPABASE_URL &&
-    SUPABASE_SERVICE_ROLE_KEY &&
-    RECOVERY_WORKER_SECRET.length >= 32 &&
-    RECONCILIATION_SECRET.length >= 32 &&
-    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
-      SUPABASE_URL,
-    ),
+  const checks = configurationDiagnostics();
+
+  return Object.values(checks).every(
+    (value) => value === true,
   );
 }
 
@@ -110,20 +137,30 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  // Configuration diagnostics.
   if (!configurationIsValid()) {
+    const checks = configurationDiagnostics();
+
     console.error(
       "Recovery worker configuration is incomplete.",
+      JSON.stringify(checks),
     );
 
     return jsonResponse(
       {
         success: false,
+        mode: "verification_only",
         error: "Recovery worker is not configured.",
+        configuration_checks: checks,
+        updated_records: 0,
+        payment_updates_performed: false,
+        order_updates_performed: false,
       },
       503,
     );
   }
 
+  // Authenticate the calling recovery admin function.
   if (!isAuthorized(req)) {
     return jsonResponse(
       {
@@ -137,7 +174,9 @@ Deno.serve(async (req: Request) => {
   try {
     const rawBody = await req.text();
 
-    if (new TextEncoder().encode(rawBody).length > 4096) {
+    if (
+      new TextEncoder().encode(rawBody).length > 4096
+    ) {
       return jsonResponse(
         {
           success: false,
@@ -195,9 +234,11 @@ Deno.serve(async (req: Request) => {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        "Authorization":
+          `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
         "Content-Type": "application/json",
-        "x-reconciliation-secret": RECONCILIATION_SECRET,
+        "x-reconciliation-secret":
+          RECONCILIATION_SECRET,
       },
       body: JSON.stringify({ limit }),
       signal: AbortSignal.timeout(60000),
@@ -217,9 +258,12 @@ Deno.serve(async (req: Request) => {
         {
           success: false,
           mode: "verification_only",
-          error: "Reconciliation service did not complete successfully.",
+          error:
+            "Reconciliation service did not complete successfully.",
           reconciliation_http_status: response.status,
           updated_records: 0,
+          payment_updates_performed: false,
+          order_updates_performed: false,
         },
         502,
       );
@@ -230,8 +274,11 @@ Deno.serve(async (req: Request) => {
         {
           success: false,
           mode: "verification_only",
-          error: "Reconciliation reported an unsuccessful result.",
+          error:
+            "Reconciliation reported an unsuccessful result.",
           updated_records: 0,
+          payment_updates_performed: false,
+          order_updates_performed: false,
         },
         502,
       );
@@ -261,6 +308,8 @@ Deno.serve(async (req: Request) => {
         mode: "verification_only",
         error: "Recovery worker execution failed.",
         updated_records: 0,
+        payment_updates_performed: false,
+        order_updates_performed: false,
       },
       500,
     );
