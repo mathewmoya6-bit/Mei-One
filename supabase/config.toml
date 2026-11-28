@@ -1,6 +1,9 @@
 
 project_id = "tsvejnzxrxrrecgquxbq"
 
+[functions.marketplace-mpesa-recovery-admin]
+verify_jwt = true
+
 [functions.marketplace-mpesa-callback]
 verify_jwt = false
 
