@@ -1,0 +1,690 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071a2f">
+  <meta name="description" content="MEI One administrator dashboard for controlled M-Pesa payment recovery verification.">
+  <title>M-Pesa Recovery | MEI One Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --navy: #071a2f;
+      --panel: #102640;
+      --panel-2: #0b2038;
+      --green: #00d68f;
+      --text: #edf4fb;
+      --muted: #9bb0c5;
+      --border: rgba(255,255,255,.12);
+      --red: #ff7272;
+      --amber: #ffc766;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--navy);
+      color: var(--text);
+      font-family: Inter, Arial, sans-serif;
+    }
+
+    header {
+      padding: 20px clamp(16px, 4vw, 48px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: .3px;
+    }
+
+    .brand span { color: var(--green); }
+
+    .header-meta {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    main {
+      width: min(1050px, calc(100% - 32px));
+      margin: 34px auto 60px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(25px, 4vw, 34px);
+      letter-spacing: -.8px;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    .panel {
+      margin-top: 24px;
+      padding: clamp(18px, 3vw, 28px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+    }
+
+    .notice {
+      padding: 14px 16px;
+      border: 1px solid rgba(255,199,102,.35);
+      border-radius: 10px;
+      background: rgba(255,199,102,.07);
+      color: #ffe0a5;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .notice strong { color: #fff0d0; }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .status-row:last-child { border-bottom: 0; }
+
+    .muted { color: var(--muted); }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .status::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+
+    .status.ready::before { background: var(--green); }
+    .status.error::before { background: var(--red); }
+
+    label {
+      display: block;
+      margin: 18px 0 8px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    select, input {
+      width: 100%;
+      min-height: 46px;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--panel-2);
+      color: var(--text);
+      font: inherit;
+      outline: none;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(0,214,143,.12);
+    }
+
+    .field-help {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .confirm-box {
+      margin-top: 20px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel-2);
+    }
+
+    .confirm-box label {
+      margin-top: 0;
+      color: var(--text);
+    }
+
+    .confirm-box input {
+      margin-top: 8px;
+    }
+
+    button {
+      min-height: 46px;
+      border: 0;
+      border-radius: 9px;
+      padding: 12px 18px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      transition: opacity .15s ease, transform .15s ease;
+    }
+
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+
+    .primary {
+      width: 100%;
+      margin-top: 18px;
+      background: var(--green);
+      color: #032319;
+    }
+
+    .secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .message {
+      display: none;
+      margin-top: 16px;
+      padding: 13px 15px;
+      border-radius: 9px;
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .message.show { display: block; }
+    .message.info {
+      background: rgba(0,214,143,.08);
+      border: 1px solid rgba(0,214,143,.3);
+    }
+    .message.error {
+      background: rgba(255,114,114,.08);
+      border: 1px solid rgba(255,114,114,.35);
+      color: #ffc0c0;
+    }
+
+    pre {
+      display: none;
+      max-height: 460px;
+      overflow: auto;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #061526;
+      color: #d6e6f5;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    pre.show { display: block; }
+
+    .result-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    footer {
+      padding: 22px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    @media (min-width: 700px) {
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="brand">MEI <span>ONE</span> / ADMIN</div>
+    <div class="header-meta">Marketplace payment operations</div>
+  </header>
+
+  <main>
+    <h1>M-Pesa Recovery</h1>
+    <p class="subtitle">
+      Controlled manual verification of pending marketplace M-Pesa transactions.
+    </p>
+
+    <section class="panel">
+      <h2>Operational safety</h2>
+      <div class="notice">
+        <strong>Verification only.</strong>
+        This action requests the recovery worker to check eligible transactions
+        with Safaricom Daraja. It does not mark payments as paid, update orders,
+        issue refunds, or initiate another STK Push.
+        Any transaction requiring financial correction must be handled through
+        the separately authorised payment process.
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Administrator session</h2>
+
+      <div class="status-row">
+        <span class="muted">Supabase client</span>
+        <span id="clientStatus" class="status">Checking</span>
+      </div>
+
+      <div class="status-row">
+        <span class="muted">Signed-in user</span>
+        <strong id="userStatus">Checking session…</strong>
+      </div>
+
+      <div class="status-row">
+        <span class="muted">Recovery endpoint</span>
+        <span id="endpointStatus" class="status">Not checked</span>
+      </div>
+
+      <div id="sessionMessage" class="message" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Run recovery verification</h2>
+      <p class="subtitle">
+        Select the maximum number of eligible transactions for this manual run.
+        The worker may return fewer records.
+      </p>
+
+      <div class="controls">
+        <div>
+          <label for="batchLimit">Maximum batch size</label>
+          <select id="batchLimit">
+            <option value="5">5 transactions</option>
+            <option value="10">10 transactions</option>
+            <option value="20" selected>20 transactions</option>
+            <option value="30">30 transactions</option>
+            <option value="50">50 transactions</option>
+          </select>
+          <div class="field-help">Allowed range: 1–50 transactions.</div>
+        </div>
+
+        <div>
+          <label for="confirmation">Type RUN RECOVERY to enable the action</label>
+          <input
+            id="confirmation"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="RUN RECOVERY"
+            maxlength="32">
+          <div class="field-help">
+            This prevents accidental execution of the recovery request.
+          </div>
+        </div>
+      </div>
+
+      <div class="confirm-box">
+        <label>
+          <input id="understood" type="checkbox" style="width:auto;min-height:auto;margin-right:8px">
+          I understand this runs verification only and does not itself change payment or order records.
+        </label>
+      </div>
+
+      <button id="runButton" class="primary" type="button" disabled>
+        Run recovery verification
+      </button>
+
+      <div id="runMessage" class="message" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="panel">
+      <div class="result-heading">
+        <h2>Latest run result</h2>
+        <button id="clearButton" class="secondary" type="button">Clear display</button>
+      </div>
+
+      <div id="resultSummary" class="muted" style="font-size:13px;margin:8px 0 14px">
+        No recovery run has been performed in this page session.
+      </div>
+
+      <pre id="resultOutput" aria-label="Recovery result"></pre>
+    </section>
+  </main>
+
+  <footer>
+    MEI One Marketplace · Restricted administrator operations · All times are displayed as returned by the server.
+  </footer>
+
+  <!-- Supabase browser client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Existing MEI One configuration -->
+  <script src="/js/config.js"></script>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const FUNCTION_NAME = "marketplace-mpesa-recovery-admin";
+      const EXPECTED_CONFIRMATION = "RUN RECOVERY";
+
+      const el = (id) => document.getElementById(id);
+
+      const clientStatus = el("clientStatus");
+      const userStatus = el("userStatus");
+      const endpointStatus = el("endpointStatus");
+      const sessionMessage = el("sessionMessage");
+      const runMessage = el("runMessage");
+      const runButton = el("runButton");
+      const confirmationInput = el("confirmation");
+      const understoodCheckbox = el("understood");
+      const resultOutput = el("resultOutput");
+      const resultSummary = el("resultSummary");
+
+      let supabaseClient = null;
+      let currentSession = null;
+      let requestInProgress = false;
+
+      function setStatus(node, text, type) {
+        node.textContent = text;
+        node.className = "status" + (type ? " " + type : "");
+      }
+
+      function showMessage(node, message, type) {
+        node.textContent = message;
+        node.className = "message show " + (type || "info");
+      }
+
+      function clearMessage(node) {
+        node.textContent = "";
+        node.className = "message";
+      }
+
+      function getSupabaseClient() {
+        return window.MEI_SUPABASE || window.supabaseClient || null;
+      }
+
+      function updateButtonState() {
+        const phraseMatches =
+          confirmationInput.value.trim() === EXPECTED_CONFIRMATION;
+
+        runButton.disabled =
+          !supabaseClient ||
+          !currentSession ||
+          !phraseMatches ||
+          !understoodCheckbox.checked ||
+          requestInProgress;
+      }
+
+      async function refreshSession() {
+        if (!supabaseClient) {
+          currentSession = null;
+          userStatus.textContent = "Client unavailable";
+          showMessage(
+            sessionMessage,
+            "The MEI One Supabase client was not found. Check /js/config.js and its client initialisation.",
+            "error"
+          );
+          updateButtonState();
+          return;
+        }
+
+        try {
+          const { data, error } = await supabaseClient.auth.getSession();
+
+          if (error) throw error;
+
+          currentSession = data && data.session ? data.session : null;
+
+          if (!currentSession) {
+            userStatus.textContent = "Not signed in";
+            showMessage(
+              sessionMessage,
+              "Sign in through the MEI One administrator portal, then reload this page.",
+              "error"
+            );
+          } else {
+            userStatus.textContent =
+              currentSession.user.email ||
+              currentSession.user.id ||
+              "Authenticated";
+
+            showMessage(
+              sessionMessage,
+              "A signed-in session was found. The recovery endpoint will independently verify administrator permissions.",
+              "info"
+            );
+          }
+        } catch (error) {
+          currentSession = null;
+          userStatus.textContent = "Session check failed";
+          showMessage(
+            sessionMessage,
+            error && error.message
+              ? error.message
+              : "Unable to verify the current session.",
+            "error"
+          );
+        }
+
+        updateButtonState();
+      }
+
+      async function initialise() {
+        supabaseClient = getSupabaseClient();
+
+        if (!supabaseClient || !supabaseClient.auth || !supabaseClient.functions) {
+          setStatus(clientStatus, "Unavailable", "error");
+          setStatus(endpointStatus, "Unavailable", "error");
+          userStatus.textContent = "Cannot check session";
+          showMessage(
+            sessionMessage,
+            "Could not initialise the Supabase client. Confirm that /js/config.js exposes window.MEI_SUPABASE or window.supabaseClient.",
+            "error"
+          );
+          updateButtonState();
+          return;
+        }
+
+        setStatus(clientStatus, "Available", "ready");
+        setStatus(endpointStatus, "Configured", "ready");
+
+        await refreshSession();
+
+        supabaseClient.auth.onAuthStateChange((_event, session) => {
+          currentSession = session || null;
+          userStatus.textContent = currentSession
+            ? (currentSession.user.email || currentSession.user.id)
+            : "Not signed in";
+
+          updateButtonState();
+        });
+      }
+
+      async function runRecovery() {
+        if (requestInProgress) return;
+
+        clearMessage(runMessage);
+
+        if (!supabaseClient || !currentSession) {
+          showMessage(
+            runMessage,
+            "An authenticated MEI One session is required.",
+            "error"
+          );
+          return;
+        }
+
+        if (confirmationInput.value.trim() !== EXPECTED_CONFIRMATION) {
+          showMessage(
+            runMessage,
+            "Enter the exact confirmation phrase before running recovery.",
+            "error"
+          );
+          return;
+        }
+
+        if (!understoodCheckbox.checked) {
+          showMessage(
+            runMessage,
+            "Confirm that you understand the verification-only behaviour.",
+            "error"
+          );
+          return;
+        }
+
+        const limit = Number.parseInt(el("batchLimit").value, 10);
+
+        if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+          showMessage(runMessage, "Invalid batch size.", "error");
+          return;
+        }
+
+        const confirmed = window.confirm(
+          "Run M-Pesa recovery verification now?\n\n" +
+          "This calls the protected administrator endpoint and recovery worker. " +
+          "It does not itself update payment or order records."
+        );
+
+        if (!confirmed) return;
+
+        requestInProgress = true;
+        runButton.textContent = "Running verification…";
+        updateButtonState();
+        showMessage(
+          runMessage,
+          "Recovery request submitted. Please wait for the server response. Do not refresh this page while the request is running.",
+          "info"
+        );
+
+        try {
+          const { data, error } = await supabaseClient.functions.invoke(
+            FUNCTION_NAME,
+            {
+              body: {
+                confirm: true,
+                limit: limit
+              }
+            }
+          );
+
+          if (error) {
+            let detail = error.message || "The recovery endpoint returned an error.";
+
+            if (error.context && typeof error.context.text === "function") {
+              try {
+                const responseText = await error.context.text();
+                if (responseText) detail += "\n" + responseText.slice(0, 3000);
+              } catch (_) {
+                // Keep the original error if the response body is unavailable.
+              }
+            }
+
+            throw new Error(detail);
+          }
+
+          if (!data || typeof data !== "object") {
+            throw new Error("The recovery endpoint returned an empty or invalid response.");
+          }
+
+          resultOutput.textContent = JSON.stringify(data, null, 2);
+          resultOutput.classList.add("show");
+
+          const success = data.success === true;
+
+          resultSummary.textContent = success
+            ? "The recovery endpoint completed successfully. Review the verification results below."
+            : "The endpoint responded, but the result was not marked successful. Review the details below.";
+
+          showMessage(
+            runMessage,
+            success
+              ? "Recovery verification completed. No payment or order update is performed by this dashboard."
+              : "The recovery request did not report success. Review the returned result and server logs.",
+            success ? "info" : "error"
+          );
+
+          setStatus(
+            endpointStatus,
+            success ? "Request completed" : "Review required",
+            success ? "ready" : "error"
+          );
+
+        } catch (error) {
+          const message =
+            error && error.message
+              ? error.message
+              : "An unexpected error occurred.";
+
+          showMessage(runMessage, message, "error");
+          resultSummary.textContent = "The latest recovery request failed or could not be confirmed.";
+          resultOutput.textContent = message;
+          resultOutput.classList.add("show");
+
+          setStatus(endpointStatus, "Request failed", "error");
+
+        } finally {
+          requestInProgress = false;
+          runButton.textContent = "Run recovery verification";
+          confirmationInput.value = "";
+          understoodCheckbox.checked = false;
+          updateButtonState();
+        }
+      }
+
+      confirmationInput.addEventListener("input", updateButtonState);
+      understoodCheckbox.addEventListener("change", updateButtonState);
+      runButton.addEventListener("click", runRecovery);
+
+      el("clearButton").addEventListener("click", () => {
+        resultOutput.textContent = "";
+        resultOutput.classList.remove("show");
+        resultSummary.textContent =
+          "The displayed result has been cleared. This does not affect server records.";
+        clearMessage(runMessage);
+      });
+
+      initialise();
+    })();
+  </script>
+</body>
+</html>
