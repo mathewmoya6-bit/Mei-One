@@ -83,6 +83,54 @@
     [hidden] {
       display: none !important;
     }
+
+    /* SUPPLIER REGISTRATION CALLOUT */
+    .supplier-callout {
+      margin: 24px 0 40px;
+      padding: 30px;
+      border: 1px solid #dce8e2;
+      border-radius: 16px;
+      background: #f1f8f4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .supplier-callout h2 {
+      color: #071a2f;
+      margin: 5px 0 8px;
+    }
+
+    .supplier-callout p {
+      margin: 0;
+    }
+
+    .supplier-callout .eyebrow {
+      color: #087b55;
+    }
+
+    .supplier-callout .primary {
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .supplier-nav-link {
+      color: #00a875;
+      font-weight: 700;
+    }
+
+    @media (max-width: 700px) {
+      .supplier-callout {
+        padding: 22px 18px;
+      }
+
+      .supplier-callout .primary {
+        width: 100%;
+        text-align: center;
+      }
+    }
   </style>
 </head>
 
@@ -117,6 +165,7 @@
     <a href="marketplace-orders.html">My orders</a>
     <a href="seller-centre.html">Seller Centre</a>
     <a href="seller-register.html">Become a seller</a>
+    <a href="supplier-apply.html" class="supplier-nav-link">Become a supplier</a>
 
     <button id="cartOpen" class="cartbtn" type="button" aria-label="Open shopping cart">
       Cart <b id="cartCount">0</b>
@@ -249,6 +298,25 @@
     </a>
   </section>
 
+  <!-- Supplier registration callout -->
+  <section class="supplier-callout">
+    <div>
+      <p class="eyebrow">SUPPLY THROUGH MEI ONE</p>
+
+      <h2>Become a MEI One marketplace supplier.</h2>
+
+      <p>
+        Supply building materials, hardware, stationery and other products
+        to customers and businesses across Kenya. We welcome Kenyan
+        wholesalers, local dropship suppliers and international suppliers.
+      </p>
+    </div>
+
+    <a class="primary" href="supplier-apply.html">
+      Register as a supplier
+    </a>
+  </section>
+
 </main>
 
 <!-- Footer -->
@@ -269,6 +337,7 @@
     © <span id="year"></span> MEI One · A MEI Press Holdings Ltd platform
   </span>
 
+  <a href="supplier-apply.html">Supplier registration</a>
   <a href="terms.html">Terms &amp; conditions</a>
 </footer>
 
