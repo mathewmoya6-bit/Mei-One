@@ -5,7 +5,6 @@
 
   var sb = window.MEI_SUPABASE || window.supabaseClient || window.MEISupabase;
 
-  // Sidebar section -> text matched against services.service_code / service_name
   var SERVICE_SECTIONS = {
     delivery: "deliver", towing: "tow", roadside: "roadside", accident: "accident",
     auto: "auto", marketplace: "market", home: "home", learn: "learn"
@@ -213,7 +212,6 @@
         ["Suspended", counts.suspended || 0]
       ]));
 
-      // Waiting applications
       if (apps.length) {
         var ah = h("h3", "", "Applications waiting (" + apps.length + ")");
         ah.style.margin = "4px 0 12px";
@@ -236,7 +234,6 @@
         w.appendChild(alist);
       }
 
-      // Filters
       var tb = h("div", "toolbar");
       var fl = h("div", "filters");
       PROVIDER_FILTERS.forEach(function (f) {
@@ -271,7 +268,6 @@
       (p.is_online ? " · Online" : " · Offline")));
     if (p.status_reason) card.appendChild(h("div", "notes", "Reason: " + p.status_reason));
 
-    // Assigned services
     var mine = links.filter(function (l) { return l.partner_id === p.id; }).map(function (l) { return l.service_id; });
     var sh = h("div", "meta"); sh.style.marginTop = "10px";
     sh.textContent = mine.length ? "Services:" : "No services assigned yet.";
@@ -297,7 +293,6 @@
     }
     card.appendChild(chips);
 
-    // Status actions
     var act = h("div", "actions");
     var name = p.business_name || p.full_name || "this provider";
     if (p.status !== "approved") {
@@ -398,13 +393,137 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  /* ---------------- MARKETPLACE ADMIN ---------------- */
+
+  var marketplaceTab = "shops";
+  var marketplaceSearch = "";
+
+  function safeText(v) { return v == null || v === "" ? "—" : String(v); }
+  function marketplaceToolbar(w, reload) {
+    var bar = h("div", "toolbar");
+    var tabs = h("div", "filters");
+    [["shops", "Seller shops"], ["products", "Products"], ["orders", "Orders"]].forEach(function (item) {
+      var b = h("button", "filter", item[1]);
+      b.type = "button";
+      b.setAttribute("aria-pressed", marketplaceTab === item[0] ? "true" : "false");
+      b.addEventListener("click", function () { marketplaceTab = item[0]; reload(); });
+      tabs.appendChild(b);
+    });
+    bar.appendChild(tabs);
+    var refresh = btn("Refresh", "btn-outline", function () { reload(); });
+    bar.appendChild(refresh);
+    w.appendChild(bar);
+  }
+
+  async function renderMarketplace(body) {
+    var w = wrap(body);
+    message(w, "Loading Marketplace data…");
+    try {
+      var results = await Promise.all([
+        sb.from("marketplace_shops").select("*").order("created_at", { ascending: false }).limit(500),
+        sb.from("marketplace_products").select("*").order("created_at", { ascending: false }).limit(500),
+        sb.from("marketplace_orders").select("*").order("created_at", { ascending: false }).limit(500)
+      ]);
+      var labels = ["seller shops", "products", "orders"];
+      results.forEach(function (r, i) {
+        if (r.error) throw new Error("Could not load " + labels[i] + ": " + r.error.message);
+      });
+      var shops = results[0].data || [], products = results[1].data || [], orders = results[2].data || [];
+      var counts = function (rows, key, value) { return rows.filter(function (r) { return String(r[key] || "").toLowerCase() === value; }).length; };
+      w.replaceChildren();
+      w.appendChild(statCards([
+        ["Seller shops", shops.length, counts(shops, "status", "pending") + " awaiting review"],
+        ["Approved shops", counts(shops, "status", "approved"), "Published sellers"],
+        ["Products", products.length, counts(products, "product_status", "pending") + " awaiting review"],
+        ["Orders", orders.length, "Marketplace orders"]
+      ]));
+      marketplaceToolbar(w, function () { renderMarketplace(body); });
+
+      var search = h("input", "input");
+      search.type = "search"; search.placeholder = "Search by shop, product, order number or phone…";
+      search.value = marketplaceSearch; search.style.margin = "0 0 14px"; search.style.maxWidth = "520px";
+      search.addEventListener("input", function () { marketplaceSearch = search.value; drawRows(); });
+      w.appendChild(search);
+      var content = h("div", "list"); w.appendChild(content);
+
+      function drawRows() {
+        content.replaceChildren();
+        var q = marketplaceSearch.trim().toLowerCase();
+        if (marketplaceTab === "shops") {
+          var rows = shops.filter(function (x) { return !q || [x.shop_name,x.category,x.phone,x.email,x.county,x.town,x.status].join(" ").toLowerCase().includes(q); });
+          rows.forEach(function (shop) {
+            var card = h("article", "item"), top = h("div", "item-top");
+            top.appendChild(h("div", "title", safeText(shop.shop_name)));
+            top.appendChild(chip(safeText(shop.status), shop.status)); card.appendChild(top);
+            card.appendChild(h("div", "meta", [shop.shop_type,shop.category,[shop.town,shop.county].filter(Boolean).join(", "),shop.phone,shop.email].filter(Boolean).join(" · ")));
+            if (shop.description) card.appendChild(h("p", "meta", shop.description));
+            card.appendChild(h("div", "meta", "Submitted " + when(shop.created_at) + (shop.business_registration_number ? " · Reg: " + shop.business_registration_number : "")));
+            if (shop.rejection_reason) card.appendChild(h("div", "notes", "Previous review: " + shop.rejection_reason));
+            var actions = h("div", "actions");
+            if (shop.status !== "approved") actions.appendChild(btn("Approve shop", "", function (b) {
+              if (!window.confirm("Approve " + (shop.shop_name || "this shop") + " and allow the seller to publish products?")) return;
+              call("admin_review_marketplace_shop", { p_shop_id: shop.id, p_status: "approved", p_reason: null }, "Shop approved.", function () { renderMarketplace(body); }, b);
+            }));
+            if (shop.status !== "rejected") actions.appendChild(btn("Reject", "btn-danger", function (b) {
+              var reason = window.prompt("Reason for rejecting this shop application:");
+              if (reason === null) return;
+              call("admin_review_marketplace_shop", { p_shop_id: shop.id, p_status: "rejected", p_reason: reason.trim() || "Does not meet seller verification requirements." }, "Shop rejected.", function () { renderMarketplace(body); }, b);
+            }));
+            if (shop.status === "approved") actions.appendChild(btn("Suspend shop", "btn-danger", function (b) {
+              if (!window.confirm("Suspend this shop? Its seller should no longer be able to trade.")) return;
+              call("admin_review_marketplace_shop", { p_shop_id: shop.id, p_status: "suspended", p_reason: "Suspended by Marketplace administrator." }, "Shop suspended.", function () { renderMarketplace(body); }, b);
+            }));
+            card.appendChild(actions); content.appendChild(card);
+          });
+        } else if (marketplaceTab === "products") {
+          var productsRows = products.filter(function (x) { return !q || [x.product_name,x.category,x.sku,x.product_status].join(" ").toLowerCase().includes(q); });
+          productsRows.forEach(function (product) {
+            var shop = shops.find(function (s) { return s.id === product.shop_id; });
+            var card = h("article", "item"), top = h("div", "item-top");
+            top.appendChild(h("div", "title", safeText(product.product_name)));
+            top.appendChild(chip(safeText(product.product_status), product.product_status)); card.appendChild(top);
+            card.appendChild(h("div", "meta", (shop ? shop.shop_name : "Unknown shop") + " · " + safeText(product.category) + " · SKU " + safeText(product.sku)));
+            card.appendChild(h("div", "meta", kes(product.retail_price) + " · Stock: " + safeText(product.stock_quantity) + " · Added " + when(product.created_at)));
+            var actions = h("div", "actions");
+            if (product.product_status !== "active") actions.appendChild(btn("Approve & publish", "", function (b) {
+              if (!window.confirm("Approve and publish " + (product.product_name || "this product") + "?")) return;
+              call("admin_review_marketplace_product", { p_product_id: product.id, p_status: "active" }, "Product published.", function () { renderMarketplace(body); }, b);
+            }));
+            if (product.product_status === "active") actions.appendChild(btn("Unpublish", "btn-danger", function (b) {
+              if (!window.confirm("Unpublish this product?")) return;
+              call("admin_review_marketplace_product", { p_product_id: product.id, p_status: "draft" }, "Product unpublished.", function () { renderMarketplace(body); }, b);
+            }));
+            card.appendChild(actions); content.appendChild(card);
+          });
+        } else {
+          var orderRows = orders.filter(function (x) { return !q || [x.order_number,x.order_status,x.payment_status,x.delivery_phone,x.delivery_address].join(" ").toLowerCase().includes(q); });
+          orderRows.forEach(function (order) {
+            var shop = shops.find(function (s) { return s.id === order.shop_id; });
+            var card = h("article", "item"), top = h("div", "item-top");
+            top.appendChild(h("div", "title", "Order #" + safeText(order.order_number)));
+            top.appendChild(chip(safeText(order.order_status), order.order_status)); card.appendChild(top);
+            card.appendChild(h("div", "meta", (shop ? shop.shop_name : "Shop unavailable") + " · " + when(order.created_at)));
+            card.appendChild(h("div", "meta", kes(order.total_amount) + " · Payment: " + safeText(order.payment_status) + " · " + safeText(order.delivery_phone)));
+            if (order.delivery_address) card.appendChild(h("div", "meta", order.delivery_address));
+            content.appendChild(card);
+          });
+        }
+        if (!content.children.length) content.appendChild(h("div", "empty-state", "No matching " + marketplaceTab + " found."));
+      }
+      drawRows();
+    } catch (e) {
+      console.error("MEI Marketplace admin:", e);
+      message(w, "Marketplace could not load: " + (e.message || e) + ". Check the Marketplace tables and admin access policies.");
+    }
+  }
+
   /* ---------------- ENTRY POINT ---------------- */
 
-  // Returns true when this module drew the section.
   window.MEIAdmin = {
     render: function (name, body, titleEl) {
       if (!sb) return false;
       var titles = { services: "Services and prices", providers: "Service providers", finance: "Financial management", payments: "Financial management" };
+      if (name === "marketplace") { titleEl.textContent = "Marketplace management"; renderMarketplace(body); return true; }
       if (name === "services") { titleEl.textContent = titles[name]; renderServices(body, null); return true; }
       if (name === "providers") { titleEl.textContent = titles[name]; renderProviders(body); return true; }
       if (name === "finance" || name === "payments") { titleEl.textContent = titles[name]; renderFinance(body); return true; }
