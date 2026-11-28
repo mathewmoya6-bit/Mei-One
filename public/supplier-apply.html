@@ -1,0 +1,415 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#071a2f">
+
+  <title>Supplier Registration | MEI One</title>
+
+  <meta name="description"
+    content="Register your business as a local or international MEI One marketplace supplier.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+
+  <style>
+    :root {
+      --navy: #071a2f;
+      --green: #00d68f;
+      --text: #172536;
+      --muted: #68788b;
+      --border: #dce4ec;
+      --background: #f4f7fa;
+      --white: #ffffff;
+      --danger: #c0392b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, Arial, sans-serif;
+      color: var(--text);
+      background: var(--background);
+      line-height: 1.6;
+    }
+
+    header {
+      background: var(--navy);
+      color: var(--white);
+      padding: 20px;
+    }
+
+    .header-inner {
+      max-width: 1050px;
+      margin: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .brand {
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -1px;
+    }
+
+    .brand span {
+      color: var(--green);
+    }
+
+    header a {
+      color: white;
+      text-decoration: none;
+      font-size: 13px;
+    }
+
+    main {
+      max-width: 850px;
+      margin: 40px auto;
+      padding: 0 18px;
+    }
+
+    .intro {
+      margin-bottom: 25px;
+    }
+
+    .intro h1 {
+      color: var(--navy);
+      font-size: clamp(25px, 4vw, 36px);
+      margin-bottom: 8px;
+      line-height: 1.2;
+    }
+
+    .intro p {
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .form-card {
+      background: var(--white);
+      padding: 30px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 30px rgba(7, 26, 47, 0.06);
+    }
+
+    .section-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--navy);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin: 25px 0 18px;
+    }
+
+    .section-title:first-child {
+      margin-top: 0;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 12px 13px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font: inherit;
+      font-size: 14px;
+      color: var(--text);
+      background: white;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(0, 214, 143, 0.12);
+    }
+
+    textarea {
+      min-height: 105px;
+      resize: vertical;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .notice {
+      display: none;
+      padding: 14px;
+      margin: 20px 0;
+      border-radius: 9px;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .notice.show {
+      display: block;
+    }
+
+    .notice.error {
+      color: #922b21;
+      background: #fdecea;
+      border: 1px solid #f5c6cb;
+    }
+
+    .notice.ok {
+      color: #12633f;
+      background: #e8f8f0;
+      border: 1px solid #b8e8cf;
+    }
+
+    .security-note {
+      background: #f1f7fb;
+      border-left: 4px solid var(--green);
+      padding: 13px;
+      border-radius: 6px;
+      color: #415469;
+      font-size: 12px;
+      margin-top: 22px;
+    }
+
+    .submit-btn {
+      width: 100%;
+      margin-top: 24px;
+      padding: 15px;
+      border: none;
+      border-radius: 9px;
+      background: var(--green);
+      color: var(--navy);
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .submit-btn:hover {
+      filter: brightness(0.96);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    footer {
+      text-align: center;
+      padding: 25px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .form-card {
+        padding: 20px 16px;
+      }
+
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .field.full {
+        grid-column: auto;
+      }
+
+      main {
+        margin-top: 25px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="header-inner">
+      <div class="brand">MEI <span>One</span></div>
+      <a href="index.html">Back to MEI One</a>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="intro">
+      <h1>Become a MEI One Supplier</h1>
+      <p>
+        Register your business to supply products through the MEI One
+        marketplace. We welcome Kenyan businesses and international suppliers.
+      </p>
+    </section>
+
+    <section class="form-card">
+
+      <form id="supplierForm">
+
+        <h2 class="section-title">1. Supplier classification</h2>
+
+        <div class="form-grid">
+
+          <div class="field">
+            <label for="supplier_kind">Supplier category *</label>
+            <select id="supplier_kind" required>
+              <option value="kenyan_supplier">Kenyan supplier</option>
+              <option value="international_supplier">International supplier</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="integration_type">Integration method *</label>
+            <select id="integration_type" required>
+              <option value="manual">Manual catalogue / ordering</option>
+              <option value="json_feed">JSON product feed</option>
+              <option value="custom_api">Custom API integration</option>
+              <option value="aliexpress">AliExpress</option>
+            </select>
+          </div>
+
+        </div>
+
+        <h2 class="section-title">2. Business information</h2>
+
+        <div class="form-grid">
+
+          <div class="field full">
+            <label for="business_name">Registered business name *</label>
+            <input id="business_name" type="text" maxlength="180"
+              placeholder="Enter your business name" required>
+          </div>
+
+          <div class="field">
+            <label for="country_code">Country code *</label>
+            <input id="country_code" type="text" maxlength="2"
+              value="KE" placeholder="KE" required>
+            <span class="hint">Two-letter ISO country code, e.g. KE, CN, US.</span>
+          </div>
+
+          <div class="field">
+            <label for="currency_code">Settlement currency *</label>
+            <input id="currency_code" type="text" maxlength="3"
+              value="KES" placeholder="KES" required>
+            <span class="hint">Three-letter currency code, e.g. KES, USD, EUR.</span>
+          </div>
+
+          <div class="field">
+            <label for="business_email">Business email *</label>
+            <input id="business_email" type="email" maxlength="254"
+              placeholder="business@example.com" required>
+          </div>
+
+          <div class="field">
+            <label for="contact_phone">Business phone *</label>
+            <input id="contact_phone" type="tel" maxlength="40"
+              placeholder="+254..." required>
+          </div>
+
+          <div class="field full">
+            <label for="website_url">Business website</label>
+            <input id="website_url" type="url" maxlength="1000"
+              placeholder="https://example.com">
+          </div>
+
+          <div class="field">
+            <label for="business_registration_ref">Business registration reference</label>
+            <input id="business_registration_ref" type="text" maxlength="150"
+              placeholder="Registration number">
+          </div>
+
+          <div class="field">
+            <label for="estimated_sku_count">Estimated product count</label>
+            <input id="estimated_sku_count" type="number" min="0"
+              step="1" placeholder="e.g. 500">
+          </div>
+
+        </div>
+
+        <h2 class="section-title">3. Product catalogue</h2>
+
+        <div class="form-grid">
+
+          <div class="field full">
+            <label for="product_categories">Product categories *</label>
+            <input id="product_categories" type="text" maxlength="1000"
+              placeholder="Building materials, hardware, stationery" required>
+            <span class="hint">Separate multiple categories with commas.</span>
+          </div>
+
+          <div class="field full" id="feedField" style="display:none">
+            <label for="catalogue_feed_url">HTTPS JSON catalogue feed URL *</label>
+            <input id="catalogue_feed_url" type="url" maxlength="1000"
+              placeholder="https://example.com/catalogue.json">
+          </div>
+
+        </div>
+
+        <h2 class="section-title">4. Additional information</h2>
+
+        <div class="form-grid">
+
+          <div class="field full">
+            <label for="notes">Business description and supply capabilities</label>
+            <textarea id="notes" maxlength="3000"
+              placeholder="Describe the products you supply, delivery locations, wholesale arrangements and other relevant information."></textarea>
+          </div>
+
+        </div>
+
+        <div class="security-note">
+          <strong>Security notice:</strong>
+          Never enter passwords, API keys, access tokens, bank credentials
+          or M-Pesa credentials in this application. Secure integration
+          credentials will only be configured through authorised procedures.
+          Supplier applications require administrative review.
+        </div>
+
+        <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+        <button id="submitBtn" class="submit-btn" type="submit">
+          Submit supplier application
+        </button>
+
+      </form>
+
+    </section>
+
+  </main>
+
+  <footer>
+    MEI One Marketplace · A division of MEI Press Holdings Ltd
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/supplier-apply.js" defer></script>
+
+</body>
+</html>
