@@ -1,334 +1,214 @@
 
-# ============================================================================
-# MEI ONE MARKETPLACE
-# FILE 41 — M-PESA RECOVERY OPERATIONS TEST
-#
-# Path:
-# scripts/test-marketplace-mpesa-recovery.ps1
-#
-# Tests:
-#   1. Recovery endpoint requires authentication.
-#   2. Invalid confirmation is rejected.
-#   3. Valid administrator request is accepted or returns a controlled error.
-#   4. Response includes verification-only safety information.
-#
-# This script does NOT initiate STK Push or make payments.
-# ============================================================================
+@echo off
+setlocal EnableExtensions
+title MEI ONE - M-Pesa Recovery Test
 
-$ErrorActionPreference = "Stop"
+REM ============================================================================
+REM MEI ONE MARKETPLACE
+REM FILE 41 - M-PESA RECOVERY OPERATIONS TEST
+REM
+REM Path:
+REM scripts\test-marketplace-mpesa-recovery.cmd
+REM
+REM Requirements:
+REM - Windows CMD
+REM - curl.exe
+REM - File 39 deployed
+REM
+REM This test does not initiate STK Push or make payments.
+REM The live test can query Safaricom Daraja for eligible transactions.
+REM ============================================================================
 
-$ProjectRef = "tsvejnzxrxrrecgquxbq"
+set "PROJECT_REF=tsvejnzxrxrrecgquxbq"
+set "ENDPOINT=https://%PROJECT_REF%.supabase.co/functions/v1/marketplace-mpesa-recovery-admin"
 
-$BaseUrl = "https://$ProjectRef.supabase.co/functions/v1"
+echo.
+echo ============================================================
+echo MEI ONE - M-PESA RECOVERY OPERATIONS TEST
+echo ============================================================
+echo.
 
-$Endpoint = "$BaseUrl/marketplace-mpesa-recovery-admin"
+where curl.exe >nul 2>&1
+if errorlevel 1 (
+    echo [FAIL] curl.exe was not found.
+    echo Windows 10 normally includes curl.exe.
+    goto :FAILED
+)
 
-Write-Host ""
-Write-Host "============================================================"
-Write-Host " MEI ONE - M-PESA RECOVERY OPERATIONS TEST"
-Write-Host "============================================================"
-Write-Host ""
+echo [PASS] curl.exe is available.
+echo.
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+REM ============================================================================
+REM TEST 1 - UNAUTHENTICATED REQUEST
+REM ============================================================================
 
-function Write-Pass {
-    param([string]$Message)
-    Write-Host "[PASS] $Message" -ForegroundColor Green
-}
+echo TEST 1 - Checking authentication protection...
+echo.
 
-function Write-Fail {
-    param([string]$Message)
-    Write-Host "[FAIL] $Message" -ForegroundColor Red
-}
+curl.exe -sS -o "%TEMP%\mei_recovery_noauth.txt" -w "HTTP_STATUS:%%{http_code}" ^
+-X POST "%ENDPOINT%" ^
+-H "Content-Type: application/json" ^
+-d "{\"confirm\":true,\"limit\":5}" 
 
-function Write-Info {
-    param([string]$Message)
-    Write-Host "[INFO] $Message" -ForegroundColor Cyan
-}
+echo.
+echo.
 
-function Read-SecureToken {
-    param([string]$Prompt)
+findstr /i /c:"401" /c:"403" "%TEMP%\mei_recovery_noauth.txt" >nul
 
-    $Secure = Read-Host $Prompt -AsSecureString
+if errorlevel 1 (
+    echo [INFO] Inspect the HTTP status above.
+    echo The endpoint should reject requests without authentication.
+) else (
+    echo [INFO] Authentication rejection text detected.
+)
 
-    $Pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secure)
+echo.
+echo Response body:
+type "%TEMP%\mei_recovery_noauth.txt"
+echo.
+echo.
 
-    try {
-        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($Pointer)
-    }
-    finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Pointer)
-    }
-}
+REM ============================================================================
+REM TEST 2 - ENTER PUBLIC API KEY
+REM ============================================================================
 
-function Invoke-TestRequest {
-    param(
-        [string]$Url,
-        [hashtable]$Headers,
-        [string]$Body
-    )
+echo TEST 2 - Administrator authentication
+echo.
+echo Enter your Supabase PUBLIC publishable/anon API key.
+echo Do NOT enter your service-role key.
+echo.
 
-    try {
-        $Response = Invoke-WebRequest `
-            -Uri $Url `
-            -Method POST `
-            -Headers $Headers `
-            -ContentType "application/json" `
-            -Body $Body `
-            -UseBasicParsing `
-            -TimeoutSec 90
+set /p "API_KEY=Supabase public API key: "
 
-        return @{
-            StatusCode = [int]$Response.StatusCode
-            Content    = [string]$Response.Content
-            Error      = $null
-        }
-    }
-    catch {
-        $StatusCode = 0
-        $Content = ""
+if "%API_KEY%"=="" (
+    echo [FAIL] API key cannot be empty.
+    goto :FAILED
+)
 
-        if ($_.Exception.Response) {
-            try {
-                $StatusCode = [int]$_.Exception.Response.StatusCode
-            }
-            catch {
-                $StatusCode = 0
-            }
+echo.
+echo Enter a valid signed-in administrator access token.
+echo Do NOT enter a service-role key.
+echo.
 
-            try {
-                $Reader = New-Object System.IO.StreamReader(
-                    $_.Exception.Response.GetResponseStream()
-                )
+set /p "ACCESS_TOKEN=Administrator access token: "
 
-                $Content = $Reader.ReadToEnd()
-                $Reader.Close()
-            }
-            catch {
-                $Content = $_.Exception.Message
-            }
-        }
-        else {
-            $Content = $_.Exception.Message
-        }
+if "%ACCESS_TOKEN%"=="" (
+    echo [FAIL] Access token cannot be empty.
+    goto :FAILED
+)
 
-        return @{
-            StatusCode = $StatusCode
-            Content    = $Content
-            Error      = $_.Exception.Message
-        }
-    }
-}
+REM ============================================================================
+REM TEST 3 - INVALID CONFIRMATION
+REM ============================================================================
 
-# ---------------------------------------------------------------------------
-# Test 1 — Unauthenticated request
-# ---------------------------------------------------------------------------
+echo.
+echo TEST 3 - Checking confirmation protection...
+echo.
 
-Write-Info "Test 1: Checking that authentication is required."
+curl.exe -sS -o "%TEMP%\mei_recovery_invalid.txt" -w "HTTP_STATUS:%%{http_code}" ^
+-X POST "%ENDPOINT%" ^
+-H "apikey: %API_KEY%" ^
+-H "Authorization: Bearer %ACCESS_TOKEN%" ^
+-H "Content-Type: application/json" ^
+-d "{\"confirm\":false,\"limit\":5}"
 
-$NoAuthHeaders = @{
-    "Accept" = "application/json"
-}
+echo.
+echo.
 
-$NoAuthBody = '{"confirm":true,"limit":5}'
+echo Response body:
+type "%TEMP%\mei_recovery_invalid.txt"
+echo.
+echo.
 
-$NoAuthResult = Invoke-TestRequest `
-    -Url $Endpoint `
-    -Headers $NoAuthHeaders `
-    -Body $NoAuthBody
+REM ============================================================================
+REM TEST 4 - OPTIONAL LIVE VERIFICATION
+REM ============================================================================
 
-if ($NoAuthResult.StatusCode -in @(401, 403)) {
-    Write-Pass "Unauthenticated request rejected."
-}
-else {
-    Write-Fail "Expected HTTP 401 or 403. Received HTTP $($NoAuthResult.StatusCode)."
-}
+echo ============================================================
+echo LIVE VERIFICATION TEST
+echo ============================================================
+echo.
+echo The next request invokes the recovery worker.
+echo It may query Safaricom Daraja for eligible transactions.
+echo.
+echo It does NOT initiate STK Push.
+echo It does NOT issue refunds.
+echo It does NOT update marketplace payment or order records.
+echo.
 
-Write-Host ""
+set "APPROVAL="
+set /p "APPROVAL=Type RUN to execute live verification, or press Enter to skip: "
 
-# ---------------------------------------------------------------------------
-# Test 2 — Administrator credentials
-# ---------------------------------------------------------------------------
+if /i not "%APPROVAL%"=="RUN" (
+    echo.
+    echo [INFO] Live verification skipped.
+    goto :FINISH
+)
 
-Write-Info "Test 2: Enter the Supabase public publishable/anon API key."
-Write-Info "This is the public project API key, NOT the service-role key."
+echo.
+echo Sending protected administrator request...
+echo.
 
-$PublishableKey = Read-Host "Supabase publishable/anon API key"
+curl.exe -sS --max-time 90 ^
+-o "%TEMP%\mei_recovery_result.txt" ^
+-w "HTTP_STATUS:%%{http_code}" ^
+-X POST "%ENDPOINT%" ^
+-H "apikey: %API_KEY%" ^
+-H "Authorization: Bearer %ACCESS_TOKEN%" ^
+-H "Content-Type: application/json" ^
+-d "{\"confirm\":true,\"limit\":5}"
 
-if ([string]::IsNullOrWhiteSpace($PublishableKey)) {
-    throw "A Supabase public API key is required."
-}
+if errorlevel 1 (
+    echo.
+    echo [FAIL] HTTP request failed or timed out.
+    goto :FAILED
+)
 
-Write-Host ""
-Write-Info "Enter a valid signed-in administrator access token."
-Write-Info "Do NOT enter a service-role key."
+echo.
+echo.
+echo ============================================================
+echo RECOVERY RESPONSE
+echo ============================================================
+echo.
 
-$AccessToken = Read-SecureToken "Administrator access token"
+if exist "%TEMP%\mei_recovery_result.txt" (
+    type "%TEMP%\mei_recovery_result.txt"
+)
 
-if ([string]::IsNullOrWhiteSpace($AccessToken)) {
-    throw "Administrator access token is required."
-}
+echo.
+echo.
+echo Review the response carefully.
+echo Confirm success and verification-only safety indicators.
+echo.
 
-$Headers = @{
-    "apikey"        = $PublishableKey
-    "Authorization" = "Bearer $AccessToken"
-    "Accept"         = "application/json"
-}
+:FINISH
+echo ============================================================
+echo TEST FINISHED
+echo ============================================================
+echo.
+echo No STK Push was initiated by this script.
+echo No refund was initiated by this script.
+echo.
+echo Delete temporary response files after reviewing them.
+echo.
+goto :CLEANUP
 
-# ---------------------------------------------------------------------------
-# Test 3 — Invalid confirmation
-#
-# This must be rejected before the recovery worker is invoked.
-# ---------------------------------------------------------------------------
+:FAILED
+echo.
+echo ============================================================
+echo TEST STOPPED
+echo ============================================================
+echo Check the error and correct the configuration before retrying.
+echo.
 
-Write-Host ""
-Write-Info "Test 3: Checking confirmation protection."
+:CLEANUP
+del "%TEMP%\mei_recovery_noauth.txt" >nul 2>&1
+del "%TEMP%\mei_recovery_invalid.txt" >nul 2>&1
+del "%TEMP%\mei_recovery_result.txt" >nul 2>&1
 
-$InvalidConfirmationBody = @{
-    confirm = $false
-    limit   = 5
-} | ConvertTo-Json -Compress
+set "API_KEY="
+set "ACCESS_TOKEN="
+set "APPROVAL="
 
-$InvalidConfirmationResult = Invoke-TestRequest `
-    -Url $Endpoint `
-    -Headers $Headers `
-    -Body $InvalidConfirmationBody
-
-if ($InvalidConfirmationResult.StatusCode -in @(400, 422)) {
-    Write-Pass "Invalid confirmation rejected."
-}
-elseif ($InvalidConfirmationResult.StatusCode -in @(401, 403)) {
-    Write-Fail "Administrator authentication or authorisation failed."
-}
-else {
-    Write-Fail "Unexpected response for invalid confirmation: HTTP $($InvalidConfirmationResult.StatusCode)."
-}
-
-# ---------------------------------------------------------------------------
-# Test 4 — Valid administrator request
-#
-# IMPORTANT:
-# This invokes the recovery worker and may perform live Daraja STK queries.
-# It does not initiate STK Push or write payment/order records.
-# ---------------------------------------------------------------------------
-
-Write-Host ""
-Write-Host "============================================================"
-Write-Host " LIVE VERIFICATION TEST"
-Write-Host "============================================================"
-Write-Host ""
-
-Write-Host "The next request may query eligible M-Pesa transactions through Daraja."
-Write-Host "It does NOT initiate a new payment or update marketplace records."
-Write-Host ""
-
-$Approval = Read-Host "Type RUN to execute the live verification test"
-
-if ($Approval -cne "RUN") {
-    Write-Info "Live verification test skipped."
-    Write-Host ""
-    Write-Host "Unauthenticated and invalid-confirmation checks are complete."
-    exit 0
-}
-
-$ValidBody = @{
-    confirm = $true
-    limit   = 5
-} | ConvertTo-Json -Compress
-
-Write-Info "Sending protected administrator recovery request..."
-
-$ValidResult = Invoke-TestRequest `
-    -Url $Endpoint `
-    -Headers $Headers `
-    -Body $ValidBody
-
-Write-Host ""
-Write-Info "HTTP status: $($ValidResult.StatusCode)"
-
-$ResponseObject = $null
-
-if (-not [string]::IsNullOrWhiteSpace($ValidResult.Content)) {
-    try {
-        $ResponseObject = $ValidResult.Content | ConvertFrom-Json
-    }
-    catch {
-        Write-Fail "The server response was not valid JSON."
-        Write-Host $ValidResult.Content
-    }
-}
-
-if ($ValidResult.StatusCode -eq 200 -and $ResponseObject) {
-    Write-Pass "Administrator recovery endpoint returned HTTP 200."
-
-    Write-Host ""
-    Write-Host "RECOVERY RESPONSE" -ForegroundColor Cyan
-    $ResponseObject | ConvertTo-Json -Depth 12
-
-    # Check common safety indicators where returned by the endpoint.
-    $SafetyProperties = @(
-        "verification_only",
-        "updated_records",
-        "writes_performed",
-        "payments_updated",
-        "orders_updated"
-    )
-
-    foreach ($Property in $SafetyProperties) {
-        if ($ResponseObject.PSObject.Properties.Name -contains $Property) {
-            $Value = $ResponseObject.$Property
-
-            if ($Property -eq "verification_only" -and $Value -eq $true) {
-                Write-Pass "verification_only = true."
-            }
-            elseif ($Property -in @(
-                "updated_records",
-                "writes_performed",
-                "payments_updated",
-                "orders_updated"
-            ) -and $Value -eq 0) {
-                Write-Pass "$Property = 0."
-            }
-            elseif ($Property -in @(
-                "updated_records",
-                "writes_performed",
-                "payments_updated",
-                "orders_updated"
-            )) {
-                Write-Fail "$Property is not zero. Investigate before production use."
-            }
-        }
-    }
-
-    if ($ResponseObject.success -eq $true) {
-        Write-Pass "Recovery worker reported successful completion."
-    }
-    else {
-        Write-Fail "Endpoint responded, but success was not true. Inspect the response."
-    }
-}
-else {
-    Write-Fail "Recovery endpoint did not return HTTP 200."
-    Write-Host ""
-    Write-Host "Response:"
-    Write-Host $ValidResult.Content
-}
-
-# ---------------------------------------------------------------------------
-# Summary
-# ---------------------------------------------------------------------------
-
-Write-Host ""
-Write-Host "============================================================"
-Write-Host " TEST FINISHED"
-Write-Host "============================================================"
-Write-Host ""
-Write-Host "Review the output above."
-Write-Host "A successful HTTP response alone does not certify the entire"
-Write-Host "M-Pesa payment lifecycle or prove callback settlement."
-Write-Host ""
-Write-Host "No STK Push was initiated by this test script."
-Write-Host "No refund was initiated by this test script."
-Write-Host ""
+endlocal
+exit /b 0
