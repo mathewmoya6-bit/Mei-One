@@ -1,0 +1,552 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071a2f">
+<title>Seller Centre | MEI One</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#071a2f;--green:#00d68f;--ink:#172438;--muted:#64748b;--line:#dce4ec;--bg:#f4f7fa;--white:#fff;--red:#b42318}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Inter,Arial,sans-serif;color:var(--ink)}
+button,input,select,textarea{font:inherit}
+.top{background:var(--navy);color:white;padding:16px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-size:20px;font-weight:800}.brand span{color:var(--green)}
+.top a{color:white;text-decoration:none;font-size:12px}
+.wrap{max-width:1200px;margin:30px auto;padding:0 18px 50px}
+h1{color:var(--navy);font-size:28px;margin:0 0 8px}
+h2{color:var(--navy);font-size:17px;margin:0 0 16px}
+.muted{color:var(--muted);font-size:13px;line-height:1.6}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
+.login{max-width:440px;margin:55px auto}
+.field{display:flex;flex-direction:column;gap:7px;margin-bottom:14px}
+label{font-size:12px;font-weight:700}
+input,select,textarea{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:white;color:var(--ink);font-size:13px}
+textarea{min-height:75px}
+.btn{border:0;border-radius:9px;padding:12px 16px;background:var(--green);color:#032a20;font-size:12px;font-weight:800;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.secondary{background:#eaf0f5;color:var(--navy)}
+.btn.danger{background:#fff0ee;color:var(--red)}
+.btn.small{padding:8px 11px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.notice{display:none;padding:12px;border-radius:8px;margin:12px 0;font-size:12px;line-height:1.5}
+.notice.show{display:block}.notice.error{background:#fff1f0;color:var(--red)}.notice.ok{background:#ecfdf5;color:#05603a}
+.hidden{display:none!important}
+.status{display:inline-block;padding:6px 10px;border-radius:20px;background:#edf2f7;font-size:11px;font-weight:800;text-transform:capitalize}
+.status.approved,.status.active{background:#e7f9ef;color:#087443}
+.status.pending{background:#fff7e6;color:#925c00}
+.status.rejected,.status.suspended{background:#fff0ee;color:#b42318}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin:18px 0}
+.stat{background:white;border:1px solid var(--line);border-radius:12px;padding:17px}
+.stat b{display:block;font-size:24px;color:var(--navy);margin-bottom:5px}
+.stat span{font-size:11px;color:var(--muted)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.tab{border:1px solid var(--line);background:white;padding:10px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer}
+.tab.active{background:var(--navy);color:white;border-color:var(--navy)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.product{border:1px solid var(--line);border-radius:12px;padding:13px;background:white}
+.product img{width:100%;height:145px;object-fit:cover;border-radius:8px;background:#edf2f7}
+.product h3{font-size:13px;margin:10px 0 5px}
+.product p{font-size:11px;color:var(--muted)}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:580px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #edf1f5;vertical-align:top}
+th{color:var(--muted);font-size:11px}
+.empty{padding:25px;text-align:center;color:var(--muted);font-size:13px}
+#productEditor{border:1px solid var(--line);border-radius:12px;padding:18px;margin:15px 0;background:#fbfcfd}
+@media(max-width:750px){.stats{grid-template-columns:1fr}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.wrap{margin-top:20px}}
+@media(max-width:430px){.product-grid{grid-template-columns:1fr}.top{padding:14px 18px}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">MEI <span>One</span> <small style="font-size:11px;font-weight:500">Seller Centre</small></div>
+  <div class="actions">
+    <a href="marketplace.html">Marketplace</a>
+    <button id="logoutBtn" class="btn secondary hidden">Sign out</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- LOGIN -->
+  <section id="loginPanel" class="panel login">
+    <h1>Shop owner login</h1>
+    <p class="muted">Sign in using the MEI One account you used to register your shop.</p>
+    <div id="loginNotice" class="notice" role="alert"></div>
+    <form id="loginForm">
+      <div class="field">
+        <label for="loginEmail">Email address</label>
+        <input id="loginEmail" type="email" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn" id="loginBtn" type="submit" style="width:100%">Sign in to Seller Centre</button>
+    </form>
+    <p style="text-align:center;margin-top:16px">
+      <a href="#" id="forgotPassword" style="font-size:12px;color:#087653">Forgot your password?</a>
+    </p>
+    <p class="muted" style="text-align:center">New to MEI One? <a href="seller-register.html">Register your shop</a></p>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="dashboard" class="hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <h1 id="welcomeTitle">Seller dashboard</h1>
+        <p class="muted" id="accountEmail"></p>
+      </div>
+      <span id="shopStatus" class="status">Loading</span>
+    </div>
+
+    <div id="mainNotice" class="notice" role="status"></div>
+
+    <div class="stats">
+      <div class="stat"><b id="productCount">0</b><span>Products</span></div>
+      <div class="stat"><b id="orderCount">0</b><span>Orders</span></div>
+      <div class="stat"><b id="shopType">—</b><span>Shop type</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>My shop</h2>
+      <div class="grid">
+        <div><p class="muted">Shop name</p><strong id="shopName">—</strong></div>
+        <div><p class="muted">Category</p><strong id="shopCategory">—</strong></div>
+        <div><p class="muted">Location</p><strong id="shopLocation">—</strong></div>
+        <div><p class="muted">Business phone</p><strong id="shopPhone">—</strong></div>
+      </div>
+      <p id="shopMessage" class="muted" style="margin-top:16px"></p>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="products">Products</button>
+      <button class="tab" data-tab="orders">Orders</button>
+      <button class="tab" data-tab="profile">Shop profile</button>
+    </nav>
+
+    <!-- PRODUCTS -->
+    <section id="productsSection" class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <h2>Product catalogue</h2>
+        <button id="addProductBtn" class="btn">+ Add product</button>
+      </div>
+      <p class="muted">Create and manage your shop's retail and wholesale products.</p>
+
+      <div id="productEditor" class="hidden">
+        <h2 id="editorTitle">Add product</h2>
+        <form id="productForm">
+          <input type="hidden" id="editProductId">
+          <div class="grid">
+            <div class="field"><label>Product name *</label><input id="productName" maxlength="180" required></div>
+            <div class="field"><label>Category</label><input id="productCategory" maxlength="120"></div>
+            <div class="field"><label>SKU</label><input id="productSku" maxlength="100"></div>
+            <div class="field"><label>Unit</label>
+              <select id="productUnit">
+                <option value="piece">Piece</option><option value="pack">Pack</option>
+                <option value="box">Box</option><option value="kg">Kilogram</option>
+                <option value="litre">Litre</option><option value="metre">Metre</option>
+                <option value="bag">Bag</option><option value="set">Set</option>
+              </select>
+            </div>
+            <div class="field"><label>Retail price (KES)</label><input id="retailPrice" type="number" min="0" step="0.01"></div>
+            <div class="field"><label>Stock quantity *</label><input id="stockQuantity" type="number" min="0" step="1" value="0" required></div>
+            <div class="field"><label>Minimum wholesale quantity</label><input id="wholesaleMin" type="number" min="1" step="1" value="1"></div>
+            <div class="field"><label>Product image</label><input id="productImage" type="file" accept="image/jpeg,image/png,image/webp"></div>
+          </div>
+          <div class="field"><label>Description</label><textarea id="productDescription" maxlength="3000"></textarea></div>
+          <label style="display:flex;gap:9px;align-items:center;font-size:12px;margin:12px 0">
+            <input id="wholesaleEnabled" type="checkbox" style="width:auto"> Enable wholesale pricing
+          </label>
+          <div id="wholesalePriceField" class="field hidden">
+            <label>Wholesale price per unit (KES)</label>
+            <input id="wholesalePrice" type="number" min="0" step="0.01">
+          </div>
+          <div class="actions">
+            <button class="btn" id="saveProductBtn" type="submit">Save product</button>
+            <button class="btn secondary" type="button" id="cancelEditor">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="productsList" class="product-grid"></div>
+    </section>
+
+    <!-- ORDERS -->
+    <section id="ordersSection" class="panel hidden">
+      <h2>Customer orders</h2>
+      <p class="muted">Orders placed for your shop. Order status changes are managed through the authorised order workflow.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Order number</th><th>Date</th><th>Amount</th><th>Payment</th><th>Status</th><th>Items</th></tr></thead>
+          <tbody id="ordersList"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PROFILE -->
+    <section id="profileSection" class="panel hidden">
+      <h2>Shop profile</h2>
+      <p class="muted">Review your submitted business information. Approval and account status are controlled by MEI One administration.</p>
+      <form id="profileForm">
+        <div class="grid">
+          <div class="field"><label>Shop name</label><input id="profileName" required maxlength="120"></div>
+          <div class="field"><label>Business phone</label><input id="profilePhone" required maxlength="30"></div>
+          <div class="field"><label>Business email</label><input id="profileEmail" type="email" maxlength="254"></div>
+          <div class="field"><label>County</label><input id="profileCounty" maxlength="80"></div>
+          <div class="field"><label>Town</label><input id="profileTown" maxlength="100"></div>
+          <div class="field"><label>Physical address</label><input id="profileAddress" maxlength="250"></div>
+          <div class="field"><label>Delivery method</label>
+            <select id="profileDelivery">
+              <option value="">Not specified</option>
+              <option value="seller_delivery">Seller delivery</option>
+              <option value="customer_pickup">Customer collection</option>
+              <option value="third_party">Third-party courier</option>
+              <option value="discuss_with_customer">Agree per order</option>
+            </select>
+          </div>
+          <div class="field"><label>Delivery areas</label><input id="profileAreas" maxlength="250"></div>
+        </div>
+        <div class="field"><label>About your shop</label><textarea id="profileDescription" maxlength="1500"></textarea></div>
+        <button class="btn" type="submit" id="saveProfileBtn">Save shop details</button>
+      </form>
+    </section>
+  </section>
+
+  <section id="noShopPanel" class="panel hidden">
+    <h2>No shop application found</h2>
+    <p class="muted">This account does not have a registered marketplace shop.</p>
+    <a class="btn" href="seller-register.html" style="display:inline-block;text-decoration:none">Register your shop</a>
+  </section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<script src="js/config.js"></script>
+<script src="js/supabase.js"></script>
+<script>
+(() => {
+"use strict";
+
+const $ = id => document.getElementById(id);
+const IMAGE_BUCKET = "marketplace-images";
+const MAX_IMAGE = 5 * 1024 * 1024;
+let sb, user, shop, products = [], orders = [];
+
+function client(){
+  return window.MEI_SUPABASE || window.supabaseClient || window.meiSupabase || null;
+}
+function notice(id,message,type="error"){
+  const el=$(id);el.textContent=message;el.className="notice show "+type;
+}
+function clearNotice(id){$(id).className="notice";}
+function safe(value){return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function money(value){return "KES "+Number(value||0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function date(value){return value?new Date(value).toLocaleDateString("en-KE"):"—";}
+function slug(value){return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,100);}
+function showLogin(){
+  $("loginPanel").classList.remove("hidden");
+  $("dashboard").classList.add("hidden");
+  $("noShopPanel").classList.add("hidden");
+  $("logoutBtn").classList.add("hidden");
+}
+function showDashboard(){
+  $("loginPanel").classList.add("hidden");
+  $("dashboard").classList.remove("hidden");
+  $("noShopPanel").classList.add("hidden");
+  $("logoutBtn").classList.remove("hidden");
+}
+function showNoShop(){
+  $("loginPanel").classList.add("hidden");
+  $("dashboard").classList.add("hidden");
+  $("noShopPanel").classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
+}
+function setTab(tab){
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
+  ["products","orders","profile"].forEach(name=>$(name+"Section").classList.toggle("hidden",name!==tab));
+}
+async function loadShop(){
+  const {data,error}=await sb.from("marketplace_shops")
+    .select("*").eq("owner_user_id",user.id).limit(1);
+  if(error)throw error;
+  if(!data?.length){showNoShop();return;}
+  shop=data[0];
+  showDashboard();
+  $("welcomeTitle").textContent="Welcome, "+shop.shop_name;
+  $("accountEmail").textContent=user.email||"";
+  $("shopName").textContent=shop.shop_name||"—";
+  $("shopCategory").textContent=shop.category||"—";
+  $("shopLocation").textContent=[shop.town,shop.county].filter(Boolean).join(", ")||"—";
+  $("shopPhone").textContent=shop.phone||"—";
+  $("shopType").textContent=shop.shop_type||"—";
+  $("shopStatus").textContent=shop.status;
+  $("shopStatus").className="status "+shop.status;
+  const messages={
+    pending:"Your application is awaiting administrator review. Product management becomes available after approval.",
+    rejected:"Your application was not approved. Please contact MEI One support for guidance.",
+    suspended:"Your shop is currently suspended. Contact MEI One support.",
+    approved:"Your shop is approved. You can manage products and view orders below."
+  };
+  $("shopMessage").textContent=messages[shop.status]||"Your shop status is "+shop.status+".";
+  const canManage=shop.status==="approved";
+  $("addProductBtn").disabled=!canManage;
+  if(!canManage){
+    $("productsList").innerHTML='<div class="empty">Product management is available after shop approval.</div>';
+  }else{
+    await Promise.all([loadProducts(),loadOrders()]);
+  }
+  fillProfile();
+}
+function fillProfile(){
+  $("profileName").value=shop.shop_name||"";
+  $("profilePhone").value=shop.phone||"";
+  $("profileEmail").value=shop.email||"";
+  $("profileCounty").value=shop.county||"";
+  $("profileTown").value=shop.town||"";
+  $("profileAddress").value=shop.physical_address||"";
+  $("profileDelivery").value=shop.delivery_method||"";
+  $("profileAreas").value=shop.delivery_areas||"";
+  $("profileDescription").value=shop.description||"";
+}
+async function loadProducts(){
+  const {data,error}=await sb.from("marketplace_products").select("*")
+    .eq("shop_id",shop.id).order("created_at",{ascending:false});
+  if(error)throw error;
+  products=data||[];
+  $("productCount").textContent=products.length;
+  const ids=products.map(p=>p.id);
+  let images=[];
+  if(ids.length){
+    const result=await sb.from("marketplace_product_images").select("product_id,image_url,is_primary")
+      .in("product_id",ids).order("is_primary",{ascending:false});
+    if(!result.error)images=result.data||[];
+  }
+  const imageByProduct={};
+  images.forEach(i=>{if(!imageByProduct[i.product_id])imageByProduct[i.product_id]=i.image_url;});
+  $("productsList").innerHTML=products.length?products.map(p=>`
+    <article class="product">
+      ${imageByProduct[p.id]?`<img src="${safe(imageByProduct[p.id])}" alt="">`:`<div style="height:145px;background:#edf2f7;border-radius:8px"></div>`}
+      <h3>${safe(p.product_name)}</h3>
+      <p>${safe(p.category||"Uncategorised")} · ${safe(p.product_status)}</p>
+      <strong>${p.retail_price===null?"Wholesale only":money(p.retail_price)}</strong>
+      <p>Stock: ${Number(p.stock_quantity||0)} ${safe(p.unit||"piece")}</p>
+      <div class="actions">
+        <button class="btn small edit-product" data-id="${safe(p.id)}">Edit</button>
+        <button class="btn small danger delete-product" data-id="${safe(p.id)}">Delete</button>
+      </div>
+    </article>`).join(""):'<div class="empty">No products yet. Select Add product to create your first listing.</div>';
+  $("productsList").querySelectorAll(".edit-product").forEach(b=>b.addEventListener("click",()=>editProduct(b.dataset.id)));
+  $("productsList").querySelectorAll(".delete-product").forEach(b=>b.addEventListener("click",()=>deleteProduct(b.dataset.id)));
+}
+async function loadOrders(){
+  const {data,error}=await sb.from("marketplace_orders").select("*")
+    .eq("shop_id",shop.id).order("created_at",{ascending:false});
+  if(error)throw error;
+  orders=data||[];
+  $("orderCount").textContent=orders.length;
+  const body=$("ordersList");
+  if(!orders.length){body.innerHTML='<tr><td colspan="6" class="empty">No customer orders yet.</td></tr>';return;}
+  const ids=orders.map(o=>o.id);
+  const itemsResult=await sb.from("marketplace_order_items").select("order_id,product_name,quantity")
+    .in("order_id",ids);
+  if(itemsResult.error)throw itemsResult.error;
+  const itemMap={};
+  (itemsResult.data||[]).forEach(i=>{
+    itemMap[i.order_id]=(itemMap[i.order_id]||0)+Number(i.quantity||0);
+  });
+  body.innerHTML=orders.map(o=>`<tr>
+    <td>${safe(o.order_number)}</td><td>${date(o.created_at)}</td>
+    <td>${money(o.total_amount)}</td><td>${safe(o.payment_status)}</td>
+    <td>${safe(o.order_status)}</td><td>${itemMap[o.id]||0} units</td>
+  </tr>`).join("");
+}
+function openEditor(product){
+  $("productEditor").classList.remove("hidden");
+  $("editorTitle").textContent=product?"Edit product":"Add product";
+  $("editProductId").value=product?.id||"";
+  $("productName").value=product?.product_name||"";
+  $("productCategory").value=product?.category||"";
+  $("productSku").value=product?.sku||"";
+  $("productUnit").value=product?.unit||"piece";
+  $("retailPrice").value=product?.retail_price??"";
+  $("stockQuantity").value=product?.stock_quantity??0;
+  $("wholesaleMin").value=product?.wholesale_min_quantity??1;
+  $("productDescription").value=product?.description||"";
+  $("wholesaleEnabled").checked=!!product?.wholesale_enabled;
+  $("wholesalePrice").value="";
+  $("wholesalePriceField").classList.toggle("hidden",!product?.wholesale_enabled);
+  $("productImage").value="";
+  $("productEditor").scrollIntoView({behavior:"smooth"});
+}
+function editProduct(id){
+  const p=products.find(x=>x.id===id);
+  if(p)openEditor(p);
+}
+async function uploadProductImage(file){
+  if(!file)return null;
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Product image must be JPG, PNG or WebP.");
+  if(file.size>MAX_IMAGE)throw new Error("Product image exceeds 5 MB.");
+  const clean=file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"-").slice(-90);
+  const path=user.id+"/products/"+Date.now()+"-"+crypto.randomUUID()+"-"+clean;
+  const {error}=await sb.storage.from(IMAGE_BUCKET).upload(path,file,{upsert:false,contentType:file.type});
+  if(error)throw error;
+  return sb.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+async function saveProduct(event){
+  event.preventDefault();
+  if(shop.status!=="approved")return notice("mainNotice","Your shop must be approved before you can manage products.");
+  const btn=$("saveProductBtn");btn.disabled=true;btn.textContent="Saving…";
+  try{
+    const id=$("editProductId").value;
+    const name=$("productName").value.trim();
+    const retailRaw=$("retailPrice").value;
+    const wholesale=$("wholesaleEnabled").checked;
+    const wholesalePrice=$("wholesalePrice").value;
+    if(!name)throw new Error("Enter a product name.");
+    if(retailRaw===""&&!wholesale)throw new Error("Enter a retail price or enable wholesale pricing.");
+    if(wholesale&&wholesalePrice==="")throw new Error("Enter a wholesale price per unit.");
+    const payload={
+      shop_id:shop.id,
+      product_name:name,
+      slug:slug(name)+"-"+(id?id.slice(0,8):crypto.randomUUID().slice(0,8)),
+      description:$("productDescription").value.trim()||null,
+      category:$("productCategory").value.trim()||null,
+      sku:$("productSku").value.trim()||null,
+      retail_price:retailRaw===""?null:Number(retailRaw),
+      wholesale_enabled:wholesale,
+      wholesale_min_quantity:Number($("wholesaleMin").value||1),
+      stock_quantity:Number($("stockQuantity").value||0),
+      allow_backorders:false,
+      unit:$("productUnit").value,
+      product_status:"draft"
+    };
+    if(payload.stock_quantity<0||payload.retail_price<0)throw new Error("Price and stock cannot be negative.");
+    let productId=id;
+    if(id){
+      delete payload.shop_id;
+      delete payload.slug;
+      const {error}=await sb.from("marketplace_products").update(payload).eq("id",id).eq("shop_id",shop.id);
+      if(error)throw error;
+    }else{
+      const {data,error}=await sb.from("marketplace_products").insert(payload).select("id").single();
+      if(error)throw error;
+      productId=data.id;
+    }
+    const file=$("productImage").files[0];
+    if(file){
+      const url=await uploadProductImage(file);
+      const {error}=await sb.from("marketplace_product_images").insert({
+        product_id:productId,image_url:url,is_primary:true,display_order:0
+      });
+      if(error)throw error;
+    }
+    if(wholesale){
+      const {error}=await sb.from("marketplace_wholesale_prices").upsert({
+        product_id:productId,minimum_quantity:Number($("wholesaleMin").value||1),
+        maximum_quantity:null,price_per_unit:Number(wholesalePrice)
+      },{onConflict:"product_id,minimum_quantity"});
+      if(error)throw error;
+    }
+    $("productEditor").classList.add("hidden");
+    await loadProducts();
+    notice("mainNotice","Product saved as a draft. It is not publicly visible until it has been approved and activated.","ok");
+  }catch(e){
+    console.error(e);notice("mainNotice",e.message||"Could not save product.");
+  }finally{btn.disabled=false;btn.textContent="Save product";}
+}
+async function deleteProduct(id){
+  const p=products.find(x=>x.id===id);
+  if(!p||!confirm("Delete "+p.product_name+"? This cannot be undone."))return;
+  try{
+    const {error}=await sb.from("marketplace_products").delete().eq("id",id).eq("shop_id",shop.id);
+    if(error)throw error;
+    await loadProducts();
+    notice("mainNotice","Product deleted.","ok");
+  }catch(e){notice("mainNotice",e.message||"Could not delete product.");}
+}
+async function saveProfile(event){
+  event.preventDefault();
+  const btn=$("saveProfileBtn");btn.disabled=true;
+  try{
+    const updates={
+      shop_name:$("profileName").value.trim(),
+      phone:$("profilePhone").value.trim(),
+      email:$("profileEmail").value.trim()||null,
+      county:$("profileCounty").value.trim()||null,
+      town:$("profileTown").value.trim()||null,
+      physical_address:$("profileAddress").value.trim()||null,
+      delivery_method:$("profileDelivery").value||null,
+      delivery_areas:$("profileAreas").value.trim()||null,
+      description:$("profileDescription").value.trim()||null
+    };
+    const {error}=await sb.from("marketplace_shops").update(updates)
+      .eq("id",shop.id).eq("owner_user_id",user.id);
+    if(error)throw error;
+    shop={...shop,...updates};
+    $("welcomeTitle").textContent="Welcome, "+shop.shop_name;
+    $("shopName").textContent=shop.shop_name;
+    $("shopLocation").textContent=[shop.town,shop.county].filter(Boolean).join(", ");
+    $("shopPhone").textContent=shop.phone;
+    notice("mainNotice","Shop details updated successfully.","ok");
+  }catch(e){notice("mainNotice",e.message||"Could not update shop details.");}
+  finally{btn.disabled=false;}
+}
+async function signOut(){
+  await sb.auth.signOut();
+  user=null;shop=null;showLogin();
+}
+async function initialise(){
+  sb=client();
+  if(!sb||!sb.auth){showLogin();notice("loginNotice","Supabase client unavailable. Check js/config.js and js/supabase.js.");return;}
+  try{
+    const {data,error}=await sb.auth.getUser();
+    if(error)throw error;
+    user=data.user;
+    if(!user){showLogin();return;}
+    await loadShop();
+  }catch(e){console.error(e);showLogin();notice("loginNotice",e.message||"Unable to load your account.");}
+}
+$("loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();clearNotice("loginNotice");
+  const btn=$("loginBtn");btn.disabled=true;btn.textContent="Signing in…";
+  try{
+    sb=client();
+    if(!sb)throw new Error("Supabase client unavailable. Check your configuration.");
+    const {data,error}=await sb.auth.signInWithPassword({
+      email:$("loginEmail").value.trim(),password:$("loginPassword").value
+    });
+    if(error)throw error;
+    user=data.user;
+    await loadShop();
+  }catch(e){notice("loginNotice",e.message||"Sign in failed.");}
+  finally{btn.disabled=false;btn.textContent="Sign in to Seller Centre";}
+});
+$("forgotPassword").addEventListener("click",async e=>{
+  e.preventDefault();
+  const email=$("loginEmail").value.trim();
+  if(!email)return notice("loginNotice","Enter your email address first.");
+  try{
+    const {error}=await client().auth.resetPasswordForEmail(email,{redirectTo:location.origin+"/customer-signin.html"});
+    if(error)throw error;
+    notice("loginNotice","If an account exists for that email, a password reset link has been sent.","ok");
+  }catch(err){notice("loginNotice",err.message);}
+});
+$("logoutBtn").addEventListener("click",signOut);
+$("addProductBtn").addEventListener("click",()=>openEditor(null));
+$("cancelEditor").addEventListener("click",()=>$("productEditor").classList.add("hidden"));
+$("productForm").addEventListener("submit",saveProduct);
+$("profileForm").addEventListener("submit",saveProfile);
+$("wholesaleEnabled").addEventListener("change",e=>$("wholesalePriceField").classList.toggle("hidden",!e.target.checked));
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+initialise();
+})();
+</script>
+</body>
+</html>
