@@ -1,9 +1,11 @@
-/* MEI One admin extension: services and prices, providers, finance.
-   Load AFTER the inline admin script. Needs admin-setup.sql to have been run. */
+
+/* MEI One admin extension: services, prices, providers, finance,
+   marketplace and supplier connections.
+   Load AFTER the inline admin script.
+   Needs admin-setup.sql to have been run. */
 (function (window, document) {
   "use strict";
 
-  // Resolve the shared client at render time as well as at startup.
   var sb = window.MEI_SUPABASE || window.supabaseClient || window.MEISupabase;
 
   function getSupabase() {
@@ -989,7 +991,7 @@
   }
 
   /* ============================================================
-     MARKETPLACE ADMIN
+     MARKETPLACE HELPERS
   ============================================================ */
 
   var marketplaceTab = "shops";
@@ -1036,6 +1038,153 @@
   }
 
   /* ============================================================
+     SUPPLIER CONNECTIONS
+     Uses the authenticated Edge Function.
+     Does not query private supplier tables directly.
+  ============================================================ */
+
+  async function loadSupplierAccounts() {
+    var client = getSupabase();
+
+    if (!client || !client.functions) {
+      throw new Error("Supabase Edge Functions are unavailable.");
+    }
+
+    var result = await client.functions.invoke(
+      "marketplace-supplier-engine",
+      {
+        body: {
+          action: "list_accounts"
+        }
+      }
+    );
+
+    if (result.error) throw result.error;
+
+    if (!result.data || result.data.success === false) {
+      throw new Error(
+        result.data && result.data.error
+          ? result.data.error
+          : "Could not retrieve supplier accounts."
+      );
+    }
+
+    return result.data.accounts || [];
+  }
+
+  function renderSupplierConnections(parent, accounts, error, reload) {
+    var section = h("section", "item");
+    section.style.margin = "18px 0";
+
+    var heading = h("div", "item-top");
+
+    heading.appendChild(
+      h("div", "title", "Supplier connections")
+    );
+
+    heading.appendChild(
+      btn("Refresh suppliers", "btn-outline", function (button) {
+        button.disabled = true;
+        reload();
+      })
+    );
+
+    section.appendChild(heading);
+
+    if (error) {
+      section.appendChild(
+        h(
+          "div",
+          "empty-state",
+          "Supplier connections could not load: " + error
+        )
+      );
+
+      parent.appendChild(section);
+      return;
+    }
+
+    var active = accounts.filter(function (a) {
+      return String(a.connection_status || "").toLowerCase() === "active";
+    }).length;
+
+    var pending = accounts.filter(function (a) {
+      return String(a.connection_status || "").toLowerCase() === "pending";
+    }).length;
+
+    var approved = accounts.filter(function (a) {
+      return String(a.approval_status || "").toLowerCase() === "approved";
+    }).length;
+
+    section.appendChild(
+      statCards([
+        ["Registered suppliers", accounts.length],
+        ["Active connections", active],
+        ["Pending connections", pending],
+        ["Approved suppliers", approved]
+      ])
+    );
+
+    if (!accounts.length) {
+      section.appendChild(
+        h("div", "empty-state", "No supplier accounts registered yet.")
+      );
+
+      parent.appendChild(section);
+      return;
+    }
+
+    var list = h("div", "list");
+
+    accounts.forEach(function (account) {
+      var card = h("article", "item");
+      var top = h("div", "item-top");
+
+      top.appendChild(
+        h("div", "title", safeText(account.display_name))
+      );
+
+      top.appendChild(
+        chip(
+          safeText(account.connection_status),
+          account.connection_status
+        )
+      );
+
+      card.appendChild(top);
+
+      card.appendChild(
+        h(
+          "div",
+          "meta",
+          [
+            safeText(account.supplier_kind),
+            safeText(account.provider_code),
+            "Approval: " + safeText(account.approval_status),
+            "Mode: " + safeText(account.connection_mode)
+          ].join(" · ")
+        )
+      );
+
+      card.appendChild(
+        h(
+          "div",
+          "meta",
+          "Sync interval: " +
+          safeText(account.sync_interval_minutes) +
+          " minutes · Last sync: " +
+          when(account.last_sync_at)
+        )
+      );
+
+      list.appendChild(card);
+    });
+
+    section.appendChild(list);
+    parent.appendChild(section);
+  }
+
+  /* ============================================================
      SELLER APPLICATION APPROVAL / REJECTION
   ============================================================ */
 
@@ -1051,7 +1200,6 @@
         );
       }
 
-      // First try the secure admin review RPC.
       var rpc = await client.rpc(
         "admin_review_marketplace_shop",
         {
@@ -1072,14 +1220,6 @@
         if (!missingRpc) {
           throw rpc.error;
         }
-
-        /*
-          Fallback:
-          Uses the existing Supabase admin RLS policy:
-          "Admins manage marketplace shops".
-
-          No service-role key is used here.
-        */
 
         var patch = {
           status: status,
@@ -1140,11 +1280,6 @@
         );
       }
 
-      /*
-        Load seller shops first.
-        Products or orders errors must not hide seller applications.
-      */
-
       var shopResult = await client
         .from("marketplace_shops")
         .select("*")
@@ -1185,6 +1320,24 @@
       var productsError = optional[0].error;
       var ordersError = optional[1].error;
 
+      /* Load supplier accounts independently.
+         A supplier error must not prevent the Marketplace dashboard loading. */
+
+      var supplierAccounts = [];
+      var supplierError = null;
+
+      try {
+        supplierAccounts = await loadSupplierAccounts();
+      } catch (supplierLoadError) {
+        console.error(
+          "MEI Marketplace supplier connections:",
+          supplierLoadError
+        );
+
+        supplierError =
+          supplierLoadError.message || "Unable to load suppliers.";
+      }
+
       var counts = function (rows, key, value) {
         return rows.filter(function (r) {
           return String(r[key] || "").toLowerCase() === value;
@@ -1221,6 +1374,17 @@
               : "Marketplace orders"
           ]
         ])
+      );
+
+      /* Supplier panel appears on the main Marketplace dashboard. */
+
+      renderSupplierConnections(
+        w,
+        supplierAccounts,
+        supplierError,
+        function () {
+          renderMarketplace(body);
+        }
       );
 
       marketplaceToolbar(w, function () {
@@ -1314,11 +1478,7 @@
 
             if (shop.physical_address) {
               card.appendChild(
-                h(
-                  "div",
-                  "meta",
-                  "Address: " + shop.physical_address
-                )
+                h("div", "meta", "Address: " + shop.physical_address)
               );
             }
 
@@ -1364,7 +1524,6 @@
 
             var actions = h("div", "actions");
 
-            // APPROVE SHOP
             if (shop.status !== "approved") {
               actions.appendChild(
                 btn("Approve shop", "", function (b) {
@@ -1388,7 +1547,6 @@
               );
             }
 
-            // REJECT SELLER APPLICATION
             if (shop.status !== "rejected") {
               actions.appendChild(
                 btn(
@@ -1415,7 +1573,6 @@
               );
             }
 
-            // SUSPEND APPROVED SHOP
             if (shop.status === "approved") {
               actions.appendChild(
                 btn(
@@ -1664,11 +1821,7 @@
 
             if (order.delivery_address) {
               card.appendChild(
-                h(
-                  "div",
-                  "meta",
-                  order.delivery_address
-                )
+                h("div", "meta", order.delivery_address)
               );
             }
 
