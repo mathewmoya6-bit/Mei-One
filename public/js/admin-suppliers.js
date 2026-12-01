@@ -1,4 +1,29 @@
 ```javascript
+      .mei-sup-btn{border:0;border-radius:7px;padding:9px 12px;background:#071a2f;color:#fff;font-weight:700;cursor:pointer;font-size:12px}
+      .mei-sup-btn.green{background:#07845d}
+      .mei-sup-btn.red{background:#a83232}
+      .mei-sup-btn.light{background:#e8eef4;color:#18334d}
+      .mei-sup-btn:disabled{opacity:.55;cursor:wait}
+      .mei-sup-status{display:inline-block;border-radius:20px;padding:4px 9px;background:#edf2f7;color:#344b63;font-size:11px;font-weight:700}
+      .mei-sup-empty,.mei-sup-note{padding:15px;border-radius:9px;background:#f3f7fa;color:#526579;font-size:13px}
+      .mei-sup-note{border-left:4px solid #07845d;line-height:1.6}
+      .mei-sup-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+      .mei-sup-field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:#526579}
+      .mei-sup-field input,.mei-sup-field select,.mei-sup-field textarea{width:100%;box-sizing:border-box;border:1px solid #d5dee8;border-radius:7px;padding:10px;background:#fff;color:#172033;font:inherit}
+      .mei-sup-full{grid-column:1/-1}
+      .mei-sup-loading{padding:20px;color:#718096}
+      @media(max-width:600px){.mei-sup-nav{padding:8px}.mei-sup-nav button{flex:1 1 auto}.mei-sup-card{padding:13px}}
+    `;
+    document.head.appendChild(style);
+  }
+
+  function navMarkup() {
+    var tabs = [
+      ["overview", "Overview"],
+      ["applications", "Applications"],
+      ["accounts", "Supplier connections"],
+      ["mappings", "Product mappings"],
+      ["dispatches", "Dispatch approvals"]
     ];
 
     return '<div class="mei-sup-nav">' +
@@ -71,66 +96,6 @@
         '</div><div class="mei-sup-actions">' +
           button("Approve", "approve-application", id, "green") +
           button("Reject", "reject-application", id, "red") +
-        "</div>"
-      );
-    });
-
-    return html;
-  }
-
-  async function loadAccounts() {
-    var data = await api("list_accounts");
-    var rows = Array.isArray(data.accounts) ? data.accounts : [];
-
-    var html = sectionHeading(
-      "Supplier connections",
-      "Manage approved suppliers and their secure connection settings."
-    );
-
-    html += card(
-      "Register supplier connection",
-      "Create a supplier account after the supplier has been approved.",
-      '<form class="mei-sup-form" data-form="create-account">' +
-        field("Display name", "display_name", "text", "", true) +
-        selectField("Supplier type", "supplier_kind", [
-          ["local", "Kenyan supplier"],
-          ["international", "International supplier"],
-          ["aliexpress", "AliExpress"]
-        ], true) +
-        field("Provider code", "provider_code", "text", "", false) +
-        selectField("Connection mode", "connection_mode", [
-          ["manual", "Manual"],
-          ["api", "API"]
-        ], true) +
-        '<div class="mei-sup-full">' +
-          '<button class="mei-sup-btn green" type="submit">Create supplier account</button>' +
-        "</div></form>"
-    );
-
-    if (!rows.length) {
-      html += card(
-        "Registered supplier accounts",
-        "Review connection and approval status",
-        empty("No supplier accounts registered yet.")
-      );
-      return html;
-    }
-
-    rows.forEach(function (item) {
-      html += card(
-        item.display_name || "Supplier",
-        item.provider_code || item.supplier_kind || "Supplier connection",
-        '<div class="mei-sup-meta">' +
-          "Approval: " + status(item.approval_status) + "<br>" +
-          "Connection: " + status(item.connection_status) + "<br>" +
-          "Mode: " + escapeHtml(pretty(item.connection_mode)) + "<br>" +
-          "Sync interval: " + escapeHtml(item.sync_interval_minutes || 15) +
-          " minutes<br>" +
-          "Last sync: " + escapeHtml(item.last_sync_at || "Never") +
-        '</div><div class="mei-sup-actions">' +
-          button("Save credential", "credential", item.id, "green") +
-          button("Update account", "update-account", item.id, "light") +
-          button("Sync now", "sync-account", item.id) +
         "</div>"
       );
     });
