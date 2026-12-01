@@ -120,7 +120,20 @@
   }
   function normalise(p){
     const services=Array.isArray(p.service_names)?p.service_names:(Array.isArray(p.services)?p.services:(p.services?[String(p.services)]:[]));
-    return {id:p.partner_id||p.id,name:p.business_name||p.company_name||p.full_name||p.name||"MEI One provider",category:categoryFor(Object.assign({},p,{services})),location:p.town||p.location||p.city||p.area||"",description:p.description||p.details||p.about||"",phone:p.phone||p.phone_number||p.contact_phone||"",whatsapp:p.whatsapp||p.whatsapp_number||p.phone||p.phone_number||"",rating:p.rating??null,verified:p.is_verified===true||p.is_verified==="true"||p.verified===true||p.verification_status==="verified",services};
+    const serviceCodes=Array.isArray(p.service_codes)?p.service_codes:(p.service_code?[String(p.service_code)]:[]);
+    return {id:p.partner_id||p.id,name:p.business_name||p.company_name||p.full_name||p.name||"MEI One provider",category:categoryFor(Object.assign({},p,{services})),serviceCodes,location:p.town||p.location||p.city||p.area||"",description:p.description||p.details||p.about||"",phone:p.phone||p.phone_number||p.contact_phone||"",whatsapp:p.whatsapp||p.whatsapp_number||p.phone||p.phone_number||"",rating:p.rating??null,verified:p.is_verified===true||p.is_verified==="true"||p.verified===true||p.verification_status==="verified",services};
+  }
+  function populateDynamicCategories(rows){
+    const known=new Set(CATEGORIES.map(c=>c[0]));
+    const codes=new Set();
+    rows.forEach(provider=>(provider.serviceCodes||[]).forEach(code=>codes.add(code)));
+    Array.from(codes).sort().forEach(code=>{
+      if(known.has(code))return;
+      const label=String(code).replace(/[_-]+/g," ").replace(/\\b\\w/g,c=>c.toUpperCase());
+      labels[code]=label;
+      fCategory.appendChild(el("option",{value:code},label));
+      chips.appendChild(el("button",{class:"chip",type:"button","data-cat":code,"aria-pressed":"false"},label));
+    });
   }
   function populate(){
     fLocation.appendChild(el("option",{value:""},"Any town"));TOWNS.forEach(t=>fLocation.appendChild(el("option",{value:t},t)));
@@ -139,9 +152,9 @@
     const rows=await response.json();return Array.isArray(rows)?rows.map(normalise):[];
   }
   function matches(p){
-    if(state.category&&p.category!==state.category)return false;
+    if(state.category&&p.category!==state.category&&!(p.serviceCodes||[]).includes(state.category))return false;
     if(state.location&&norm(p.location)!==norm(state.location))return false;
-    if(state.q){const hay=[p.name,p.description,p.location,labels[p.category]||p.category,...p.services].map(norm).join(" ");return norm(state.q).split(" ").filter(Boolean).every(w=>hay.includes(w));}
+    if(state.q){const hay=[p.name,p.description,p.location,labels[p.category]||p.category,...(p.serviceCodes||[]),...p.services].map(norm).join(" ");return norm(state.q).split(" ").filter(Boolean).every(w=>hay.includes(w));}
     return true;
   }
   function kePhone(value){let d=String(value||"").replace(/\D/g,"");if(!d)return"";if(d.startsWith("0"))d="254"+d.slice(1);else if(d.startsWith("7")||d.startsWith("1"))d="254"+d;return d;}
@@ -168,7 +181,7 @@
   fLocation.addEventListener("change",()=>{state.location=fLocation.value;apply();});fCategory.addEventListener("change",()=>{state.category=fCategory.value;apply();});
   clearBtn.addEventListener("click",()=>{state.q="";state.location="";state.category="";apply();});moreBtn.addEventListener("click",()=>{state.shown+=PAGE_SIZE;render();});
   populate();sync();for(let i=0;i<6;i++)results.appendChild(el("div",{class:"skeleton","aria-hidden":"true"}));
-  loadProviders().then(rows=>{state.all=rows;render();}).catch(error=>{results.replaceChildren(stateBox("Provider directory unavailable",error.message+" If the issue continues, check the Supabase table, status values and read access policy.",true));results.setAttribute("aria-busy","false");count.textContent="Provider listings could not be loaded";});
+  loadProviders().then(rows=>{state.all=rows;populateDynamicCategories(rows);sync();render();}).catch(error=>{results.replaceChildren(stateBox("Provider directory unavailable",error.message+" If the issue continues, check the Supabase table, status values and read access policy.",true));results.setAttribute("aria-busy","false");count.textContent="Provider listings could not be loaded";});
   const menuToggle=$("menuToggle"),navLinks=$("navLinks");function closeMenu(){navLinks.classList.remove("open");menuToggle.setAttribute("aria-expanded","false");menuToggle.setAttribute("aria-label","Toggle navigation");menuToggle.textContent="☰";}
   menuToggle.addEventListener("click",()=>{const open=navLinks.classList.toggle("open");menuToggle.setAttribute("aria-expanded",String(open));menuToggle.setAttribute("aria-label",open?"Close navigation":"Open navigation");menuToggle.textContent=open?"×":"☰";});navLinks.querySelectorAll("a").forEach(a=>a.addEventListener("click",closeMenu));
   const modal=$("accountModal"),closeButton=$("closeModal");function openModal(){modal.classList.add("open");closeButton.focus();}function closeModal(){modal.classList.remove("open");}
