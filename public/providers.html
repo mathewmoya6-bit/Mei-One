@@ -130,13 +130,13 @@
       const code=String(item.subservice_code||"").trim();
       if(!code||known.has(code)||added.has(code))return;
       added.add(code);
-      const label=item.subservice_name||code.replace(/[_-]+/g," ").replace(/\\b\\w/g,c=>c.toUpperCase());
+      const label=item.subservice_name||code.replace(/[_-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase());
       labels[code]=label;
       fCategory.appendChild(el("option",{value:code},label));
     });
   }
   async function loadServiceCategories(){
-    const endpoint=SUPABASE_URL.replace(/\\/$/,"")+"/rest/v1/service_subservices?select=subservice_code,subservice_name,category_group&provider_registration_enabled=eq.true&order=category_group.asc,display_order.asc";
+    const endpoint=SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/service_subservices?select=subservice_code,subservice_name,category_group&provider_registration_enabled=eq.true&order=category_group.asc,display_order.asc";
     const response=await fetch(endpoint,{headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+SUPABASE_KEY,Accept:"application/json"}});
     if(!response.ok)throw new Error("Could not load the service filter catalogue ("+response.status+").");
     return response.json();
