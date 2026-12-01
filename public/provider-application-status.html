@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071a2f">
+<title>Provider Application Status | MEI One</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--navy:#071a2f;--panel:#102640;--green:#00ff88;--muted:#aebdce;--border:#38516c}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--navy);color:#fff;font:14px/1.55 Inter,Arial,sans-serif;padding:24px}
+main{max-width:900px;margin:30px auto;background:var(--panel);border:1px solid #ffffff18;border-radius:18px;padding:28px;box-shadow:0 20px 70px #0005}
+.brand{font-size:24px;font-weight:800;color:var(--green)}.brand span{color:white;font-weight:500}
+h1{font-size:26px;margin:18px 0 5px}.muted,.note{color:var(--muted)}.status{display:inline-block;border-radius:30px;background:#ffffff12;padding:5px 11px;font-weight:700;text-transform:capitalize}
+.card{border:1px solid var(--border);border-radius:12px;padding:16px;margin:14px 0;background:#071a2f55}
+.category{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #ffffff15}.category:last-child{border:0}
+label{display:block;font-weight:700;margin:12px 0 6px}input[type=file]{display:block;width:100%;padding:12px;border:1px solid var(--border);border-radius:9px;background:#071a2f;color:white}
+button,.button{display:inline-block;border:0;border-radius:9px;padding:12px 17px;background:var(--green);color:var(--navy);font-weight:800;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+#notice{display:none;padding:12px;border-radius:9px;margin:16px 0;overflow-wrap:anywhere}#notice.show{display:block}#notice.error{background:#7d2424;color:white}#notice.ok{background:#075e42;color:white}
+small{color:var(--muted)}a{color:var(--green)}@media(max-width:600px){body{padding:12px}main{padding:20px 16px;margin:12px auto}.category{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<a class="brand" href="/index.html">MEI <span>One</span></a>
+<h1>Provider application status</h1>
+<p class="muted">Check your application, service-category reviews and private verification documents.</p>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="application"><p class="muted">Loading your application…</p></section>
+<p style="margin-top:22px"><a href="/provider-signin.html">Provider sign in</a> · <a href="/index.html">MEI One home</a></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<script src="/js/config.js"></script>
+<script>
+(function(){
+"use strict";
+const sb=window.MEI_SUPABASE||window.supabaseClient;
+const root=document.getElementById("application"),notice=document.getElementById("notice");
+const $=id=>document.getElementById(id);
+const docNames={identity_document:"National ID or passport",trade_or_epra_certificate:"Trade / EPRA certificate",pest_control_licence:"Pest control licence",security_licence:"Security service licence",good_conduct_certificate:"Certificate of good conduct",professional_registration:"Professional registration",professional_certificate:"Professional certificate",first_aid_or_care_certificate:"First aid / care certificate",driving_licence:"Driving licence",vehicle_registration:"Vehicle registration document",vehicle_insurance_or_inspection:"Vehicle insurance / inspection",business_registration_or_authorisation:"Business registration / authorisation",professional_or_trade_certificate:"Professional / trade certificate",drone_operator_certificate:"Drone operator certificate",drone_operation_authorisation:"Drone operation authorisation",property_ownership_or_management_authority:"Property ownership / management authority",trade_or_safety_certificate:"Trade / safety certificate",commissioner_appointment:"Commissioner appointment evidence",professional_or_appointment_evidence:"Professional / appointment evidence",professional_practising_certificate:"Current practising certificate",veterinary_practising_certificate:"Veterinary practising certificate",recognised_nutrition_qualification:"Recognised nutrition qualification",tree_work_safety_certificate:"Tree-work safety certificate",kra_pin_certificate:"KRA PIN certificate",professional_or_training_certificate:"Professional / training certificate"};
+let app=null,docs=[],requirements=[];
+function show(message,type){notice.textContent=message;notice.className="show "+(type||"ok");}
+function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
+function pretty(s){return String(s||"pending").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());}
+async function load(){
+ if(!sb||!sb.auth)throw new Error("MEI One sign-in is unavailable. Check the shared Supabase configuration.");
+ const {data:session}=await sb.auth.getSession();
+ if(!session.session){location.replace("/provider-signin.html");return;}
+ const {data:userData,error:userError}=await sb.auth.getUser();if(userError)throw userError;
+ const user=userData.user;
+ const {data:apps,error}=await sb.from("partner_applications").select("*").eq("user_id",user.id).eq("partner_type","service_provider").order("created_at",{ascending:false}).limit(1);
+ if(error)throw error;
+ app=(apps||[])[0];
+ if(!app){root.replaceChildren(el("p","muted","No provider application was found for this signed-in account."));return;}
+ const {data:cats,error:catError}=await sb.from("partner_application_subservices").select("subservice_id,service_subservices(subservice_name,category_group,required_documents)").eq("application_id",app.id);
+ if(catError)throw catError;
+ const {data:documents,error:docError}=await sb.from("provider_application_documents").select("id,subservice_id,document_type,original_filename,review_status,review_notes").eq("application_id",app.id).order("created_at",{ascending:true});
+ if(docError)throw docError;docs=documents||[];
+ requirements=[];
+ (cats||[]).forEach(row=>{
+  const service=row.service_subservices||{};
+  (service.required_documents||["identity_document"]).forEach(type=>requirements.push({subservice_id:row.subservice_id,service_name:service.subservice_name||"Service",document_type:type}));
+ });
+ render();
+}
+function render(){
+ root.replaceChildren();
+ const top=el("div","card");
+ top.append(el("h2","",app.business_name||app.full_name),el("span","status",pretty(app.status)),el("p","muted","Reference: "+app.id),el("p","",app.review_notes||"No additional review notes."));
+ root.appendChild(top);
+ const catsCard=el("div","card");catsCard.appendChild(el("h3","","Selected service categories"));
+ const byCategory=new Map();
+ requirements.forEach(r=>{if(!byCategory.has(r.subservice_id))byCategory.set(r.subservice_id,r.service_name);});
+ byCategory.forEach(name=>catsCard.appendChild(el("div","category",name)));
+ root.appendChild(catsCard);
+ const docsCard=el("div","card");docsCard.appendChild(el("h3","","Verification documents"));
+ if(!docs.length)docsCard.appendChild(el("p","muted","No verification documents have been uploaded yet."));
+ docs.forEach(d=>{
+  const row=el("div","category");
+  const copy=el("span","",pretty(d.document_type)+" · "+d.original_filename);
+  const state=el("span","status",pretty(d.review_status));
+  row.append(copy,state);
+  if(d.review_notes)row.appendChild(el("small","",d.review_notes));
+  docsCard.appendChild(row);
+ });
+ root.appendChild(docsCard);
+ const canUpload=["new","docs_requested"].includes(app.status);
+ if(canUpload){
+  const uploadCard=el("div","card");uploadCard.append(el("h3","","Upload or replace requested evidence"),el("p","note","PDF, JPG or PNG only. Maximum 10 MB per file. Documents are private and visible only to you and authorised reviewers."));
+  const form=el("form");form.id="evidenceForm";
+  requirements.forEach(req=>{
+   const existing=docs.filter(d=>d.subservice_id===req.subservice_id&&d.document_type===req.document_type);
+   const accepted=existing.some(d=>["approved","pending"].includes(d.review_status));
+   if(accepted)return;
+   const label=el("label","",docNames[req.document_type]||pretty(req.document_type)+" — "+req.service_name);
+   const hint=el("small","",req.service_name);
+   const input=el("input");input.type="file";input.required=true;input.accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";input.dataset.subserviceId=req.subservice_id;input.dataset.documentType=req.document_type;
+   form.append(label,hint,input);
+  });
+  if(!form.children.length)uploadCard.appendChild(el("p","muted","There are no missing or rejected documents requiring another upload."));
+  else{
+   const submit=el("button","","Submit documents");submit.type="submit";form.appendChild(submit);
+   form.addEventListener("submit",async event=>{
+    event.preventDefault();submit.disabled=true;
+    try{
+     const {data:userData}=await sb.auth.getUser();const user=userData.user;
+     const inputs=Array.from(form.querySelectorAll('input[type="file"]'));
+     for(const input of inputs){
+      const file=input.files&&input.files[0];if(!file)throw new Error("Choose every requested file before submitting.");
+      if(!["application/pdf","image/jpeg","image/png"].includes(file.type))throw new Error("Use PDF, JPG or PNG documents only.");
+      if(file.size>10*1024*1024)throw new Error("Each document must be 10 MB or smaller.");
+      const ext=file.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"")||"bin";
+      const path=user.id+"/"+app.id+"/"+input.dataset.subserviceId+"/"+input.dataset.documentType+"-"+Date.now()+"."+ext;
+      const {error:upError}=await sb.storage.from("provider-verification").upload(path,file,{contentType:file.type,upsert:false});
+      if(upError)throw upError;
+      const {error:rowError}=await sb.from("provider_application_documents").insert({application_id:app.id,subservice_id:input.dataset.subserviceId,document_type:input.dataset.documentType,storage_bucket:"provider-verification",storage_path:path,original_filename:file.name.slice(0,255),mime_type:file.type,file_size:file.size,review_status:"pending"});
+      if(rowError)throw rowError;
+     }
+     show("Your verification documents have been submitted for review.","ok");await load();
+    }catch(error){show(error.message||"Documents could not be uploaded.","error");}
+    finally{submit.disabled=false;}
+   });
+   uploadCard.appendChild(form);
+  }
+  root.appendChild(uploadCard);
+ }else{
+  root.appendChild(el("p","note","Your application is not currently accepting additional uploads. Contact MEI One support if you believe further evidence is required."));
+ }
+}
+load().catch(error=>{console.error("Provider application status:",error);root.replaceChildren(el("p","",error.message||"Could not load your application."));});
+})();
+</script>
+</body>
+</html>
