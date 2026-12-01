@@ -555,13 +555,40 @@
           );
         }
 
-        // 3. Reject users without a provider record.
+        // 3. Applicants can sign in to track a pending application and submit requested evidence.
         if (!partner) {
+          const { data: application, error: applicationError } = await sb
+            .from("partner_applications")
+            .select("id,status,review_notes,created_at")
+            .eq("user_id", data.user.id)
+            .eq("partner_type", "service_provider")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (!applicationError && application &&
+              ["new", "reviewing", "docs_requested"].includes(String(application.status || "").toLowerCase())) {
+            showMessage(
+              "Your provider application is " + String(application.status).replace(/_/g, " ") +
+              ". Open your application status to see review notes and submit requested documents.",
+              "info"
+            );
+            const link = document.createElement("a");
+            link.href = "/provider-application-status.html";
+            link.textContent = "View application status and upload documents →";
+            link.style.display = "inline-block";
+            link.style.marginTop = "10px";
+            message.appendChild(document.createElement("br"));
+            message.appendChild(link);
+            setLoading(false);
+            return;
+          }
+
           await sb.auth.signOut();
           authenticated = false;
 
           throw new Error(
-            "No provider account was found for this login. Please apply to become a provider."
+            "No active provider application was found for this login. Please apply to become a provider."
           );
         }
 
