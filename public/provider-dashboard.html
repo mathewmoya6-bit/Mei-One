@@ -596,6 +596,59 @@ dialog::backdrop{background:#071a2f88}
     return true;
   }
 
+  async function renderDirectoryProviderWorkspace() {
+    online = false;
+    const toggle = $("toggleBtn");
+    if (toggle) toggle.hidden = true;
+    const gpsPill = $("gpsPill");
+    if (gpsPill) gpsPill.hidden = true;
+    const gpsStatus = document.querySelector(".grid-status");
+    if (gpsStatus) gpsStatus.hidden = true;
+    const summary = $("summary");
+    if (summary) summary.hidden = true;
+    const tabs = document.querySelector(".tabs");
+    if (tabs) tabs.hidden = true;
+    document.querySelectorAll(".panel").forEach(panel => { panel.hidden = true; });
+
+    const section = document.createElement("section");
+    section.className = "panel";
+    section.style.display = "block";
+    section.innerHTML = '<h2>Your MEI One service categories</h2><p class="note">Each category is listed publicly only after MEI One approves its required verification documents and the category itself.</p><div class="list" id="providerCategoryList"><div class="empty">Loading your category approvals…</div></div><p class="note" style="margin-top:16px"><a href="/providers.html">View the public provider directory</a></p>';
+    const hero = document.querySelector(".hero");
+    if (hero) hero.after(section);
+
+    const list = section.querySelector("#providerCategoryList");
+    const { data, error } = await sb
+      .from("partner_subservices")
+      .select("status,service_subservices(subservice_name,category_group,required_documents)")
+      .eq("partner_id", provider.id);
+    if (error) throw new Error("Unable to load your approved service categories: " + error.message);
+
+    const rows = data || [];
+    list.replaceChildren();
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Your provider profile is approved. Your service categories are awaiting administrator review.";
+      list.appendChild(empty);
+      return;
+    }
+    rows.forEach(row => {
+      const item = document.createElement("article");
+      item.className = "card";
+      const title = document.createElement("h3");
+      title.textContent = row.service_subservices?.subservice_name || "Service category";
+      const group = document.createElement("p");
+      group.className = "note";
+      group.textContent = row.service_subservices?.category_group || "MEI One service";
+      const state = document.createElement("span");
+      state.className = "pill " + (row.status === "approved" ? "on" : "off");
+      state.textContent = String(row.status || "pending").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+      item.append(title,group,state);
+      list.appendChild(item);
+    });
+  }
+
   // ---------- SERVICE LABELS ----------
   // Only services currently active in MEI One are named here.
   // Marketplace, Auto-D valuation and MEI Drive Africa remain external/catalogue
@@ -962,6 +1015,12 @@ dialog::backdrop{background:#071a2f88}
 
     const ok = await loadProvider();
     if (!ok) return;
+
+    if (provider && provider.type === "service_provider") {
+      await renderDirectoryProviderWorkspace();
+      $("toggleBtn").disabled = true;
+      return;
+    }
 
     await Promise.all([loadJobs(), loadOffers()]);
     startRealtime();
