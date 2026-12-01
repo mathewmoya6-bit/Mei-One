@@ -125,15 +125,21 @@
   }
   function populateDynamicCategories(rows){
     const known=new Set(CATEGORIES.map(c=>c[0]));
-    const codes=new Set();
-    rows.forEach(provider=>(provider.serviceCodes||[]).forEach(code=>codes.add(code)));
-    Array.from(codes).sort().forEach(code=>{
-      if(known.has(code))return;
-      const label=String(code).replace(/[_-]+/g," ").replace(/\\b\\w/g,c=>c.toUpperCase());
+    const added=new Set();
+    (rows||[]).forEach(item=>{
+      const code=String(item.subservice_code||"").trim();
+      if(!code||known.has(code)||added.has(code))return;
+      added.add(code);
+      const label=item.subservice_name||code.replace(/[_-]+/g," ").replace(/\\b\\w/g,c=>c.toUpperCase());
       labels[code]=label;
       fCategory.appendChild(el("option",{value:code},label));
-      chips.appendChild(el("button",{class:"chip",type:"button","data-cat":code,"aria-pressed":"false"},label));
     });
+  }
+  async function loadServiceCategories(){
+    const endpoint=SUPABASE_URL.replace(/\\/$/,"")+"/rest/v1/service_subservices?select=subservice_code,subservice_name,category_group&provider_registration_enabled=eq.true&order=category_group.asc,display_order.asc";
+    const response=await fetch(endpoint,{headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+SUPABASE_KEY,Accept:"application/json"}});
+    if(!response.ok)throw new Error("Could not load the service filter catalogue ("+response.status+").");
+    return response.json();
   }
   function populate(){
     fLocation.appendChild(el("option",{value:""},"Any town"));TOWNS.forEach(t=>fLocation.appendChild(el("option",{value:t},t)));
@@ -181,7 +187,7 @@
   fLocation.addEventListener("change",()=>{state.location=fLocation.value;apply();});fCategory.addEventListener("change",()=>{state.category=fCategory.value;apply();});
   clearBtn.addEventListener("click",()=>{state.q="";state.location="";state.category="";apply();});moreBtn.addEventListener("click",()=>{state.shown+=PAGE_SIZE;render();});
   populate();sync();for(let i=0;i<6;i++)results.appendChild(el("div",{class:"skeleton","aria-hidden":"true"}));
-  loadProviders().then(rows=>{state.all=rows;populateDynamicCategories(rows);sync();render();}).catch(error=>{results.replaceChildren(stateBox("Provider directory unavailable",error.message+" If the issue continues, check the Supabase table, status values and read access policy.",true));results.setAttribute("aria-busy","false");count.textContent="Provider listings could not be loaded";});
+  Promise.all([loadProviders(),loadServiceCategories()]).then(([rows,catalogue])=>{state.all=rows;populateDynamicCategories(catalogue);sync();render();}).catch(error=>{results.replaceChildren(stateBox("Provider directory unavailable",error.message+" If the issue continues, check the Supabase table, status values and read access policy.",true));results.setAttribute("aria-busy","false");count.textContent="Provider listings could not be loaded";});
   const menuToggle=$("menuToggle"),navLinks=$("navLinks");function closeMenu(){navLinks.classList.remove("open");menuToggle.setAttribute("aria-expanded","false");menuToggle.setAttribute("aria-label","Toggle navigation");menuToggle.textContent="☰";}
   menuToggle.addEventListener("click",()=>{const open=navLinks.classList.toggle("open");menuToggle.setAttribute("aria-expanded",String(open));menuToggle.setAttribute("aria-label",open?"Close navigation":"Open navigation");menuToggle.textContent=open?"×":"☰";});navLinks.querySelectorAll("a").forEach(a=>a.addEventListener("click",closeMenu));
   const modal=$("accountModal"),closeButton=$("closeModal");function openModal(){modal.classList.add("open");closeButton.focus();}function closeModal(){modal.classList.remove("open");}
