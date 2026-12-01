@@ -98,6 +98,18 @@
       font-weight:650;
     }
 
+
+    .nav-dropdown { position:relative; }
+    .nav-dropdown summary { display:flex; align-items:center; gap:7px; list-style:none; cursor:pointer; color:#536477; white-space:nowrap; }
+    .nav-dropdown summary::-webkit-details-marker { display:none; }
+    .nav-dropdown summary:after { content:"⌄"; color:var(--green-dark); font-size:15px; }
+    .nav-dropdown[open] summary,.nav-dropdown summary:hover { color:var(--green-dark); }
+    .nav-dropdown-menu { position:absolute; top:calc(100% + 17px); left:-16px; z-index:40; width:270px; padding:9px; border:1px solid var(--line); border-radius:14px; background:#fff; box-shadow:0 18px 40px rgba(7,26,47,.14); }
+    .nav-dropdown-menu a { display:block; padding:11px 12px; border-radius:9px; color:var(--ink); font-size:11px; line-height:1.4; }
+    .nav-dropdown-menu a:hover { color:var(--green-dark); background:#effaf5; }
+    .nav-dropdown-menu a strong { display:block; color:var(--navy); font-size:11px; }
+    .nav-dropdown-menu a span { display:block; margin-top:3px; color:var(--muted); font-size:9px; font-weight:450; }
+    .nav-dropdown-menu .menu-divider { height:1px; margin:5px 8px; background:var(--line); }
     .nav-links a:hover,
     .footer-links a:hover { color:var(--green-dark); }
 
@@ -497,6 +509,10 @@
 
       .nav-links.open { display:flex; }
       .nav-links a { padding:12px 4px; border-bottom:1px solid #f0f3f6; }
+      .nav-dropdown { width:100%; border-bottom:1px solid #f0f3f6; }
+      .nav-dropdown summary { padding:12px 4px; justify-content:space-between; }
+      .nav-dropdown-menu { position:static; width:100%; padding:4px 8px 10px; border:0; border-radius:0; box-shadow:none; background:#f8fbfd; }
+      .nav-dropdown-menu a { padding:10px 9px; }
       .nav-actions .btn { min-height:40px; padding:0 12px; font-size:10px; }
       .hero-grid { grid-template-columns:1fr; padding:48px 0 35px; gap:28px; }
       h1 { font-size:clamp(40px,9vw,54px); }
@@ -559,10 +575,26 @@
 
       <nav class="nav-links" id="navLinks" aria-label="Main navigation">
         <a href="#home">Home</a>
-        <a href="#services">Services</a>
-        <a href="#discover">Discover providers</a>
-        <a href="marketplace.html">Marketplace</a>
-        <a href="#how">How it works</a>
+        <details class="nav-dropdown">
+          <summary>Explore</summary>
+          <div class="nav-dropdown-menu">
+            <a href="#services"><strong>Service Categories</strong><span>Browse services across MEI One</span></a>
+            <a href="#discover"><strong>Explore all provider categories</strong><span>Search the full service catalogue</span></a>
+            <a href="providers.html"><strong>Hire a Service Provider</strong><span>Find approved professionals</span></a>
+            <a href="marketplace.html"><strong>Marketplace</strong><span>Shop retail and wholesale products</span></a>
+          </div>
+        </details>
+        <details class="nav-dropdown">
+          <summary>For Professionals</summary>
+          <div class="nav-dropdown-menu">
+            <a href="partner-apply.html"><strong>Find a job</strong><span>Join the MEI One provider network</span></a>
+            <a href="#how"><strong>How to hire a Pro</strong><span>Understand the customer journey</span></a>
+            <a href="providers.html"><strong>Find your project and hire a Pro</strong><span>Browse approved service providers</span></a>
+            <div class="menu-divider" aria-hidden="true"></div>
+            <a href="partner-apply.html"><strong>Sign Up as a Service Provider</strong><span>Apply, submit documents and get reviewed</span></a>
+            <a href="providers.html"><strong>Service Providers (Pros)</strong><span>View the public provider directory</span></a>
+          </div>
+        </details>
         <a href="#network">MEI Network</a>
         <a href="#business">For Business</a>
       </nav>
