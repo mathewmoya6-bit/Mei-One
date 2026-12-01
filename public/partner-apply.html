@@ -316,7 +316,7 @@ a:hover {color:#5cffb0;text-decoration:underline}
 
     <div class="field-row">
       <div class="field">
-        <label for="city">City</label>
+        <label for="city">City / town</label>
         <input
           id="city"
           type="text"
@@ -328,16 +328,15 @@ a:hover {color:#5cffb0;text-decoration:underline}
           required
         >
       </div>
-
       <div class="field">
-        <label>Choose all services you provide</label>
-        <div id="serviceCatalogue" class="service-catalogue" aria-live="polite">Loading the MEI One service catalogue…</div>
+        <label for="businessName">Business name <span class="optional">(optional)</span></label>
+        <input id="businessName" type="text" maxlength="120" placeholder="Your registered or trading name">
       </div>
     </div>
 
     <div class="field">
-      <label for="businessName">Business name <span class="optional">(optional)</span></label>
-      <input id="businessName" type="text" maxlength="150" placeholder="Your registered or trading name">
+      <label>Choose all services you provide</label>
+      <div id="serviceCatalogue" class="service-catalogue" aria-live="polite">Loading the MEI One service catalogue…</div>
     </div>
 
     <div class="field">
