@@ -11,13 +11,61 @@
   if (!root || !summary) return;
 
   const client = window.MEI_SUPABASE || window.supabaseClient;
-  const state = { categories: [], query: "" };
+  const state = { categories: [], providers: [], providerLookupReady: false, query: "" };
 
   function node(tag, className, text) {
     const el = document.createElement(tag);
     if (className) el.className = className;
     if (text !== undefined && text !== null) el.textContent = String(text);
     return el;
+  }
+
+  function showComingSoon(serviceName) {
+    let dialog = document.getElementById("providerComingSoonDialog");
+    if (!dialog) {
+      dialog = node("dialog", "provider-coming-dialog");
+      dialog.id = "providerComingSoonDialog";
+      const title = node("h3", "", "Provider coming soon");
+      const message = node("p", "provider-coming-message",
+        "We are onboarding and verifying providers for this service. It will become available once an approved provider is listed.");
+      const actions = node("div", "dialog-actions");
+      const close = node("button", "btn btn-primary", "Got it");
+      close.type = "button";
+      close.addEventListener("click", () => dialog.close());
+      actions.appendChild(close);
+      dialog.append(title, message, actions);
+      document.body.appendChild(dialog);
+      dialog.addEventListener("click", event => {
+        if (event.target === dialog) dialog.close();
+      });
+    }
+    dialog.querySelector("h3").textContent = serviceName + " — coming soon";
+    dialog.showModal();
+  }
+
+  function hasApprovedProvider(item) {
+    const code = String(item.subservice_code || "").toLowerCase();
+    const name = String(item.subservice_name || "").toLowerCase();
+    return state.providers.some(provider => {
+      const codes = Array.isArray(provider.service_codes) ? provider.service_codes : [];
+      const names = Array.isArray(provider.service_names) ? provider.service_names : [];
+      return codes.some(value => String(value).toLowerCase() === code) ||
+        names.some(value => String(value).toLowerCase() === name);
+    });
+  }
+
+  function addProviderPlaceholder(card, item) {
+    const preview = node("div", "provider-preview");
+    preview.appendChild(node("div", "provider-photo-placeholder", "👤"));
+    const copy = node("div", "provider-preview-copy");
+    copy.appendChild(node("strong", "", "Provider profile"));
+    copy.appendChild(node("span", "", "No approved provider is listed yet"));
+    preview.appendChild(copy);
+    const button = node("button", "provider-preview-button", "View");
+    button.type = "button";
+    button.addEventListener("click", () => showComingSoon(item.subservice_name));
+    preview.appendChild(button);
+    card.appendChild(preview);
   }
 
   function render() {
@@ -88,6 +136,10 @@
             ? "Customer service enabled"
             : "Customer bookings not yet enabled"));
 
+        if (state.providerLookupReady && !hasApprovedProvider(item)) {
+          addProviderPlaceholder(card, item);
+        }
+
         const link = node("a", "catalogue-apply-link", "Apply to offer this service →");
         link.href = "partner-apply.html";
         card.appendChild(link);
@@ -129,6 +181,17 @@
     }
 
     state.categories = Array.isArray(data) ? data : [];
+    try {
+      const { data: providers, error: providerError } = await client.rpc("list_public_providers", {
+        p_service_code: null, p_search: null, p_location: null
+      });
+      if (!providerError && Array.isArray(providers)) {
+        state.providers = providers;
+        state.providerLookupReady = true;
+      }
+    } catch (providerError) {
+      console.warn("MEI One approved provider lookup unavailable:", providerError);
+    }
     render();
   }
 

@@ -328,6 +328,17 @@
     .catalogue-card-description { margin:0; color:var(--muted); font-size:10px; line-height:1.6; }
     .catalogue-customer-status { margin:8px 0 0; color:#68798a; font-size:9px; font-weight:750; }
     .catalogue-apply-link { display:inline-block; margin-top:9px; color:var(--green-dark); font-size:10px; font-weight:850; }
+    .provider-preview { display:flex; align-items:center; gap:11px; margin-top:13px; padding:10px; border:1px dashed #cbd9e1; border-radius:11px; background:#fff; }
+    .provider-photo-placeholder { width:48px; height:48px; display:grid; place-items:center; flex:0 0 48px; overflow:hidden; border-radius:14px; color:#6b8294; background:linear-gradient(145deg,#e8f5f0,#edf2f8); font-size:24px; }
+    .provider-preview-copy { min-width:0; flex:1; }
+    .provider-preview-copy strong { display:block; color:var(--navy); font-size:10px; }
+    .provider-preview-copy span { display:block; margin-top:4px; color:var(--muted); font-size:9px; line-height:1.45; }
+    .provider-preview-button { min-height:32px; padding:0 9px; border:1px solid #dce5ec; border-radius:8px; color:var(--green-dark); background:white; font-size:9px; font-weight:800; }
+    .provider-coming-dialog { width:min(430px,calc(100% - 32px)); padding:26px; border:0; border-radius:18px; color:var(--ink); box-shadow:0 24px 70px rgba(7,26,47,.25); }
+    .provider-coming-dialog::backdrop { background:rgba(7,26,47,.58); backdrop-filter:blur(3px); }
+    .provider-coming-dialog h3 { margin:0 0 9px; color:var(--navy); font-size:20px; }
+    .provider-coming-dialog p { margin:0; color:var(--muted); font-size:12px; line-height:1.7; }
+    .provider-coming-dialog .dialog-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:20px; }
     .catalogue-empty { grid-column:1/-1; padding:24px; border:1px dashed #cbd8e1; border-radius:13px; color:var(--muted); background:#fff; font-size:12px; }
     @media (max-width:760px) { .catalogue-live-groups { grid-template-columns:1fr; } .catalogue-group-summary { min-height:58px; padding:12px 14px; } }
     .discover-section { background:#f5f8fb; }
