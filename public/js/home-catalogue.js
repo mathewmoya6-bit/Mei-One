@@ -32,7 +32,8 @@
 
     root.replaceChildren();
     summary.textContent = filtered.length + " of " + state.categories.length +
-      " provider-registration categories";
+      " provider-registration categories" +
+      (q ? " matching your search" : " across all service groups");
 
     if (!filtered.length) {
       root.appendChild(node("p", "catalogue-empty",
@@ -49,18 +50,29 @@
     });
 
     groups.forEach((items, groupName) => {
-      const section = node("section", "catalogue-group");
-      section.appendChild(node("h3", "catalogue-group-title",
-        groupName + " (" + items.length + ")"));
+      const section = document.createElement("details");
+      section.className = "catalogue-group";
+      section.open = Boolean(q);
+
+      const heading = node("summary", "catalogue-group-summary");
+      const headingText = node("span", "catalogue-group-heading");
+      headingText.appendChild(node("span", "catalogue-group-name", groupName));
+      headingText.appendChild(node("span", "catalogue-group-count",
+        items.length + (items.length === 1 ? " service category" : " service categories")));
+      heading.appendChild(headingText);
+      section.appendChild(heading);
+
+      const content = node("div", "catalogue-group-content");
       const grid = node("div", "catalogue-live-grid");
 
       items.forEach(item => {
         const card = node("article", "catalogue-live-card");
         const top = node("div", "catalogue-card-top");
         top.appendChild(node("span", "catalogue-card-icon", item.icon || "•"));
+
         const badges = node("div", "catalogue-card-badges");
         badges.appendChild(node("span", "catalogue-badge registration",
-          "Provider applications open"));
+          "Applications open"));
         if (item.requires_verification) {
           badges.appendChild(node("span", "catalogue-badge verification",
             "Verification required"));
@@ -68,19 +80,22 @@
         top.appendChild(badges);
         card.appendChild(top);
         card.appendChild(node("h4", "catalogue-card-title", item.subservice_name));
-        card.appendChild(node("p", "catalogue-card-description",
-          item.description || "Provider category available for application."));
+        if (item.description) {
+          card.appendChild(node("p", "catalogue-card-description", item.description));
+        }
         card.appendChild(node("p", "catalogue-customer-status",
           item.is_active
             ? "Customer service enabled"
             : "Customer bookings not yet enabled"));
+
         const link = node("a", "catalogue-apply-link", "Apply to offer this service →");
         link.href = "partner-apply.html";
         card.appendChild(link);
         grid.appendChild(card);
       });
 
-      section.appendChild(grid);
+      content.appendChild(grid);
+      section.appendChild(content);
       root.appendChild(section);
     });
   }
