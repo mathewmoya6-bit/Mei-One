@@ -240,7 +240,7 @@
       for (const type of item.required_documents||["identity_document"]) {
         const file = filesByType.get(type);
         const ext = file.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"") || "bin";
-        const path = user.id + "/" + applicationId + "/" + subserviceId + "/" + type + "." + ext;
+        const path = user.id + "/" + applicationId + "/" + subserviceId + "/" + type + "-" + Date.now() + "." + ext;
         const {error:uploadError} = await sb.storage.from("provider-verification").upload(path,file,{
           contentType:file.type,upsert:false
         });
@@ -301,7 +301,7 @@
         business_name:businessName||null,
         phone,email,location:city,
         experience_years:experienceYears(experience),
-        details,consent:true
+        details:details.slice(0,1000),consent:true
       }).select("id").single();
       if (appError) throw appError;
       applicationId = app.id;
