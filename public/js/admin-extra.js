@@ -1,15 +1,36 @@
 
-/* MEI One admin extension: services, prices, providers, finance,
-   marketplace and supplier connections.
-   Load AFTER the inline admin script.
-   Needs admin-setup.sql to have been run. */
+/* ============================================================
+   MEI ONE — ADMIN EXTENSION
+   File: js/admin-extra.js
+
+   Load AFTER the inline admin controller.
+
+   Integrates:
+   - Services and pricing
+   - Provider management
+   - Finance and payments
+   - Marketplace shops, products and orders
+   - Supplier connections through marketplace-supplier-engine
+
+   Security:
+   - Uses the signed-in Supabase client.
+   - Does not access private supplier tables directly.
+   - Does not bypass seller-review RPC authorisation.
+   - Does not expose supplier credentials.
+   ============================================================ */
+
 (function (window, document) {
   "use strict";
 
-  var sb = window.MEI_SUPABASE || window.supabaseClient || window.MEISupabase;
+  var sb = null;
 
   function getSupabase() {
-    sb = sb || window.MEI_SUPABASE || window.supabaseClient || window.MEISupabase;
+    sb = sb ||
+      window.MEI_SUPABASE ||
+      window.supabaseClient ||
+      window.MEISupabase ||
+      null;
+
     return sb;
   }
 
@@ -24,7 +45,13 @@
     learn: "learn"
   };
 
-  var PAID = ["completed", "success", "successful", "paid", "succeeded"];
+  var PAID = [
+    "completed",
+    "success",
+    "successful",
+    "paid",
+    "succeeded"
+  ];
 
   var PROVIDER_FILTERS = [
     ["all", "All"],
@@ -34,106 +61,151 @@
     ["rejected", "Rejected"]
   ];
 
-  function h(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text !== undefined && text !== null) n.textContent = text;
-    return n;
+  function h(tag, cls, value) {
+    var node = document.createElement(tag);
+
+    if (cls) node.className = cls;
+
+    if (value !== undefined && value !== null) {
+      node.textContent = value;
+    }
+
+    return node;
   }
 
-  function btn(text, cls, fn) {
-    var b = h("button", "btn btn-small " + (cls || ""), text);
-    b.type = "button";
-    b.addEventListener("click", function () {
-      fn(b);
+  function btn(label, cls, callback) {
+    var button = h(
+      "button",
+      "btn btn-small " + (cls || ""),
+      label
+    );
+
+    button.type = "button";
+
+    button.addEventListener("click", function () {
+      if (callback) callback(button);
     });
-    return b;
+
+    return button;
   }
 
   function field(label, node) {
-    var l = h("label", "field", label);
-    l.appendChild(node);
-    return l;
+    var wrapper = h("label", "field", label);
+    wrapper.appendChild(node);
+    return wrapper;
   }
 
   function num(value) {
-    var i = h("input");
-    i.type = "number";
-    i.min = "0";
-    i.step = "any";
-    i.value = value == null ? 0 : value;
-    return i;
+    var input = h("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "any";
+    input.value = value == null ? 0 : value;
+    return input;
   }
 
-  function chip(text, status) {
-    var c = h("span", "chip", text);
-    c.dataset.status = status;
-    return c;
+  function chip(label, status) {
+    var node = h("span", "chip", label);
+    node.dataset.status = String(status || "").toLowerCase();
+    return node;
   }
 
-  function kes(n) {
-    return "KES " + Math.round(Number(n) || 0).toLocaleString("en-KE");
+  function kes(value) {
+    return "KES " +
+      Math.round(Number(value) || 0).toLocaleString("en-KE");
   }
 
-  function when(v) {
-    return v
-      ? new Date(v).toLocaleString("en-KE", {
-          dateStyle: "medium",
-          timeStyle: "short"
-        })
-      : "—";
+  function when(value) {
+    if (!value) return "—";
+
+    var date = new Date(value);
+
+    if (isNaN(date.getTime())) return "—";
+
+    return date.toLocaleString("en-KE", {
+      dateStyle: "medium",
+      timeStyle: "short"
+    });
   }
 
-  function toast(msg, isError) {
-    var t = document.getElementById("toast");
-    if (!t) return;
+  function safeText(value) {
+    return value === null ||
+      value === undefined ||
+      value === ""
+      ? "—"
+      : String(value);
+  }
 
-    t.textContent = msg;
-    t.dataset.type = isError ? "error" : "info";
-    t.hidden = false;
+  function toast(message, isError) {
+    var node = document.getElementById("toast");
+
+    if (!node) {
+      console[isError ? "error" : "log"](
+        "MEI Admin:",
+        message
+      );
+      return;
+    }
+
+    node.textContent = message;
+    node.dataset.type = isError ? "error" : "info";
+    node.hidden = false;
 
     clearTimeout(toast.timer);
 
     toast.timer = setTimeout(function () {
-      t.hidden = true;
+      node.hidden = true;
     }, 4000);
   }
 
   function wrap(body) {
     body.replaceChildren();
 
-    var w = h("div");
-    w.style.padding = "20px";
+    var wrapper = h("div");
+    wrapper.style.padding = "20px";
 
-    body.appendChild(w);
-    return w;
+    body.appendChild(wrapper);
+
+    return wrapper;
   }
 
-  function message(w, text) {
-    w.replaceChildren(h("div", "empty-state", text));
+  function message(wrapper, text) {
+    wrapper.replaceChildren(
+      h("div", "empty-state", text)
+    );
   }
 
-  async function call(name, args, ok, done, button) {
+  async function rpc(name, args) {
+    var client = getSupabase();
+
+    if (!client) {
+      throw new Error("Supabase client is unavailable.");
+    }
+
+    var result = await client.rpc(name, args || {});
+
+    if (result.error) throw result.error;
+
+    return result.data;
+  }
+
+  async function call(name, args, successMessage, reload, button) {
     if (button) button.disabled = true;
 
     try {
-      var client = getSupabase();
+      await rpc(name, args);
 
-      if (!client) {
-        throw new Error("Supabase client is not ready. Refresh the admin page and try again.");
-      }
+      toast(successMessage);
 
-      var r = await client.rpc(name, args);
+      if (reload) await reload();
 
-      if (r.error) throw r.error;
+    } catch (error) {
+      console.error("MEI Admin RPC:", name, error);
 
-      toast(ok);
-
-      if (done) done();
-
-    } catch (e) {
-      console.error("MEI Admin:", name, e);
-      toast(e.message || "That didn't work. Try again.", true);
+      toast(
+        error.message || "The operation could not be completed.",
+        true
+      );
 
     } finally {
       if (button) button.disabled = false;
@@ -141,120 +213,147 @@
   }
 
   function statCards(items) {
-    var g = h("div", "stat-grid");
+    var grid = h("div", "stat-grid");
 
-    items.forEach(function (it) {
-      var c = h("article", "stat-card");
+    items.forEach(function (item) {
+      var card = h("article", "stat-card");
 
-      c.appendChild(h("div", "stat-label", it[0]));
-      c.appendChild(h("div", "stat-value", it[1]));
+      card.appendChild(h("div", "stat-label", item[0]));
+      card.appendChild(h("div", "stat-value", item[1]));
 
-      if (it[2]) {
-        c.appendChild(h("div", "stat-note", it[2]));
+      if (item[2]) {
+        card.appendChild(h("div", "stat-note", item[2]));
       }
 
-      g.appendChild(c);
+      grid.appendChild(card);
     });
 
-    return g;
+    return grid;
   }
 
   /* ============================================================
-     SERVICES AND PRICES
+     SERVICES AND PRICING
   ============================================================ */
 
   async function loadServices() {
     var client = getSupabase();
 
-    var r = await client
+    if (!client) {
+      throw new Error("Supabase client is unavailable.");
+    }
+
+    var result = await client
       .from("services")
       .select("*")
       .order("display_order", { ascending: true });
 
-    if (r.error) throw r.error;
+    if (result.error) throw result.error;
 
-    return r.data || [];
+    return result.data || [];
   }
 
-  function serviceCard(s, reload) {
+  function serviceCard(service, reload) {
     var card = h("article", "item");
-
     var top = h("div", "item-top");
 
-    top.appendChild(h("div", "title", (s.icon || "📋") + " " + s.service_name));
+    top.appendChild(
+      h(
+        "div",
+        "title",
+        (service.icon || "📋") + " " +
+        safeText(service.service_name)
+      )
+    );
 
     top.appendChild(
       chip(
-        s.is_active ? "Active" : "Switched off",
-        s.is_active ? "on" : "off"
+        service.is_active ? "Active" : "Switched off",
+        service.is_active ? "on" : "off"
       )
     );
 
     card.appendChild(top);
 
-    if (s.description) {
-      card.appendChild(h("div", "meta", s.description));
+    if (service.description) {
+      card.appendChild(
+        h("div", "meta", service.description)
+      );
     }
 
     var grid = h("div", "grid-2");
     grid.style.marginTop = "12px";
 
-    var base = num(s.base_price);
-    var km = num(s.price_per_km);
-    var com = num(s.commission_pct);
+    var base = num(service.base_price);
+    var perKm = num(service.price_per_km);
+    var commission = num(service.commission_pct);
 
-    com.max = "100";
+    commission.max = "100";
 
     grid.appendChild(field("Base price (KES)", base));
-    grid.appendChild(field("Price per km (KES)", km));
-    grid.appendChild(field("Platform commission (%)", com));
+    grid.appendChild(field("Price per km (KES)", perKm));
+    grid.appendChild(field("Platform commission (%)", commission));
 
     card.appendChild(grid);
 
     var actions = h("div", "actions");
 
     actions.appendChild(
-      btn("Save prices", "", function (b) {
+      btn("Save prices", "", function (button) {
+        var values = [
+          Number(base.value),
+          Number(perKm.value),
+          Number(commission.value)
+        ];
+
+        if (
+          values.some(function (value) {
+            return !Number.isFinite(value) || value < 0;
+          }) ||
+          values[2] > 100
+        ) {
+          toast("Enter valid prices and commission from 0 to 100.", true);
+          return;
+        }
+
         call(
           "admin_set_service_pricing",
           {
-            p_service: s.id,
-            p_base: Number(base.value),
-            p_per_km: Number(km.value),
-            p_commission: Number(com.value)
+            p_service: service.id,
+            p_base: values[0],
+            p_per_km: values[1],
+            p_commission: values[2]
           },
           "Prices saved.",
           reload,
-          b
+          button
         );
       })
     );
 
     actions.appendChild(
       btn(
-        s.is_active ? "Switch off" : "Switch on",
-        s.is_active ? "btn-danger" : "btn-outline",
-        function (b) {
+        service.is_active ? "Switch off" : "Switch on",
+        service.is_active ? "btn-danger" : "btn-outline",
+        function (button) {
           if (
-            s.is_active &&
+            service.is_active &&
             !window.confirm(
-              "Switch off " +
-              s.service_name +
-              "? Customers won't be able to request it."
+              "Switch off " + service.service_name +
+              "? Customers will no longer be able to request it."
             )
           ) return;
 
           call(
             "admin_set_service_active",
             {
-              p_service: s.id,
-              p_active: !s.is_active
+              p_service: service.id,
+              p_active: !service.is_active
             },
-            s.is_active
+            service.is_active
               ? "Service switched off."
               : "Service switched on.",
             reload,
-            b
+            button
           );
         }
       )
@@ -266,130 +365,147 @@
   }
 
   async function renderServices(body, keyword) {
-    var w = wrap(body);
+    var wrapper = wrap(body);
 
-    message(w, "Loading…");
+    message(wrapper, "Loading services…");
 
     try {
-      var all = await loadServices();
+      var services = await loadServices();
 
       var rows = keyword
-        ? all.filter(function (s) {
+        ? services.filter(function (service) {
             return (
-              String(s.service_code || "") +
+              String(service.service_code || "") +
               " " +
-              String(s.service_name || "")
+              String(service.service_name || "")
             ).toLowerCase().indexOf(keyword) !== -1;
           })
-        : all;
+        : services;
 
-      var reload = function () {
-        renderServices(body, keyword);
-      };
-
-      w.replaceChildren();
+      wrapper.replaceChildren();
 
       if (!rows.length) {
-        w.appendChild(
-          h(
-            "div",
-            "empty-state",
-            keyword
-              ? "No matching service found. Add it to the services table, then refresh."
-              : "No services found in the services table."
-          )
+        message(
+          wrapper,
+          keyword
+            ? "No matching services found."
+            : "No services found."
         );
-
         return;
       }
 
       var list = h("div", "list");
 
-      rows.forEach(function (s) {
-        list.appendChild(serviceCard(s, reload));
+      rows.forEach(function (service) {
+        list.appendChild(
+          serviceCard(service, function () {
+            renderServices(body, keyword);
+          })
+        );
       });
 
-      w.appendChild(list);
+      wrapper.appendChild(list);
 
       if (keyword) {
-        await appendRequests(w, rows);
+        await appendRequests(wrapper, rows);
       }
 
-    } catch (e) {
-      console.error(e);
-      message(w, "Could not load services: " + (e.message || e));
+    } catch (error) {
+      console.error("MEI services:", error);
+
+      message(
+        wrapper,
+        "Could not load services: " + error.message
+      );
     }
   }
 
-  async function appendRequests(w, services) {
+  async function appendRequests(wrapper, services) {
     var client = getSupabase();
 
-    var ids = services.map(function (s) {
-      return s.id;
+    var ids = services.map(function (service) {
+      return service.id;
     });
 
-    var r = await client
+    if (!ids.length) return;
+
+    var result = await client
       .from("service_requests")
       .select("*")
       .in("service_id", ids)
       .order("created_at", { ascending: false })
       .limit(50);
 
-    var head = h("h3", "", "Recent requests");
-    head.style.margin = "24px 0 12px";
+    wrapper.appendChild(
+      h("h3", "", "Recent requests")
+    );
 
-    w.appendChild(head);
-
-    if (r.error) {
-      w.appendChild(
-        h("div", "empty-state", "Could not load requests: " + r.error.message)
+    if (result.error) {
+      wrapper.appendChild(
+        h(
+          "div",
+          "empty-state",
+          "Could not load requests: " + result.error.message
+        )
       );
       return;
     }
 
-    if (!r.data.length) {
-      w.appendChild(
-        h("div", "empty-state", "No requests for this service yet.")
+    var rows = result.data || [];
+
+    if (!rows.length) {
+      wrapper.appendChild(
+        h("div", "empty-state", "No requests found.")
       );
       return;
     }
 
     var list = h("div", "list");
 
-    r.data.forEach(function (q) {
-      var c = h("article", "item");
+    rows.forEach(function (request) {
+      var card = h("article", "item");
       var top = h("div", "item-top");
 
       top.appendChild(
         h(
           "div",
           "title",
-          q.title || q.service || q.request_type || "Service request"
+          request.title ||
+          request.service ||
+          request.request_type ||
+          "Service request"
         )
       );
 
-      var st = String(q.status || "").toLowerCase();
+      top.appendChild(
+        chip(
+          safeText(request.status),
+          request.status
+        )
+      );
 
-      top.appendChild(chip(st.replace(/_/g, " ") || "unknown", st));
+      card.appendChild(top);
 
-      c.appendChild(top);
-
-      c.appendChild(
+      card.appendChild(
         h(
           "div",
           "meta",
-          (q.pickup_address || q.pickup || "No location") +
+          safeText(
+            request.pickup_address || request.pickup
+          ) +
           " · " +
-          (q.price == null ? "No price" : kes(q.price)) +
+          (request.price == null
+            ? "No price"
+            : kes(request.price)) +
           " · " +
-          when(q.created_at)
+          when(request.created_at)
         )
       );
 
-      list.appendChild(c);
+      list.appendChild(card);
     });
 
-    w.appendChild(list);
+    wrapper.appendChild(list);
   }
 
   /* ============================================================
@@ -399,50 +515,63 @@
   var providerFilter = "all";
 
   async function renderProviders(body) {
-    var w = wrap(body);
+    var wrapper = wrap(body);
 
-    message(w, "Loading…");
+    message(wrapper, "Loading providers…");
 
     try {
       var client = getSupabase();
 
-      var res = await Promise.all([
+      if (!client) {
+        throw new Error("Supabase client is unavailable.");
+      }
+
+      var results = await Promise.all([
         client.from("partners").select("*"),
-        client.from("partner_services").select("partner_id,service_id,status"),
+        client
+          .from("partner_services")
+          .select("partner_id,service_id,status"),
         loadServices(),
         client
           .from("partner_applications")
           .select("*")
-          .in("status", ["new", "reviewing"])
+          .in("status", [
+            "new",
+            "reviewing",
+            "docs_requested"
+          ])
           .order("created_at", { ascending: false })
       ]);
 
-      if (res[0].error) throw res[0].error;
-      if (res[1].error) throw res[1].error;
+      results.forEach(function (result, index) {
+        if (index !== 3 && result.error) {
+          throw result.error;
+        }
+      });
 
-      var partners = (res[0].data || []).sort(function (a, b) {
+      var partners = results[0].data || [];
+      var links = results[1].data || [];
+      var services = results[2];
+      var applications = results[3].error
+        ? []
+        : results[3].data || [];
+
+      partners.sort(function (a, b) {
         return String(b.created_at || "").localeCompare(
           String(a.created_at || "")
         );
       });
 
-      var links = res[1].data || [];
-      var services = res[2];
-      var apps = res[3].error ? [] : (res[3].data || []);
-
-      var reload = function () {
-        renderProviders(body);
-      };
-
-      w.replaceChildren();
+      wrapper.replaceChildren();
 
       var counts = {};
 
-      partners.forEach(function (p) {
-        counts[p.status] = (counts[p.status] || 0) + 1;
+      partners.forEach(function (partner) {
+        counts[partner.status] =
+          (counts[partner.status] || 0) + 1;
       });
 
-      w.appendChild(
+      wrapper.appendChild(
         statCards([
           ["Providers", partners.length],
           ["Approved", counts.approved || 0],
@@ -451,102 +580,124 @@
         ])
       );
 
-      if (apps.length) {
-        var ah = h(
-          "h3",
-          "",
-          "Applications waiting (" + apps.length + ")"
+      if (applications.length) {
+        wrapper.appendChild(
+          h(
+            "h3",
+            "",
+            "Applications awaiting review (" +
+            applications.length +
+            ")"
+          )
         );
 
-        ah.style.margin = "4px 0 12px";
+        var appList = h("div", "list");
 
-        w.appendChild(ah);
-
-        var alist = h("div", "list");
-        alist.style.marginBottom = "24px";
-
-        apps.forEach(function (a) {
-          var c = h("article", "item");
+        applications.forEach(function (application) {
+          var card = h("article", "item");
           var top = h("div", "item-top");
 
           top.appendChild(
             h(
               "div",
               "title",
-              a.full_name +
-              (a.business_name ? " (" + a.business_name + ")" : "")
+              safeText(application.full_name) +
+              (
+                application.business_name
+                  ? " (" + application.business_name + ")"
+                  : ""
+              )
             )
           );
 
-          top.appendChild(chip(a.status, a.status));
+          top.appendChild(
+            chip(
+              safeText(application.status),
+              application.status
+            )
+          );
 
-          c.appendChild(top);
+          card.appendChild(top);
 
-          c.appendChild(
+          card.appendChild(
             h(
               "div",
               "meta",
-              (a.partner_type || "") +
-              " · " +
-              (a.location || "") +
-              " · " +
-              (a.phone || "") +
-              " · " +
-              (a.email || "")
+              [
+                application.partner_type,
+                application.location,
+                application.phone,
+                application.email
+              ].filter(Boolean).join(" · ")
             )
           );
 
-          var act = h("div", "actions");
+          if (application.details) {
+            card.appendChild(
+              h("p", "meta", application.details)
+            );
+          }
 
-          act.appendChild(
-            btn("Approve as provider", "", function (b) {
+          var actions = h("div", "actions");
+
+          actions.appendChild(
+            btn("Approve as provider", "", function (button) {
+              if (
+                !window.confirm(
+                  "Approve this application and create its provider profile?"
+                )
+              ) return;
+
               call(
                 "admin_approve_application",
-                { p_app: a.id },
-                "Provider approved. Assign their services below.",
-                reload,
-                b
+                { p_app: application.id },
+                "Provider application approved.",
+                function () {
+                  renderProviders(body);
+                },
+                button
               );
             })
           );
 
-          c.appendChild(act);
-          alist.appendChild(c);
+          card.appendChild(actions);
+          appList.appendChild(card);
         });
 
-        w.appendChild(alist);
+        wrapper.appendChild(appList);
       }
 
-      var tb = h("div", "toolbar");
-      var fl = h("div", "filters");
+      var toolbar = h("div", "toolbar");
+      var filters = h("div", "filters");
 
-      PROVIDER_FILTERS.forEach(function (f) {
-        var b = h("button", "filter", f[1]);
+      PROVIDER_FILTERS.forEach(function (filter) {
+        var button = h("button", "filter", filter[1]);
 
-        b.type = "button";
+        button.type = "button";
 
-        b.setAttribute(
+        button.setAttribute(
           "aria-pressed",
-          providerFilter === f[0] ? "true" : "false"
+          providerFilter === filter[0] ? "true" : "false"
         );
 
-        b.addEventListener("click", function () {
-          providerFilter = f[0];
-          reload();
+        button.addEventListener("click", function () {
+          providerFilter = filter[0];
+          renderProviders(body);
         });
 
-        fl.appendChild(b);
+        filters.appendChild(button);
       });
 
-      tb.appendChild(fl);
-      w.appendChild(tb);
+      toolbar.appendChild(filters);
+      wrapper.appendChild(toolbar);
 
-      var rows = partners.filter(function (p) {
-        return providerFilter === "all" || p.status === providerFilter;
+      var rows = partners.filter(function (partner) {
+        return providerFilter === "all" ||
+          partner.status === providerFilter;
       });
 
       if (!rows.length) {
-        w.appendChild(
+        wrapper.appendChild(
           h("div", "empty-state", "No providers in this group.")
         );
         return;
@@ -554,44 +705,40 @@
 
       var list = h("div", "list");
 
-      rows.forEach(function (p) {
-        list.appendChild(providerCard(p, links, services, reload));
+      rows.forEach(function (partner) {
+        list.appendChild(
+          providerCard(partner, links, services, function () {
+            renderProviders(body);
+          })
+        );
       });
 
-      w.appendChild(list);
+      wrapper.appendChild(list);
 
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error("MEI providers:", error);
 
       message(
-        w,
-        "Could not load providers: " +
-        (e.message || e) +
-        ". Run admin-setup.sql first if you haven't."
+        wrapper,
+        "Could not load providers: " + error.message
       );
     }
   }
 
-  function providerCard(p, links, services, reload) {
+  function providerCard(partner, links, services, reload) {
     var card = h("article", "item");
     var top = h("div", "item-top");
 
-    top.appendChild(
-      h(
-        "div",
-        "title",
-        p.business_name || p.full_name || "Unnamed provider"
-      )
-    );
+    var name = partner.business_name ||
+      partner.full_name ||
+      "Unnamed provider";
+
+    top.appendChild(h("div", "title", name));
 
     top.appendChild(
       chip(
-        p.status,
-        p.status === "approved"
-          ? "approved"
-          : p.status === "pending"
-          ? "new"
-          : "rejected"
+        safeText(partner.status),
+        partner.status
       )
     );
 
@@ -601,131 +748,137 @@
       h(
         "div",
         "meta",
-        [p.type, p.phone, p.email].filter(Boolean).join(" · ") +
-        (p.is_online ? " · Online" : " · Offline")
+        [
+          partner.type,
+          partner.phone,
+          partner.email,
+          partner.is_online ? "Online" : "Offline"
+        ].filter(Boolean).join(" · ")
       )
     );
 
-    if (p.status_reason) {
+    if (partner.status_reason) {
       card.appendChild(
-        h("div", "notes", "Reason: " + p.status_reason)
+        h("div", "notes", "Reason: " + partner.status_reason)
       );
     }
 
-    var mine = links
-      .filter(function (l) {
-        return l.partner_id === p.id;
-      })
-      .map(function (l) {
-        return l.service_id;
+    var assigned = links.filter(function (link) {
+      return link.partner_id === partner.id;
+    }).map(function (link) {
+      return link.service_id;
+    });
+
+    card.appendChild(
+      h(
+        "div",
+        "meta",
+        assigned.length
+          ? "Assigned services:"
+          : "No services assigned yet."
+      )
+    );
+
+    var serviceActions = h("div", "actions");
+
+    assigned.forEach(function (serviceId) {
+      var service = services.find(function (item) {
+        return item.id === serviceId;
       });
 
-    var sh = h("div", "meta");
-    sh.style.marginTop = "10px";
+      if (!service) return;
 
-    sh.textContent = mine.length
-      ? "Services:"
-      : "No services assigned yet.";
-
-    card.appendChild(sh);
-
-    var chips = h("div", "actions");
-
-    mine.forEach(function (sid) {
-      var s = services.filter(function (x) {
-        return x.id === sid;
-      })[0];
-
-      if (!s) return;
-
-      chips.appendChild(
+      serviceActions.appendChild(
         btn(
-          (s.icon || "") + " " + s.service_name + "  ✕",
+          (service.icon || "") +
+          " " +
+          service.service_name +
+          "  ×",
           "btn-outline",
-          function (b) {
+          function (button) {
             call(
               "admin_set_partner_service",
               {
-                p_partner: p.id,
-                p_service: sid,
+                p_partner: partner.id,
+                p_service: serviceId,
                 p_assigned: false
               },
               "Service removed.",
               reload,
-              b
+              button
             );
           }
         )
       );
     });
 
-    var free = services.filter(function (s) {
-      return mine.indexOf(s.id) === -1;
+    var available = services.filter(function (service) {
+      return assigned.indexOf(service.id) === -1;
     });
 
-    if (free.length) {
-      var sel = h("select");
+    if (available.length) {
+      var select = h("select");
+      var placeholder = h("option", "", "Add a service…");
 
-      var o0 = h("option", "", "Add a service…");
-      o0.value = "";
+      placeholder.value = "";
+      select.appendChild(placeholder);
 
-      sel.appendChild(o0);
-
-      free.forEach(function (s) {
-        var o = h("option", "", s.service_name);
-        o.value = s.id;
-        sel.appendChild(o);
+      available.forEach(function (service) {
+        var option = h("option", "", service.service_name);
+        option.value = service.id;
+        select.appendChild(option);
       });
 
-      sel.addEventListener("change", function () {
-        if (!sel.value) return;
+      select.addEventListener("change", function () {
+        if (!select.value) return;
 
         call(
           "admin_set_partner_service",
           {
-            p_partner: p.id,
-            p_service: sel.value,
+            p_partner: partner.id,
+            p_service: select.value,
             p_assigned: true
           },
-          "Service added.",
+          "Service assigned.",
           reload,
           null
         );
       });
 
-      chips.appendChild(sel);
+      serviceActions.appendChild(select);
     }
 
-    card.appendChild(chips);
+    card.appendChild(serviceActions);
 
-    var act = h("div", "actions");
-    var name = p.business_name || p.full_name || "this provider";
+    var actions = h("div", "actions");
 
-    if (p.status !== "approved") {
-      act.appendChild(
+    if (partner.status !== "approved") {
+      actions.appendChild(
         btn(
-          p.status === "suspended" ? "Reinstate" : "Approve",
+          partner.status === "suspended"
+            ? "Reinstate"
+            : "Approve",
           "",
-          function (b) {
+          function (button) {
             call(
               "admin_set_partner_status",
               {
-                p_partner: p.id,
+                p_partner: partner.id,
                 p_status: "approved",
                 p_reason: null
               },
               "Provider approved.",
               reload,
-              b
+              button
             );
           }
         )
       );
     }
 
-    if (p.status === "approved") {
-      act.appendChild(
-        btn("Suspend", "btn-danger", function (b) {
+    if (partner.status === "approved") {
+      actions.appendChild(
+        btn("Suspend", "btn-danger", function (button) {
           var reason = window.prompt(
             "Reason for suspending " + name + "?"
           );
@@ -735,21 +888,21 @@
           call(
             "admin_set_partner_status",
             {
-              p_partner: p.id,
+              p_partner: partner.id,
               p_status: "suspended",
               p_reason: reason.trim() || null
             },
             "Provider suspended.",
             reload,
-            b
+            button
           );
         })
       );
     }
 
-    if (p.status === "pending") {
-      act.appendChild(
-        btn("Reject", "btn-danger", function (b) {
+    if (partner.status === "pending") {
+      actions.appendChild(
+        btn("Reject", "btn-danger", function (button) {
           var reason = window.prompt(
             "Reason for rejecting " + name + "?"
           );
@@ -759,71 +912,70 @@
           call(
             "admin_set_partner_status",
             {
-              p_partner: p.id,
+              p_partner: partner.id,
               p_status: "rejected",
               p_reason: reason.trim() || null
             },
             "Provider rejected.",
             reload,
-            b
+            button
           );
         })
       );
     }
 
-    act.appendChild(
-      btn("Delete", "btn-danger", function (b) {
+    actions.appendChild(
+      btn("Delete provider", "btn-danger", function (button) {
         if (
           !window.confirm(
-            "Delete " +
-            name +
-            "? This removes their provider profile and service assignments. " +
-            "Their login account is kept. This can't be undone."
+            "Delete " + name +
+            "? Their provider profile and service assignments will be removed. " +
+            "Their login account will remain. This cannot be undone."
           )
         ) return;
 
         call(
           "admin_delete_partner",
-          { p_partner: p.id },
+          { p_partner: partner.id },
           "Provider deleted.",
           reload,
-          b
+          button
         );
       })
     );
 
-    card.appendChild(act);
+    card.appendChild(actions);
 
     return card;
   }
 
   /* ============================================================
-     FINANCE
+     FINANCE AND PAYMENTS
+
+     Uses the verified MEI One payments table columns:
+     amount, payment_status, payment_method,
+     transaction_reference, external_reference.
   ============================================================ */
 
-  function amountOf(p) {
-    return Number(
-      p.amount != null
-        ? p.amount
-        : p.total != null
-        ? p.total
-        : p.price
-    ) || 0;
+  function amountOf(payment) {
+    return Number(payment.amount) || 0;
   }
 
-  function statusOf(p) {
-    return String(p.status || "").toLowerCase();
+  function statusOf(payment) {
+    return String(
+      payment.payment_status || ""
+    ).toLowerCase();
   }
 
   async function renderFinance(body) {
-    var w = wrap(body);
+    var wrapper = wrap(body);
 
-    message(w, "Loading…");
+    message(wrapper, "Loading financial records…");
 
     try {
       var client = getSupabase();
 
-      var res = await Promise.all([
+      var results = await Promise.all([
         client
           .from("payments")
           .select("*")
@@ -832,215 +984,198 @@
         loadServices()
       ]);
 
-      if (res[0].error) throw res[0].error;
+      if (results[0].error) throw results[0].error;
 
-      var pay = res[0].data || [];
-      var services = res[1];
+      var payments = results[0].data || [];
+      var services = results[1];
 
-      var paid = pay.filter(function (p) {
-        return PAID.indexOf(statusOf(p)) !== -1;
+      var paid = payments.filter(function (payment) {
+        return PAID.indexOf(statusOf(payment)) !== -1;
       });
 
-      var revenue = paid.reduce(function (t, p) {
-        return t + amountOf(p);
+      var revenue = paid.reduce(function (total, payment) {
+        return total + amountOf(payment);
       }, 0);
 
-      var pending = pay
-        .filter(function (p) {
-          return statusOf(p) === "pending";
+      var pending = payments
+        .filter(function (payment) {
+          return statusOf(payment) === "pending";
         })
-        .reduce(function (t, p) {
-          return t + amountOf(p);
+        .reduce(function (total, payment) {
+          return total + amountOf(payment);
         }, 0);
 
-      var failed = pay.filter(function (p) {
-        return ["failed", "cancelled", "refunded"].indexOf(statusOf(p)) !== -1;
+      var failed = payments.filter(function (payment) {
+        return [
+          "failed",
+          "cancelled",
+          "refunded"
+        ].indexOf(statusOf(payment)) !== -1;
       }).length;
 
-      var avgCom = services.length
-        ? services.reduce(function (t, s) {
-            return t + Number(s.commission_pct || 0);
+      var avgCommission = services.length
+        ? services.reduce(function (total, service) {
+            return total + Number(service.commission_pct || 0);
           }, 0) / services.length
         : 0;
 
-      w.replaceChildren();
+      wrapper.replaceChildren();
 
-      w.appendChild(
+      wrapper.appendChild(
         statCards([
-          ["Revenue collected", kes(revenue), paid.length + " completed payments"],
           [
-            "Platform commission",
-            kes(revenue * avgCom / 100),
-            "Estimate at " + avgCom.toFixed(1) + "% average"
+            "Revenue collected",
+            kes(revenue),
+            paid.length + " successful payments"
           ],
-          ["Pending", kes(pending), "Awaiting confirmation"],
-          ["Failed or refunded", failed, "Payments"]
+          [
+            "Estimated platform commission",
+            kes(revenue * avgCommission / 100),
+            avgCommission.toFixed(1) + "% average service commission"
+          ],
+          [
+            "Pending payments",
+            kes(pending),
+            "Awaiting confirmation"
+          ],
+          [
+            "Failed or refunded",
+            failed,
+            "Payment records"
+          ]
         ])
       );
 
-      var tb = h("div", "toolbar");
+      var toolbar = h("div", "toolbar");
 
-      tb.appendChild(
-        h("h3", "", "Latest payments (" + pay.length + ")")
+      toolbar.appendChild(
+        h("h3", "", "Latest payments (" + payments.length + ")")
       );
 
-      tb.appendChild(
+      toolbar.appendChild(
         btn("Export CSV", "btn-outline", function () {
-          exportCsv(pay);
+          exportCsv(payments);
         })
       );
 
-      w.appendChild(tb);
+      wrapper.appendChild(toolbar);
 
-      if (!pay.length) {
-        w.appendChild(
-          h("div", "empty-state", "No payments recorded yet.")
+      if (!payments.length) {
+        wrapper.appendChild(
+          h("div", "empty-state", "No payment records found.")
         );
         return;
       }
 
-      var wrapT = h("div", "table-wrap");
-      var t = h("table", "data-table");
-      var hr = h("tr");
+      var tableWrap = h("div", "table-wrap");
+      var table = h("table", "data-table");
+      var thead = h("thead");
+      var header = h("tr");
 
-      ["Date", "Reference", "Method", "Amount", "Status"].forEach(function (x) {
-        hr.appendChild(h("th", "", x));
+      [
+        "Date",
+        "Reference",
+        "Method",
+        "Amount",
+        "Status"
+      ].forEach(function (label) {
+        header.appendChild(h("th", "", label));
       });
 
-      var th = h("thead");
-      th.appendChild(hr);
-      t.appendChild(th);
+      thead.appendChild(header);
+      table.appendChild(thead);
 
-      var tbd = h("tbody");
+      var tbody = h("tbody");
 
-      pay.slice(0, 100).forEach(function (p) {
-        var tr = h("tr");
+      payments.slice(0, 100).forEach(function (payment) {
+        var row = h("tr");
+
+        var reference =
+          payment.transaction_reference ||
+          payment.external_reference ||
+          String(payment.id || "").slice(0, 8);
 
         [
-          when(p.created_at),
-          p.reference ||
-            p.transaction_id ||
-            p.mpesa_receipt ||
-            String(p.id).slice(0, 8),
-          p.method || p.provider || "—",
-          kes(amountOf(p)),
-          statusOf(p) || "unknown"
-        ].forEach(function (x) {
-          tr.appendChild(h("td", "", x));
+          when(payment.created_at),
+          safeText(reference),
+          safeText(payment.payment_method),
+          kes(amountOf(payment)),
+          safeText(payment.payment_status)
+        ].forEach(function (value) {
+          row.appendChild(h("td", "", value));
         });
 
-        tbd.appendChild(tr);
+        tbody.appendChild(row);
       });
 
-      t.appendChild(tbd);
-      wrapT.appendChild(t);
-      w.appendChild(wrapT);
+      table.appendChild(tbody);
+      tableWrap.appendChild(table);
+      wrapper.appendChild(tableWrap);
 
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error("MEI finance:", error);
 
       message(
-        w,
-        "Could not load payments: " +
-        (e.message || e) +
-        ". Run admin-setup.sql first if you haven't."
+        wrapper,
+        "Could not load financial records: " + error.message
       );
     }
   }
 
   function exportCsv(rows) {
     if (!rows.length) {
-      toast("Nothing to export.", true);
+      toast("There are no records to export.", true);
       return;
     }
 
-    var cols = Object.keys(rows[0]);
+    var columns = Object.keys(rows[0]);
 
-    var esc = function (v) {
-      v = v == null ? "" : String(v);
+    function escapeCsv(value) {
+      value = value == null ? "" : String(value);
 
-      return /[",\n]/.test(v)
-        ? '"' + v.replace(/"/g, '""') + '"'
-        : v;
-    };
+      if (/^[=+\-@]/.test(value)) {
+        value = "'" + value;
+      }
 
-    var csv = [
-      cols.join(",")
-    ].concat(
-      rows.map(function (r) {
-        return cols.map(function (c) {
-          return esc(r[c]);
+      return /[",\n\r]/.test(value)
+        ? '"' + value.replace(/"/g, '""') + '"'
+        : value;
+    }
+
+    var csv = [columns.join(",")].concat(
+      rows.map(function (row) {
+        return columns.map(function (column) {
+          return escapeCsv(row[column]);
         }).join(",");
       })
-    ).join("\n");
+    ).join("\r\n");
 
-    var a = document.createElement("a");
-
-    a.href = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv" })
+    var blob = new Blob(
+      [csv],
+      { type: "text/csv;charset=utf-8;" }
     );
 
-    a.download =
+    var url = URL.createObjectURL(blob);
+    var link = h("a");
+
+    link.href = url;
+    link.download =
       "mei-one-payments-" +
       new Date().toISOString().slice(0, 10) +
       ".csv";
 
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
 
-  /* ============================================================
-     MARKETPLACE HELPERS
-  ============================================================ */
-
-  var marketplaceTab = "shops";
-  var marketplaceSearch = "";
-
-  function safeText(v) {
-    return v == null || v === "" ? "—" : String(v);
-  }
-
-  function marketplaceToolbar(w, reload) {
-    var bar = h("div", "toolbar");
-    var tabs = h("div", "filters");
-
-    [
-      ["shops", "Seller shops"],
-      ["products", "Products"],
-      ["orders", "Orders"]
-    ].forEach(function (item) {
-      var b = h("button", "filter", item[1]);
-
-      b.type = "button";
-
-      b.setAttribute(
-        "aria-pressed",
-        marketplaceTab === item[0] ? "true" : "false"
-      );
-
-      b.addEventListener("click", function () {
-        marketplaceTab = item[0];
-        reload();
-      });
-
-      tabs.appendChild(b);
-    });
-
-    bar.appendChild(tabs);
-
-    var refresh = btn("Refresh", "btn-outline", function () {
-      reload();
-    });
-
-    bar.appendChild(refresh);
-    w.appendChild(bar);
+    URL.revokeObjectURL(url);
   }
 
   /* ============================================================
      SUPPLIER CONNECTIONS
-     Uses the authenticated Edge Function.
-     Does not query private supplier tables directly.
+
+     Private supplier data is accessed only through the
+     marketplace-supplier-engine Edge Function.
   ============================================================ */
 
   async function loadSupplierAccounts() {
@@ -1061,7 +1196,10 @@
 
     if (result.error) throw result.error;
 
-    if (!result.data || result.data.success === false) {
+    if (
+      !result.data ||
+      result.data.success === false
+    ) {
       throw new Error(
         result.data && result.data.error
           ? result.data.error
@@ -1085,7 +1223,10 @@
     heading.appendChild(
       btn("Refresh suppliers", "btn-outline", function (button) {
         button.disabled = true;
-        reload();
+
+        Promise.resolve(reload()).finally(function () {
+          button.disabled = false;
+        });
       })
     );
 
@@ -1104,16 +1245,16 @@
       return;
     }
 
-    var active = accounts.filter(function (a) {
-      return String(a.connection_status || "").toLowerCase() === "active";
+    var active = accounts.filter(function (account) {
+      return String(account.connection_status || "").toLowerCase() === "active";
     }).length;
 
-    var pending = accounts.filter(function (a) {
-      return String(a.connection_status || "").toLowerCase() === "pending";
+    var pending = accounts.filter(function (account) {
+      return String(account.connection_status || "").toLowerCase() === "pending";
     }).length;
 
-    var approved = accounts.filter(function (a) {
-      return String(a.approval_status || "").toLowerCase() === "approved";
+    var approved = accounts.filter(function (account) {
+      return String(account.approval_status || "").toLowerCase() === "approved";
     }).length;
 
     section.appendChild(
@@ -1173,9 +1314,19 @@
           "Sync interval: " +
           safeText(account.sync_interval_minutes) +
           " minutes · Last sync: " +
-          when(account.last_sync_at)
+          when(account.last_synced_at)
         )
       );
+
+      if (account.last_error) {
+        card.appendChild(
+          h(
+            "div",
+            "notes",
+            "Last sync error: " + account.last_error
+          )
+        );
+      }
 
       list.appendChild(card);
     });
@@ -1185,22 +1336,27 @@
   }
 
   /* ============================================================
-     SELLER APPLICATION APPROVAL / REJECTION
+     MARKETPLACE SELLER REVIEW
+
+     Review must be performed by the authorised database RPC.
+     No direct-table fallback is permitted.
   ============================================================ */
 
   async function reviewMarketplaceShop(shop, status, reason, button) {
     if (button) button.disabled = true;
 
     try {
-      var client = getSupabase();
-
-      if (!client) {
-        throw new Error(
-          "Supabase client is not ready. Refresh the admin page and try again."
-        );
+      if (!shop || !shop.id) {
+        throw new Error("The seller shop record is invalid.");
       }
 
-      var rpc = await client.rpc(
+      if (
+        ["approved", "rejected", "suspended"].indexOf(status) === -1
+      ) {
+        throw new Error("Invalid seller review status.");
+      }
+
+      await rpc(
         "admin_review_marketplace_shop",
         {
           p_shop_id: shop.id,
@@ -1208,38 +1364,6 @@
           p_reason: reason || null
         }
       );
-
-      if (rpc.error) {
-        var missingRpc =
-          rpc.error.code === "PGRST202" ||
-          rpc.error.code === "42883" ||
-          /admin_review_marketplace_shop|function .*not found|could not find the function/i.test(
-            rpc.error.message || ""
-          );
-
-        if (!missingRpc) {
-          throw rpc.error;
-        }
-
-        var patch = {
-          status: status,
-          rejection_reason:
-            status === "rejected"
-              ? reason || "Application did not meet seller verification requirements."
-              : null
-        };
-
-        var update = await client
-          .from("marketplace_shops")
-          .update(patch)
-          .eq("id", shop.id)
-          .select("id,status")
-          .single();
-
-        if (update.error) {
-          throw update.error;
-        }
-      }
 
       toast(
         status === "approved"
@@ -1249,13 +1373,17 @@
           : "Shop suspended."
       );
 
-    } catch (e) {
-      console.error("MEI Marketplace shop review:", e);
+      return true;
+
+    } catch (error) {
+      console.error("MEI seller review:", error);
 
       toast(
-        e.message || "Could not update this shop application.",
+        "Seller review failed: " + error.message,
         true
       );
+
+      return false;
 
     } finally {
       if (button) button.disabled = false;
@@ -1263,21 +1391,57 @@
   }
 
   /* ============================================================
-     MARKETPLACE DASHBOARD
+     MARKETPLACE
   ============================================================ */
 
-  async function renderMarketplace(body) {
-    var w = wrap(body);
+  var marketplaceTab = "shops";
+  var marketplaceSearch = "";
 
-    message(w, "Loading Marketplace data…");
+  function marketplaceToolbar(parent, reload) {
+    var toolbar = h("div", "toolbar");
+    var tabs = h("div", "filters");
+
+    [
+      ["shops", "Seller shops"],
+      ["products", "Products"],
+      ["orders", "Orders"]
+    ].forEach(function (item) {
+      var button = h("button", "filter", item[1]);
+
+      button.type = "button";
+
+      button.setAttribute(
+        "aria-pressed",
+        marketplaceTab === item[0] ? "true" : "false"
+      );
+
+      button.addEventListener("click", function () {
+        marketplaceTab = item[0];
+        reload();
+      });
+
+      tabs.appendChild(button);
+    });
+
+    toolbar.appendChild(tabs);
+
+    toolbar.appendChild(
+      btn("Refresh", "btn-outline", reload)
+    );
+
+    parent.appendChild(toolbar);
+  }
+
+  async function renderMarketplace(body) {
+    var wrapper = wrap(body);
+
+    message(wrapper, "Loading Marketplace data…");
 
     try {
       var client = getSupabase();
 
       if (!client) {
-        throw new Error(
-          "Supabase client is not ready. Check js/supabase.js and refresh the page."
-        );
+        throw new Error("Supabase client is unavailable.");
       }
 
       var shopResult = await client
@@ -1286,12 +1450,7 @@
         .order("created_at", { ascending: false })
         .limit(500);
 
-      if (shopResult.error) {
-        throw new Error(
-          "Could not load seller applications: " +
-          shopResult.error.message
-        );
-      }
+      if (shopResult.error) throw shopResult.error;
 
       var shops = shopResult.data || [];
 
@@ -1309,53 +1468,46 @@
           .limit(500)
       ]);
 
-      var products = optional[0].error
-        ? []
-        : optional[0].data || [];
-
-      var orders = optional[1].error
-        ? []
-        : optional[1].data || [];
-
       var productsError = optional[0].error;
       var ordersError = optional[1].error;
 
-      /* Load supplier accounts independently.
-         A supplier error must not prevent the Marketplace dashboard loading. */
+      var products = productsError
+        ? []
+        : optional[0].data || [];
+
+      var orders = ordersError
+        ? []
+        : optional[1].data || [];
 
       var supplierAccounts = [];
       var supplierError = null;
 
       try {
         supplierAccounts = await loadSupplierAccounts();
-      } catch (supplierLoadError) {
-        console.error(
-          "MEI Marketplace supplier connections:",
-          supplierLoadError
-        );
-
-        supplierError =
-          supplierLoadError.message || "Unable to load suppliers.";
+      } catch (error) {
+        console.error("MEI supplier connections:", error);
+        supplierError = error.message || "Unable to load suppliers.";
       }
 
-      var counts = function (rows, key, value) {
-        return rows.filter(function (r) {
-          return String(r[key] || "").toLowerCase() === value;
+      function countStatus(rows, field, value) {
+        return rows.filter(function (row) {
+          return String(row[field] || "").toLowerCase() === value;
         }).length;
-      };
+      }
 
-      w.replaceChildren();
+      wrapper.replaceChildren();
 
-      w.appendChild(
+      wrapper.appendChild(
         statCards([
           [
             "Seller shops",
             shops.length,
-            counts(shops, "status", "pending") + " awaiting review"
+            countStatus(shops, "status", "pending") +
+              " awaiting review"
           ],
           [
             "Approved shops",
-            counts(shops, "status", "approved"),
+            countStatus(shops, "status", "approved"),
             "Approved sellers"
           ],
           [
@@ -1363,7 +1515,7 @@
             productsError ? "—" : products.length,
             productsError
               ? "Products view unavailable"
-              : counts(products, "product_status", "pending") +
+              : countStatus(products, "product_status", "pending") +
                 " awaiting review"
           ],
           [
@@ -1376,18 +1528,16 @@
         ])
       );
 
-      /* Supplier panel appears on the main Marketplace dashboard. */
-
       renderSupplierConnections(
-        w,
+        wrapper,
         supplierAccounts,
         supplierError,
         function () {
-          renderMarketplace(body);
+          return renderMarketplace(body);
         }
       );
 
-      marketplaceToolbar(w, function () {
+      marketplaceToolbar(wrapper, function () {
         renderMarketplace(body);
       });
 
@@ -1401,46 +1551,34 @@
       search.style.margin = "0 0 14px";
       search.style.maxWidth = "520px";
 
-      search.addEventListener("input", function () {
-        marketplaceSearch = search.value;
-        drawRows();
-      });
-
-      w.appendChild(search);
+      wrapper.appendChild(search);
 
       var content = h("div", "list");
-      w.appendChild(content);
+      wrapper.appendChild(content);
 
       function drawRows() {
         content.replaceChildren();
 
-        var q = marketplaceSearch.trim().toLowerCase();
+        var query = marketplaceSearch.trim().toLowerCase();
 
-        /* ---------------- SELLER SHOPS ---------------- */
+        /* SELLER SHOPS */
 
         if (marketplaceTab === "shops") {
-          var rows = shops.filter(function (x) {
-            return (
-              !q ||
-              [
-                x.shop_name,
-                x.shop_type,
-                x.category,
-                x.phone,
-                x.email,
-                x.county,
-                x.town,
-                x.status,
-                x.business_registration_number
-              ]
-                .filter(Boolean)
-                .join(" ")
-                .toLowerCase()
-                .includes(q)
-            );
+          var shopRows = shops.filter(function (shop) {
+            return !query || [
+              shop.shop_name,
+              shop.shop_type,
+              shop.category,
+              shop.phone,
+              shop.email,
+              shop.county,
+              shop.town,
+              shop.status,
+              shop.business_registration_number
+            ].filter(Boolean).join(" ").toLowerCase().includes(query);
           });
 
-          rows.forEach(function (shop) {
+          shopRows.forEach(function (shop) {
             var card = h("article", "item");
             var top = h("div", "item-top");
 
@@ -1464,9 +1602,7 @@
                   [shop.town, shop.county].filter(Boolean).join(", "),
                   shop.phone,
                   shop.email
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
+                ].filter(Boolean).join(" · ")
               )
             );
 
@@ -1487,8 +1623,7 @@
                 h(
                   "div",
                   "meta",
-                  "Registration: " +
-                  shop.business_registration_number
+                  "Registration: " + shop.business_registration_number
                 )
               );
             }
@@ -1505,11 +1640,7 @@
             }
 
             card.appendChild(
-              h(
-                "div",
-                "meta",
-                "Submitted " + when(shop.created_at)
-              )
+              h("div", "meta", "Submitted " + when(shop.created_at))
             );
 
             if (shop.rejection_reason) {
@@ -1526,11 +1657,10 @@
 
             if (shop.status !== "approved") {
               actions.appendChild(
-                btn("Approve shop", "", function (b) {
+                btn("Approve shop", "", function (button) {
                   if (
                     !window.confirm(
-                      "Approve " +
-                      (shop.shop_name || "this shop") +
+                      "Approve " + (shop.shop_name || "this shop") +
                       " and allow the seller to publish products?"
                     )
                   ) return;
@@ -1539,9 +1669,9 @@
                     shop,
                     "approved",
                     null,
-                    b
-                  ).then(function () {
-                    renderMarketplace(body);
+                    button
+                  ).then(function (success) {
+                    if (success) renderMarketplace(body);
                   });
                 })
               );
@@ -1552,9 +1682,9 @@
                 btn(
                   "Reject application",
                   "btn-danger",
-                  function (b) {
+                  function (button) {
                     var reason = window.prompt(
-                      "Reason for rejecting this shop application:"
+                      "Reason for rejecting this seller application:"
                     );
 
                     if (reason === null) return;
@@ -1564,9 +1694,9 @@
                       "rejected",
                       reason.trim() ||
                         "Does not meet seller verification requirements.",
-                      b
-                    ).then(function () {
-                      renderMarketplace(body);
+                      button
+                    ).then(function (success) {
+                      if (success) renderMarketplace(body);
                     });
                   }
                 )
@@ -1578,10 +1708,10 @@
                 btn(
                   "Suspend shop",
                   "btn-danger",
-                  function (b) {
+                  function (button) {
                     if (
                       !window.confirm(
-                        "Suspend this shop? Its seller should no longer be able to trade."
+                        "Suspend this shop? The seller should no longer be able to trade."
                       )
                     ) return;
 
@@ -1589,9 +1719,9 @@
                       shop,
                       "suspended",
                       "Suspended by Marketplace administrator.",
-                      b
-                    ).then(function () {
-                      renderMarketplace(body);
+                      button
+                    ).then(function (success) {
+                      if (success) renderMarketplace(body);
                     });
                   }
                 )
@@ -1601,10 +1731,11 @@
             card.appendChild(actions);
             content.appendChild(card);
           });
+        }
 
-        /* ---------------- PRODUCTS ---------------- */
+        /* PRODUCTS */
 
-        } else if (marketplaceTab === "products") {
+        else if (marketplaceTab === "products") {
           if (productsError) {
             content.appendChild(
               h(
@@ -1617,24 +1748,18 @@
             return;
           }
 
-          var productsRows = products.filter(function (x) {
-            return (
-              !q ||
-              [
-                x.product_name,
-                x.category,
-                x.sku,
-                x.product_status
-              ]
-                .join(" ")
-                .toLowerCase()
-                .includes(q)
-            );
+          var productRows = products.filter(function (product) {
+            return !query || [
+              product.product_name,
+              product.category,
+              product.sku,
+              product.product_status
+            ].join(" ").toLowerCase().includes(query);
           });
 
-          productsRows.forEach(function (product) {
-            var shop = shops.find(function (s) {
-              return s.id === product.shop_id;
+          productRows.forEach(function (product) {
+            var shop = shops.find(function (item) {
+              return item.id === product.shop_id;
             });
 
             var card = h("article", "item");
@@ -1681,69 +1806,59 @@
 
             if (product.product_status !== "active") {
               actions.appendChild(
-                btn(
-                  "Approve & publish",
-                  "",
-                  function (b) {
-                    if (
-                      !window.confirm(
-                        "Approve and publish " +
-                        (product.product_name || "this product") +
-                        "?"
-                      )
-                    ) return;
+                btn("Approve & publish", "", function (button) {
+                  if (
+                    !window.confirm(
+                      "Approve and publish " +
+                      product.product_name + "?"
+                    )
+                  ) return;
 
-                    call(
-                      "admin_review_marketplace_product",
-                      {
-                        p_product_id: product.id,
-                        p_status: "active"
-                      },
-                      "Product published.",
-                      function () {
-                        renderMarketplace(body);
-                      },
-                      b
-                    );
-                  }
-                )
+                  call(
+                    "admin_review_marketplace_product",
+                    {
+                      p_product_id: product.id,
+                      p_status: "active"
+                    },
+                    "Product published.",
+                    function () {
+                      renderMarketplace(body);
+                    },
+                    button
+                  );
+                })
               );
             }
 
             if (product.product_status === "active") {
               actions.appendChild(
-                btn(
-                  "Unpublish",
-                  "btn-danger",
-                  function (b) {
-                    if (
-                      !window.confirm("Unpublish this product?")
-                    ) return;
+                btn("Unpublish", "btn-danger", function (button) {
+                  if (!window.confirm("Unpublish this product?")) return;
 
-                    call(
-                      "admin_review_marketplace_product",
-                      {
-                        p_product_id: product.id,
-                        p_status: "draft"
-                      },
-                      "Product unpublished.",
-                      function () {
-                        renderMarketplace(body);
-                      },
-                      b
-                    );
-                  }
-                )
+                  call(
+                    "admin_review_marketplace_product",
+                    {
+                      p_product_id: product.id,
+                      p_status: "draft"
+                    },
+                    "Product unpublished.",
+                    function () {
+                      renderMarketplace(body);
+                    },
+                    button
+                  );
+                })
               );
             }
 
             card.appendChild(actions);
             content.appendChild(card);
           });
+        }
 
-        /* ---------------- ORDERS ---------------- */
+        /* ORDERS */
 
-        } else {
+        else {
           if (ordersError) {
             content.appendChild(
               h(
@@ -1756,25 +1871,19 @@
             return;
           }
 
-          var orderRows = orders.filter(function (x) {
-            return (
-              !q ||
-              [
-                x.order_number,
-                x.order_status,
-                x.payment_status,
-                x.delivery_phone,
-                x.delivery_address
-              ]
-                .join(" ")
-                .toLowerCase()
-                .includes(q)
-            );
+          var orderRows = orders.filter(function (order) {
+            return !query || [
+              order.order_number,
+              order.order_status,
+              order.payment_status,
+              order.delivery_phone,
+              order.delivery_address
+            ].join(" ").toLowerCase().includes(query);
           });
 
           orderRows.forEach(function (order) {
-            var shop = shops.find(function (s) {
-              return s.id === order.shop_id;
+            var shop = shops.find(function (item) {
+              return item.id === order.shop_id;
             });
 
             var card = h("article", "item");
@@ -1840,67 +1949,93 @@
         }
       }
 
+      search.addEventListener("input", function () {
+        marketplaceSearch = search.value;
+        drawRows();
+      });
+
       drawRows();
 
-    } catch (e) {
-      console.error("MEI Marketplace admin:", e);
+    } catch (error) {
+      console.error("MEI Marketplace admin:", error);
 
       message(
-        w,
-        "Marketplace could not load: " +
-        (e.message || e) +
-        ". Confirm that the signed-in admin has Marketplace access."
+        wrapper,
+        "Marketplace could not load: " + error.message
       );
     }
   }
 
   /* ============================================================
-     ENTRY POINT
+     ADMIN CONTROLLER INTEGRATION
+
+     Extend the existing object instead of replacing it.
+     Keep any methods registered by other admin scripts.
   ============================================================ */
 
-  window.MEIAdmin = {
-    render: function (name, body, titleEl) {
-      if (!getSupabase()) return false;
+  var admin = window.MEIAdmin || {};
 
-      var titles = {
-        services: "Services and prices",
-        providers: "Service providers",
-        finance: "Financial management",
-        payments: "Financial management"
-      };
+  var previousRender =
+    typeof admin.render === "function"
+      ? admin.render
+      : null;
 
-      if (name === "marketplace") {
-        titleEl.textContent = "Marketplace management";
-        renderMarketplace(body);
-        return true;
-      }
+  admin.render = function (name, body, titleEl) {
+    if (!getSupabase()) return false;
 
-      if (name === "services") {
-        titleEl.textContent = titles[name];
-        renderServices(body, null);
-        return true;
-      }
+    var titles = {
+      services: "Services and prices",
+      providers: "Service providers",
+      finance: "Financial management",
+      payments: "Financial management",
+      marketplace: "Marketplace management"
+    };
 
-      if (name === "providers") {
-        titleEl.textContent = titles[name];
-        renderProviders(body);
-        return true;
-      }
-
-      if (name === "finance" || name === "payments") {
-        titleEl.textContent = titles[name];
-        renderFinance(body);
-        return true;
-      }
-
-      if (SERVICE_SECTIONS[name]) {
-        titleEl.textContent = titleEl.textContent || name;
-        renderServices(body, SERVICE_SECTIONS[name]);
-        return true;
-      }
-
-      return false;
+    if (name === "marketplace") {
+      titleEl.textContent = titles.marketplace;
+      renderMarketplace(body);
+      return true;
     }
+
+    if (name === "services") {
+      titleEl.textContent = titles.services;
+      renderServices(body, null);
+      return true;
+    }
+
+    if (name === "providers") {
+      titleEl.textContent = titles.providers;
+      renderProviders(body);
+      return true;
+    }
+
+    if (name === "finance" || name === "payments") {
+      titleEl.textContent = titles[name];
+      renderFinance(body);
+      return true;
+    }
+
+    if (SERVICE_SECTIONS[name]) {
+      titleEl.textContent =
+        titleEl.textContent || name;
+
+      renderServices(
+        body,
+        SERVICE_SECTIONS[name]
+      );
+
+      return true;
+    }
+
+    if (previousRender) {
+      return previousRender.apply(this, arguments);
+    }
+
+    return false;
   };
+
+  window.MEIAdmin = admin;
+
+  console.info("MEI One admin extension loaded.");
 
 })(window, document);
