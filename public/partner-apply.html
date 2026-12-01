@@ -247,6 +247,11 @@ a:hover {color:#5cffb0;text-decoration:underline}
 .catalogue-option input{width:16px;height:16px;flex-shrink:0;margin-top:3px;accent-color:var(--green)}
 .catalogue-option strong{display:block;font-size:12px;color:white}
 .catalogue-option small{display:block;color:#ffd58a;font-size:10px;margin-top:3px}
+.sign-in-gate{padding:18px;border:1px solid var(--green);border-radius:12px;background:var(--green-dim);margin-bottom:20px}
+.sign-in-gate strong{display:block;color:var(--green);margin-bottom:6px}
+.sign-in-gate p{color:var(--muted);font-size:13px;margin-bottom:12px}
+.gate-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.gate-actions .primary-btn{width:auto;padding:11px 16px;font-size:13px}
 .document-requirements{display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(7,26,47,.3)}
 .document-upload{display:grid;gap:7px;padding:9px;border-radius:8px;background:rgba(255,255,255,.04)}
 .document-upload strong{font-size:12px;color:white}
@@ -356,17 +361,13 @@ a:hover {color:#5cffb0;text-decoration:underline}
       </select>
     </div>
 
-    <div class="field">
-      <label for="password">Create a password</label>
-      <input
-        id="password"
-        type="password"
-        placeholder="At least 8 characters"
-        autocomplete="new-password"
-        minlength="8"
-        required
-      >
-      <p class="field-hint">You'll use this password to sign in once your account is approved.</p>
+    <div id="signInGate" class="sign-in-gate" hidden>
+      <strong>Sign in before applying</strong>
+      <p>Use your existing MEI One account first. New users can create an account, then return here to complete the provider application.</p>
+      <div class="gate-actions">
+        <a class="primary-btn" href="/customer-signin.html">Sign in to MEI One</a>
+        <a class="back-link" href="/signup.html">Create an account</a>
+      </div>
     </div>
 
     <div class="field">
