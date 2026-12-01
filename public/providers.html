@@ -233,7 +233,6 @@
       if(!shown){count.textContent="No matching provider or service category";results.appendChild(stateBox("No providers found","Try another service or town, or apply to join the MEI One provider network.",true));moreBtn.hidden=true;}
       return;
     }
-    if(!list.length){count.textContent="0 approved providers found";results.appendChild(stateBox("No providers found",state.all.length?"Try another service, town or category. Provider listings appear here after approval.":"There are currently no approved provider listings to display. You can check again later or apply to join the MEI One provider network.",true));moreBtn.hidden=true;return;}
     count.replaceChildren(el("strong",{},list.length),document.createTextNode(list.length===1?" approved provider found":" approved providers found"));list.slice(0,state.shown).forEach(p=>results.appendChild(card(p)));moreBtn.hidden=list.length<=state.shown;
   }
   function apply(){state.shown=PAGE_SIZE;sync();updateUrl();render();}
