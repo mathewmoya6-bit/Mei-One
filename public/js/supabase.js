@@ -1,32 +1,54 @@
+
 /* ============================================================
-   MEI ONE — SUPABASE CLIENT
+   MEI ONE — SHARED SUPABASE CLIENT
    File: public/js/supabase.js
    ============================================================ */
 
 (function (window) {
   "use strict";
 
-  /* ----------------------------------------------------------
-     DEPENDENCY CHECK
-     ---------------------------------------------------------- */
-
-  if (!window.supabase) {
-    console.error(
-      "MEI One: Supabase library was not loaded. " +
-      "Check the Supabase CDN script in your HTML."
-    );
-    return;
-  }
-
-  /* ----------------------------------------------------------
-     CONFIGURATION
-     ---------------------------------------------------------- */
-
   const config =
     window.MEI_CONFIG ||
     window.MEIConfig ||
     window.CONFIG ||
     {};
+
+  /* ----------------------------------------------------------
+     REUSE ANY EXISTING CLIENT
+     ---------------------------------------------------------- */
+
+  const existingClient =
+    window.MEI_SUPABASE ||
+    window.supabaseClient ||
+    window.MEISupabase;
+
+  if (existingClient) {
+    window.supabaseClient = existingClient;
+    window.MEISupabase = existingClient;
+    window.MEI_SUPABASE = existingClient;
+
+    console.info("MEI One: Shared Supabase client reused.");
+    return;
+  }
+
+  /* ----------------------------------------------------------
+     CHECK SUPABASE LIBRARY
+     ---------------------------------------------------------- */
+
+  if (
+    !window.supabase ||
+    typeof window.supabase.createClient !== "function"
+  ) {
+    console.error(
+      "MEI One: Supabase library was not loaded. " +
+      "Check the Supabase CDN script."
+    );
+    return;
+  }
+
+  /* ----------------------------------------------------------
+     READ CONFIGURATION
+     ---------------------------------------------------------- */
 
   const SUPABASE_URL =
     config.supabaseUrl ||
@@ -42,26 +64,37 @@
 
   if (!SUPABASE_URL || !SUPABASE_KEY) {
     console.error(
-      "MEI One: Supabase configuration is missing."
+      "MEI One: Supabase URL or publishable/anon key is missing."
     );
     return;
   }
 
   /* ----------------------------------------------------------
-     REUSE EXISTING CLIENT
-     ---------------------------------------------------------- */
-
-  if (window.supabaseClient) {
-    console.info("MEI One: Existing Supabase client detected.");
-    return;
-  }
-
-  /* ----------------------------------------------------------
-     CREATE CLIENT
+     VALIDATE PUBLIC CONFIGURATION
      ---------------------------------------------------------- */
 
   try {
-    window.supabaseClient = window.supabase.createClient(
+    const parsedUrl = new URL(SUPABASE_URL);
+
+    if (
+      parsedUrl.protocol !== "https:" &&
+      parsedUrl.hostname !== "localhost"
+    ) {
+      throw new Error("Supabase URL must use HTTPS.");
+    }
+
+    if (
+      typeof SUPABASE_KEY !== "string" ||
+      SUPABASE_KEY.trim().length < 10
+    ) {
+      throw new Error("Supabase public key is invalid.");
+    }
+
+    /* --------------------------------------------------------
+       CREATE ONE SHARED CLIENT
+       -------------------------------------------------------- */
+
+    const client = window.supabase.createClient(
       SUPABASE_URL,
       SUPABASE_KEY,
       {
@@ -75,25 +108,27 @@
     );
 
     /* --------------------------------------------------------
-       GLOBAL ALIASES
+       REGISTER GLOBAL ALIASES
        -------------------------------------------------------- */
 
-    window.MEISupabase = window.supabaseClient;
+    window.supabaseClient = client;
+    window.MEISupabase = client;
+    window.MEI_SUPABASE = client;
 
-    /* --------------------------------------------------------
-       DEBUG
-       -------------------------------------------------------- */
+    console.info(
+      "MEI One: Shared Supabase client initialized."
+    );
 
     if (config.debug === true) {
-      console.log("==========================================");
-      console.log("MEI One Supabase initialized");
-      console.log("Project:", SUPABASE_URL);
-      console.log("==========================================");
+      console.info(
+        "MEI One Supabase project:",
+        parsedUrl.hostname
+      );
     }
 
   } catch (error) {
     console.error(
-      "MEI One: Failed to initialize Supabase.",
+      "MEI One: Supabase initialization failed.",
       error
     );
   }
