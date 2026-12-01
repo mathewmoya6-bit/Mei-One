@@ -1,0 +1,338 @@
+/* ============================================================
+   MEI ONE — UNIFIED PROVIDER APPLICATION
+   Uses the existing partner_applications workflow.
+   Category choices and document requirements come from Supabase.
+   ============================================================ */
+(function () {
+  "use strict";
+
+  const sb = window.MEI_SUPABASE || window.supabaseClient;
+  const $ = id => document.getElementById(id);
+  const form = $("applyForm");
+  if (!form) return;
+
+  const message = $("message");
+  const submitBtn = $("submitBtn");
+  const submitText = $("submitBtnText");
+  const catalogue = $("serviceCatalogue");
+  const documents = $("documentRequirements");
+  const selected = new Map();
+  let categories = [];
+  let busy = false;
+
+  const DOC_LABELS = {
+    identity_document: "National ID or passport",
+    trade_or_epra_certificate: "Trade / EPRA certificate",
+    pest_control_licence: "Pest control licence",
+    security_licence: "Security service licence",
+    good_conduct_certificate: "Certificate of good conduct",
+    professional_registration: "Professional registration evidence",
+    professional_certificate: "Professional certificate",
+    first_aid_or_care_certificate: "First aid / care certificate",
+    driving_licence: "Driving licence",
+    vehicle_registration: "Vehicle registration document",
+    vehicle_insurance_or_inspection: "Vehicle insurance / inspection",
+    business_registration_or_authorisation: "Business registration / authorisation",
+    professional_or_trade_certificate: "Professional / trade certificate",
+    professional_registration: "Professional registration",
+    drone_operator_certificate: "Drone operator certificate",
+    drone_operation_authorisation: "Drone operation authorisation",
+    property_ownership_or_management_authority: "Property ownership / management authority",
+    trade_or_safety_certificate: "Trade / safety certificate",
+    commissioner_appointment: "Commissioner appointment evidence",
+    professional_or_appointment_evidence: "Professional / appointment evidence",
+    professional_practising_certificate: "Current practising certificate",
+    veterinary_practising_certificate: "Veterinary practising certificate",
+    recognised_nutrition_qualification: "Recognised nutrition qualification",
+    tree_work_safety_certificate: "Tree-work safety certificate",
+    kra_pin_certificate: "KRA PIN certificate",
+    professional_or_training_certificate: "Professional / training certificate"
+  };
+
+  function notify(text, type) {
+    message.textContent = text;
+    message.className = type || "info";
+    message.scrollIntoView({behavior:"smooth",block:"nearest"});
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, c => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    })[c]);
+  }
+
+  function selectedIds() {
+    return Array.from(selected.keys());
+  }
+
+  function renderCatalogue() {
+    const groups = new Map();
+    categories.forEach(item => {
+      const key = item.category_group || "Other services";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    });
+    catalogue.replaceChildren();
+
+    const search = document.createElement("input");
+    search.type = "search";
+    search.id = "serviceSearch";
+    search.placeholder = "Search all provider services…";
+    search.setAttribute("aria-label","Search provider services");
+    search.className = "catalogue-search";
+    catalogue.appendChild(search);
+
+    const count = document.createElement("p");
+    count.className = "field-hint";
+    count.id = "selectedCount";
+    count.textContent = "0 services selected";
+    catalogue.appendChild(count);
+
+    const list = document.createElement("div");
+    list.className = "catalogue-groups";
+    groups.forEach((items, groupName) => {
+      const section = document.createElement("section");
+      section.className = "catalogue-group";
+      const heading = document.createElement("h3");
+      heading.textContent = groupName + " (" + items.length + ")";
+      section.appendChild(heading);
+      const grid = document.createElement("div");
+      grid.className = "catalogue-options";
+      items.forEach(item => {
+        const label = document.createElement("label");
+        label.className = "catalogue-option";
+        label.dataset.search = (item.subservice_name + " " + groupName + " " + item.subservice_code).toLowerCase();
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.value = item.id;
+        check.addEventListener("change", () => {
+          if (check.checked) selected.set(item.id,item);
+          else selected.delete(item.id);
+          count.textContent = selected.size + " service" + (selected.size===1?"":"s") + " selected";
+          renderDocuments();
+        });
+        const copy = document.createElement("span");
+        copy.innerHTML = "<strong>" + escapeHtml(item.subservice_name) + "</strong>" +
+          (item.requires_verification ? '<small class="verification-note">Additional verification required</small>' : "");
+        label.append(check,copy);
+        grid.appendChild(label);
+      });
+      section.appendChild(grid);
+      list.appendChild(section);
+    });
+    catalogue.appendChild(list);
+
+    search.addEventListener("input", () => {
+      const q = search.value.trim().toLowerCase();
+      list.querySelectorAll(".catalogue-option").forEach(node => {
+        node.hidden = !!q && !node.dataset.search.includes(q);
+      });
+      list.querySelectorAll(".catalogue-group").forEach(node => {
+        node.hidden = !Array.from(node.querySelectorAll(".catalogue-option")).some(x=>!x.hidden);
+      });
+    });
+  }
+
+  function renderDocuments() {
+    documents.replaceChildren();
+    const required = new Set();
+    selected.forEach(item => (item.required_documents || ["identity_document"]).forEach(doc => required.add(doc)));
+    if (!required.size) {
+      documents.textContent = "Select one or more services to see the documents required for your application.";
+      return;
+    }
+    const intro = document.createElement("p");
+    intro.className = "field-hint";
+    intro.textContent = "Upload the evidence requested for the selected services. PDF, JPG or PNG only; maximum 10 MB per file. Documents are private and reviewed by MEI One.";
+    documents.appendChild(intro);
+    Array.from(required).sort().forEach(docType => {
+      const label = document.createElement("label");
+      label.className = "document-upload";
+      const title = document.createElement("strong");
+      title.textContent = DOC_LABELS[docType] || docType.replace(/_/g," ");
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
+      input.dataset.documentType = docType;
+      input.required = true;
+      label.append(title,input);
+      documents.appendChild(label);
+    });
+  }
+
+  async function loadCatalogue() {
+    if (!sb) throw new Error("Supabase client did not initialise. Check js/config.js.");
+    const {data,error} = await sb.from("service_subservices")
+      .select("id,subservice_code,subservice_name,category_group,description,icon,requires_verification,required_documents")
+      .eq("provider_registration_enabled",true)
+      .order("category_group",{ascending:true})
+      .order("display_order",{ascending:true});
+    if (error) throw error;
+    categories = data || [];
+    if (!categories.length) throw new Error("The provider service catalogue is not available yet.");
+    renderCatalogue();
+    renderDocuments();
+  }
+
+  function setLoading(value) {
+    busy = value;
+    submitBtn.disabled = value;
+    submitBtn.classList.toggle("loading",value);
+    submitText.textContent = value ? "Submitting application…" : "Submit Application";
+  }
+
+  function experienceYears(value) {
+    const n = parseInt(String(value||""),10);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  async function authenticate(email,password,fullName,phone,city) {
+    const {data:sessionData} = await sb.auth.getSession();
+    const current = sessionData && sessionData.session && sessionData.session.user;
+    if (current) {
+      if (String(current.email||"").toLowerCase() !== email) {
+        throw new Error("You are signed in with a different email. Sign out, then apply using the email for this provider account.");
+      }
+      return current;
+    }
+
+    let result = await sb.auth.signUp({
+      email,password,
+      options:{
+        data:{full_name:fullName,role:"provider",phone,city},
+        emailRedirectTo:window.location.origin + "/provider-signin.html"
+      }
+    });
+
+    if (result.error && /already registered|already been registered|user already exists/i.test(result.error.message||"")) {
+      result = await sb.auth.signInWithPassword({email,password});
+    } else if (!result.error && !result.data.session) {
+      const login = await sb.auth.signInWithPassword({email,password});
+      if (login.error) {
+        throw new Error("Your MEI One account has been created. Confirm the verification email first, then return here and submit the application again. " + (login.error.message||""));
+      }
+      return login.data.user;
+    }
+
+    if (result.error) throw result.error;
+    const user = result.data && result.data.user;
+    if (!user || !result.data.session) throw new Error("Please confirm your email and sign in before submitting your provider application.");
+    return user;
+  }
+
+  async function uploadEvidence(user,applicationId) {
+    const inputs = Array.from(documents.querySelectorAll("input[type=file][data-document-type]"));
+    const filesByType = new Map();
+    inputs.forEach(input => {
+      if (input.files && input.files[0]) filesByType.set(input.dataset.documentType,input.files[0]);
+    });
+
+    const requirements = new Set();
+    selected.forEach(item => (item.required_documents||["identity_document"]).forEach(doc=>requirements.add(doc)));
+    for (const type of requirements) {
+      const file = filesByType.get(type);
+      if (!file) throw new Error("Please upload: " + (DOC_LABELS[type]||type) + ".");
+      if (!["application/pdf","image/jpeg","image/png"].includes(file.type)) throw new Error("Unsupported file type for " + type + ". Use PDF, JPG or PNG.");
+      if (file.size > 10*1024*1024) throw new Error("Each document must be 10 MB or smaller.");
+    }
+
+    for (const [subserviceId,item] of selected.entries()) {
+      for (const type of item.required_documents||["identity_document"]) {
+        const file = filesByType.get(type);
+        const ext = file.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"") || "bin";
+        const path = user.id + "/" + applicationId + "/" + subserviceId + "/" + type + "." + ext;
+        const {error:uploadError} = await sb.storage.from("provider-verification").upload(path,file,{
+          contentType:file.type,upsert:false
+        });
+        if (uploadError) throw uploadError;
+        const {error:rowError} = await sb.from("provider_application_documents").insert({
+          application_id:applicationId,
+          subservice_id:subserviceId,
+          document_type:type,
+          storage_bucket:"provider-verification",
+          storage_path:path,
+          original_filename:file.name.slice(0,255),
+          mime_type:file.type,
+          file_size:file.size,
+          review_status:"pending"
+        });
+        if (rowError) throw rowError;
+      }
+    }
+  }
+
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if (busy) return;
+    if (!sb) return notify("Supabase is unavailable. Refresh and try again.","error");
+    if (!form.reportValidity()) return;
+    if (!selected.size) return notify("Select at least one service category.","error");
+
+    const email=$("email").value.trim().toLowerCase();
+    const fullName=$("fullName").value.trim();
+    const phone=$("phone").value.trim();
+    const city=$("city").value.trim();
+    const password=$("password").value;
+    const businessName=$("businessName").value.trim();
+    const experience=$("experience").value;
+    const bio=$("bio").value.trim();
+    const terms=$("terms").checked;
+
+    if (!/^\+?[0-9\s-]{9,15}$/.test(phone)) return notify("Enter a valid phone number.","error");
+    if (!terms) return notify("Please accept the Terms and Privacy Policy.","error");
+
+    setLoading(true);
+    notify("Creating your provider application and uploading private verification documents…","info");
+
+    let applicationId = null;
+    try {
+      const user = await authenticate(email,password,fullName,phone,city);
+      const serviceNames = Array.from(selected.values()).map(x=>x.subservice_name);
+      const details = [
+        "Selected services: " + serviceNames.join(", "),
+        "Experience: " + experience,
+        bio ? "Provider profile: " + bio : ""
+      ].filter(Boolean).join("\n").slice(0,4000);
+
+      const {data:app,error:appError} = await sb.from("partner_applications").insert({
+        user_id:user.id,
+        partner_type:"service_provider",
+        full_name:fullName,
+        business_name:businessName||null,
+        phone,email,location:city,
+        experience_years:experienceYears(experience),
+        details,consent:true
+      }).select("id").single();
+      if (appError) throw appError;
+      applicationId = app.id;
+
+      const rows = Array.from(selected.keys()).map(id=>({application_id:applicationId,subservice_id:id}));
+      const {error:categoryError} = await sb.from("partner_application_subservices").insert(rows);
+      if (categoryError) throw categoryError;
+
+      await uploadEvidence(user,applicationId);
+
+      form.hidden = true;
+      document.querySelector(".steps").hidden = true;
+      $("successPanel").classList.add("visible");
+      $("successPanel").querySelector("p").textContent =
+        "Your application and private evidence have been received. MEI One will review your documents and selected service categories before any service is listed publicly.";
+      notify("Application submitted successfully.","success");
+    } catch(error) {
+      console.error("MEI One provider application:",error);
+      const ref = applicationId ? " Application reference: " + applicationId + "." : "";
+      notify((error.message||"Your application could not be completed.")+ref,"error");
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  loadCatalogue().catch(error=>{
+    console.error("MEI provider catalogue:",error);
+    catalogue.textContent = "Provider services could not be loaded: " + (error.message||"Please refresh.");
+    submitBtn.disabled = true;
+  });
+
+  const bio=$("bio"),bioCount=$("bioCount");
+  if (bio && bioCount) bio.addEventListener("input",()=>bioCount.textContent=bio.value.length);
+})();
