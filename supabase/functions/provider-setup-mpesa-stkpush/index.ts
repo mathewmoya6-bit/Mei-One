@@ -34,7 +34,11 @@ Deno.serve(async req=>{
   const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:app,error:appErr}=await admin.from("partner_applications").select("id,user_id,status,provider_package_code,provider_setup_fee_amount,provider_setup_fee_currency,provider_setup_payment_status").eq("id",appId).eq("user_id",userData.user.id).maybeSingle();
   if(appErr)throw appErr;if(!app)return json({error:"Provider application not found"},404,origin);
-  if(app.status!=="awaiting_setup_payment"||app.provider_setup_payment_status!=="awaiting_payment")return json({error:"Application is not awaiting setup payment"},409,origin);
+  if(app.status!=="awaiting_setup_payment"||!["awaiting_payment","failed"].includes(app.provider_setup_payment_status))return json({error:"Application is not awaiting setup payment"},409,origin);
+  if(app.provider_setup_payment_status==="failed"){
+   const {error:retryErr}=await admin.from("partner_applications").update({provider_setup_payment_status:"awaiting_payment",updated_at:new Date().toISOString()}).eq("id",app.id);
+   if(retryErr)throw retryErr;
+  }
   const amount=Number(app.provider_setup_fee_amount);
   if(app.provider_setup_fee_currency!=="KES"||!Number.isInteger(amount)||amount<=0)return json({error:"Invalid server-side setup fee"},409,origin);
   const {data:active,error:activeErr}=await admin.from("provider_setup_payments").select("id,payment_status,created_at").eq("application_id",app.id).in("payment_status",["pending","processing"]).order("created_at",{ascending:false}).limit(1);
