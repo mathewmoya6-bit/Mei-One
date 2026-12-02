@@ -106,6 +106,11 @@
         check.type = "checkbox";
         check.value = item.id;
         check.addEventListener("change", () => {
+          if (check.checked && $("providerPackage").value === "BASIC" && selected.size >= 1) {
+            check.checked = false;
+            notify("The Basic package includes one service category. Choose Professional or Business to list multiple categories.","error");
+            return;
+          }
           if (check.checked) selected.set(item.id,item);
           else selected.delete(item.id);
           count.textContent = selected.size + " service" + (selected.size===1?"":"s") + " selected";
