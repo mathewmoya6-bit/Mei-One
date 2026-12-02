@@ -169,6 +169,15 @@ begin
       ) then
      raise exception 'A verified provider setup payment is required';
    end if;
+
+   if new.status='approved' and old.status is distinct from new.status
+      and not exists (
+        select 1 from public.admin_users a
+        where a.user_id=auth.uid() and a.is_active=true
+          and upper(a.role) in ('ADMIN','SUPER_ADMIN','SUPERADMIN')
+      ) then
+     raise exception 'Only an authorised administrator can grant final provider approval';
+   end if;
  end if;
  return new;
 end;
