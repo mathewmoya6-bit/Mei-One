@@ -977,13 +977,18 @@
           .select("*")
           .order("created_at", { ascending: false })
           .limit(500),
-        loadServices()
+        client
+          .from("provider_setup_payments")
+          .select("amount,payment_status,package_code,created_at,paid_at")
+          .order("created_at", { ascending: false })
+          .limit(500)
       ]);
 
       if (results[0].error) throw results[0].error;
+      if (results[1].error) throw results[1].error;
 
       var payments = results[0].data || [];
-      var services = results[1];
+      var setupPayments = results[1].data || [];
 
       var paid = payments.filter(function (payment) {
         return PAID.indexOf(statusOf(payment)) !== -1;
@@ -1009,11 +1014,21 @@
         ].indexOf(statusOf(payment)) !== -1;
       }).length;
 
-      var avgCommission = services.length
-        ? services.reduce(function (total, service) {
-            return total + Number(service.commission_pct || 0);
-          }, 0) / services.length
-        : 0;
+      var setupFeesCollected = setupPayments
+        .filter(function (payment) {
+          return statusOf(payment) === "paid";
+        })
+        .reduce(function (total, payment) {
+          return total + amountOf(payment);
+        }, 0);
+
+      var setupFeesPending = setupPayments
+        .filter(function (payment) {
+          return ["pending", "processing"].indexOf(statusOf(payment)) !== -1;
+        })
+        .reduce(function (total, payment) {
+          return total + amountOf(payment);
+        }, 0);
 
       wrapper.replaceChildren();
 
@@ -1025,9 +1040,11 @@
             paid.length + " successful payments"
           ],
           [
-            "Estimated platform commission",
-            kes(revenue * avgCommission / 100),
-            avgCommission.toFixed(1) + "% average service commission"
+            "Provider setup fees collected",
+            kes(setupFeesCollected),
+            setupPayments.filter(function (payment) {
+              return statusOf(payment) === "paid";
+            }).length + " successful one-off fees"
           ],
           [
             "Pending payments",
@@ -1046,6 +1063,9 @@
 
       toolbar.appendChild(
         h("h3", "", "Latest payments (" + payments.length + ")")
+      );
+      toolbar.appendChild(
+        h("p", "meta", "Provider setup fees pending: " + kes(setupFeesPending))
       );
 
       toolbar.appendChild(
