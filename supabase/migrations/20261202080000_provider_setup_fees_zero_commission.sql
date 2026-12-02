@@ -69,14 +69,10 @@ begin
   if new.partner_type <> 'service_provider' then
     return new;
   end if;
-  if tg_op = 'INSERT' then
-    if new.provider_package_code is null then
-      raise exception 'Choose a provider setup package before submitting the application';
-    end if;
-  elsif new.provider_package_code is distinct from old.provider_package_code then
-    if new.provider_package_code is null then
-      raise exception 'Choose a provider setup package before submitting the application';
-    end if;
+  if new.provider_package_code is null then
+    raise exception 'Choose a provider setup package before submitting the application';
+  end if;
+  if tg_op = 'INSERT' or new.provider_package_code is distinct from old.provider_package_code then
     select * into v_package
     from public.provider_setup_packages
     where code = new.provider_package_code and is_active = true;
