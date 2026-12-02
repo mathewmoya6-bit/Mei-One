@@ -127,11 +127,6 @@
           }));
         }
         if(["new","reviewing","docs_requested","awaiting_setup_payment"].includes(app.status)){
-          actions.appendChild(button("Reject application",async()=>{
-            const note=window.prompt("Reason for rejection:","");if(note===null)return;
-            await rpc("admin_review_provider_application",{p_application_id:app.id,p_decision:"rejected",p_review_notes:note});
-            notice("Application rejected.");await renderProviders(body);
-          },"btn-danger"));
         }
         if(["new","reviewing","docs_requested"].includes(app.status)){
           actions.appendChild(button("Preliminary approval & request setup fee",async()=>{
@@ -158,11 +153,6 @@
             await rpc("admin_review_provider_application",{p_application_id:app.id,p_decision:"rejected",p_review_notes:note});
             notice("Application rejected.");await renderProviders(body);
           },"btn-danger"));
-          actions.appendChild(button("Approve provider profile",async()=>{
-            if(!window.confirm("Approve this applicant's provider profile? Each service category will still require separate approval."))return;
-            await rpc("admin_review_provider_application",{p_application_id:app.id,p_decision:"approved",p_review_notes:"Provider profile approved; category approvals remain pending."});
-            notice("Provider profile approved. Review each service category below.");await renderProviders(body);
-          }));
         }
         card.appendChild(actions);
         root.appendChild(card);
