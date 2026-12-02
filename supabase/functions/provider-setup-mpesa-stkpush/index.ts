@@ -7,7 +7,7 @@ const KEY=Deno.env.get("MPESA_CONSUMER_KEY")??"";
 const SECRET=Deno.env.get("MPESA_CONSUMER_SECRET")??"";
 const PASSKEY=Deno.env.get("MPESA_PASSKEY")??"";
 const SHORTCODE=Deno.env.get("MPESA_SHORTCODE")??"";
-const TX_TYPE=Deno.env.get("MPESA_TRANSACTION_TYPE")??"";
+const TX_TYPE=Deno.env.get("MPESA_TRANSACTION_TYPE")??"CustomerPayBillOnline";
 const ENV=(Deno.env.get("MPESA_ENVIRONMENT")??"").toLowerCase();
 const CALLBACK=Deno.env.get("PROVIDER_SETUP_MPESA_CALLBACK_URL")??"";
 const BASE=ENV==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";
