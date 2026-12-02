@@ -204,15 +204,14 @@ as $$
 begin
  if new.partner_type='service_provider'
     and new.status='approved'
-    and new.provider_package_code is not null
-    and not exists (
+    and (new.provider_package_code is null or not exists (
       select 1 from public.provider_setup_payments p
       where p.application_id=new.id
         and p.user_id=new.user_id
         and p.payment_status='paid'
         and p.amount=new.provider_setup_fee_amount
         and p.package_code=new.provider_package_code
-    ) then
+    )) then
    raise exception 'Verified provider setup payment is required before final provider approval';
  end if;
  return new;
@@ -245,6 +244,8 @@ create trigger trg_force_zero_service_commission
 
 alter table public.services alter column commission_pct set default 0;
 update public.services set commission_pct=0 where commission_pct <> 0;
+alter table public.service_request_financials
+ alter column platform_commission_rate set default 0;
 
 -- All new/calculated financial records use 0% service commission.
 -- Already-finalized records are not rewritten by this trigger.
