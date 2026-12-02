@@ -72,7 +72,15 @@ begin
   if new.provider_package_code is null then
     raise exception 'Choose a provider setup package before submitting the application';
   end if;
-  if tg_op = 'INSERT' or new.provider_package_code is distinct from old.provider_package_code then
+  if tg_op = 'INSERT' then
+    select * into v_package
+    from public.provider_setup_packages
+    where code = new.provider_package_code and is_active = true;
+    if not found then raise exception 'Selected provider setup package is unavailable'; end if;
+    new.provider_setup_fee_amount := v_package.amount_kes;
+    new.provider_setup_fee_currency := 'KES';
+    new.provider_setup_payment_status := 'awaiting_review';
+  elsif new.provider_package_code is distinct from old.provider_package_code then
     select * into v_package
     from public.provider_setup_packages
     where code = new.provider_package_code and is_active = true;
@@ -515,14 +523,13 @@ create or replace function public.finalize_provider_setup_payment(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare v_payment public.provider_setup_payments%rowtype;
 begin
  if p_checkout_request_id is null or length(trim(p_checkout_request_id))<5 then
    raise exception 'Invalid checkout request reference';
  end if;
- if p_receipt is null or p_receipt !~ '^[A-Z0-9]{6,20}
- then
+ if p_receipt is null or p_receipt !~ '^[A-Z0-9]{6,20}$' then
    raise exception 'Invalid M-Pesa receipt';
  end if;
  if p_verified_amount is null or p_verified_amount<=0 then
@@ -578,7 +585,7 @@ begin
 
  return jsonb_build_object('success',true,'code','PAYMENT_FINALIZED','payment_id',v_payment.id);
 end;
-$;
+$$;
 
 revoke all on function public.finalize_provider_setup_payment(text,text,numeric,text) from public,anon,authenticated;
 grant execute on function public.finalize_provider_setup_payment(text,text,numeric,text) to service_role;
