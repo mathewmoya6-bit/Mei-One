@@ -329,6 +329,135 @@ update public.services set commission_pct=0 where commission_pct <> 0;
 alter table public.service_request_financials
  alter column platform_commission_rate set default 0;
 
+-- Replace the legacy hard-coded 15% financial calculation with 0%.
+create or replace function public.calculate_service_request_financials(p_service_request_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path to 'pg_catalog','public'
+as $function$
+declare
+ v_actor uuid;
+ v_request_id uuid;
+ v_existing_id uuid;
+ v_existing_status text;
+ v_labour numeric(12,2):=0;
+ v_pass_through numeric(12,2):=0;
+ v_customer_total numeric(12,2):=0;
+ v_commission_rate numeric(7,4):=0.0000;
+ v_commission numeric(12,2):=0;
+ v_provider_gross numeric(12,2):=0;
+ v_cost_snapshot jsonb:='[]'::jsonb;
+ v_calculation_snapshot jsonb;
+ v_financial_id uuid;
+begin
+ v_actor:=auth.uid();
+ if v_actor is null then raise exception 'Authentication required'; end if;
+ if not exists (
+   select 1 from public.admin_users a
+   where a.user_id=v_actor and a.is_active=true
+     and upper(a.role) in ('SUPER_ADMIN','ADMIN','OPERATIONS','FINANCE')
+ ) then raise exception 'Not authorized to calculate service request finances'; end if;
+
+ select sr.id into v_request_id
+ from public.service_requests sr
+ where sr.id=p_service_request_id
+ for update;
+ if v_request_id is null then raise exception 'Service request not found'; end if;
+
+ select f.id,f.financial_status into v_existing_id,v_existing_status
+ from public.service_request_financials f
+ where f.service_request_id=p_service_request_id
+ for update;
+
+ if v_existing_id is not null and v_existing_status<>'DRAFT' then
+   return v_existing_id;
+ end if;
+
+ select
+   coalesce(sum(c.amount) filter(where c.is_commissionable=true),0),
+   coalesce(sum(c.amount) filter(where c.is_commissionable=false),0),
+   coalesce(jsonb_agg(jsonb_build_object(
+     'cost_id',c.id,'cost_type',c.cost_type,'description',c.description,
+     'quantity',c.quantity,'unit_amount',c.unit_amount,'amount',c.amount,
+     'is_commissionable',c.is_commissionable
+   ) order by c.created_at,c.id),'[]'::jsonb)
+ into v_labour,v_pass_through,v_cost_snapshot
+ from public.service_request_costs c
+ where c.service_request_id=p_service_request_id
+   and c.is_approved=true and c.is_customer_visible=true;
+
+ v_customer_total:=round(v_labour+v_pass_through,2);
+ v_commission:=0;
+ v_provider_gross:=v_customer_total;
+
+ v_calculation_snapshot:=jsonb_build_object(
+   'snapshot_version',2,
+   'calculated_at',now(),
+   'calculated_by',v_actor,
+   'currency','KES',
+   'commission_rate',0,
+   'commission_basis','RETIRED_ZERO_SERVICE_COMMISSION',
+   'visibility_rule','APPROVED_AND_CUSTOMER_VISIBLE_ONLY',
+   'cost_items',v_cost_snapshot,
+   'totals',jsonb_build_object(
+     'commissionable_labour',v_labour,
+     'pass_through',v_pass_through,
+     'customer_total',v_customer_total,
+     'platform_commission',0,
+     'provider_gross_earnings',v_provider_gross,
+     'processing_fees',0,
+     'provider_net_payout_before_actual_processing_fees',v_provider_gross
+   ),
+   'formulas',jsonb_build_object(
+     'customer_total','commissionable_labour + pass_through',
+     'platform_commission','0.00 (service commission retired)',
+     'provider_gross_earnings','customer_total',
+     'provider_net_payout','provider_gross_earnings - actual_processing_fees'
+   ),
+   'payment_processing_policy',jsonb_build_object(
+     'fee_basis','ACTUAL_SUCCESSFUL_PAYMENT',
+     'rate_source','payment_processing_rates',
+     'configured_rates_activated',false,
+     'processing_fee_in_customer_bill',false,
+     'processing_fee_borne_by','PROVIDER'
+   )
+ );
+
+ if v_existing_id is not null then
+   update public.service_request_financials
+   set currency='KES',
+       commissionable_amount=v_labour,
+       pass_through_amount=v_pass_through,
+       customer_total=v_customer_total,
+       platform_commission_rate=0,
+       platform_commission_amount=0,
+       processing_fee_amount=0,
+       provider_gross_earnings=v_provider_gross,
+       provider_net_payout=v_provider_gross,
+       processing_fee_snapshot='[]'::jsonb,
+       calculation_snapshot=v_calculation_snapshot,
+       financial_status='CALCULATED',
+       calculated_at=now(),
+       updated_at=now()
+   where id=v_existing_id
+   returning id into v_financial_id;
+ else
+   insert into public.service_request_financials(
+     service_request_id,currency,commissionable_amount,pass_through_amount,
+     customer_total,platform_commission_rate,platform_commission_amount,
+     processing_fee_amount,provider_gross_earnings,provider_net_payout,
+     processing_fee_snapshot,calculation_snapshot,financial_status,calculated_at
+   ) values (
+     p_service_request_id,'KES',v_labour,v_pass_through,v_customer_total,
+     0,0,0,v_provider_gross,v_provider_gross,'[]'::jsonb,
+     v_calculation_snapshot,'CALCULATED',now()
+   ) returning id into v_financial_id;
+ end if;
+ return v_financial_id;
+end;
+$function$;
+
 -- All new/calculated financial records use 0% service commission.
 -- Already-finalized records are not rewritten by this trigger.
 create or replace function public.enforce_zero_service_financial_commission()
