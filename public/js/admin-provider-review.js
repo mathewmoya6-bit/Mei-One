@@ -119,6 +119,20 @@
         });
 
         const actions=$("div","actions");
+        if(app.status==="awaiting_setup_payment" && app.provider_setup_payment_status==="paid"){
+          actions.appendChild(button("Finalise provider approval",async()=>{
+            if(!window.confirm("Confirm final provider profile approval? Service categories will still require separate document verification and category approval."))return;
+            await rpc("admin_review_provider_application",{p_application_id:app.id,p_decision:"approved",p_review_notes:"Setup payment verified; provider profile approved. Category approvals remain separate."});
+            notice("Provider profile approved after verified setup payment. Review each category separately.");await renderProviders(body);
+          }));
+        }
+        if(["new","reviewing","docs_requested","awaiting_setup_payment"].includes(app.status)){
+          actions.appendChild(button("Reject application",async()=>{
+            const note=window.prompt("Reason for rejection:","");if(note===null)return;
+            await rpc("admin_review_provider_application",{p_application_id:app.id,p_decision:"rejected",p_review_notes:note});
+            notice("Application rejected.");await renderProviders(body);
+          },"btn-danger"));
+        }
         if(["new","reviewing","docs_requested"].includes(app.status)){
           actions.appendChild(button("Preliminary approval & request setup fee",async()=>{
             const pkg=String(app.provider_package_code||"").toUpperCase();
