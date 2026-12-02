@@ -77,6 +77,8 @@ Read-only comparison against the current MEI One production schema confirmed the
 - `service_request_costs` and `service_request_financials`, including their numeric, JSONB, and status columns.
 
 Follow-up corrections staged in this PR:
+- The STK handler now checks both ledger and application-state updates after an explicit Safaricom rejection.
+- A repeated failure callback can resynchronise an application that was left pending by a transient database error, without downgrading an already-paid application.
 - Fixed the trigger-function dollar-quote delimiter in the migration.
 - Added a database trigger on `partners` to prevent the legacy `admin_set_partner_status` route from approving a service-provider profile without a matching paid setup-fee ledger entry.
 - Tightened payment finalization to require an exact merchant-request reference match.
