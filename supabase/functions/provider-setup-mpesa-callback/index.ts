@@ -25,17 +25,19 @@ Deno.serve(async req=>{
   if(error)throw error;if(!payment)throw new Error("Unknown provider setup checkout");
   if(!payment.merchant_request_id||!merchant||merchant!==payment.merchant_request_id)throw new Error("Merchant request ID mismatch");
   if(code!==0){
+   let syncApplicationFailure=payment.payment_status==="failed";
    if(["pending","processing"].includes(payment.payment_status)){
     const {data:failedPayment,error:paymentUpdateError}=await admin.from("provider_setup_payments")
      .update({payment_status:"failed",result_code:String(code),result_description:clean(callback.ResultDesc).slice(0,500),callback_payload:payload,updated_at:new Date().toISOString()})
      .eq("id",payment.id).in("payment_status",["pending","processing"]).select("id").maybeSingle();
     if(paymentUpdateError)throw paymentUpdateError;
-    if(failedPayment){
-     const {error:applicationUpdateError}=await admin.from("partner_applications")
-      .update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()})
-      .eq("id",payment.application_id);
-     if(applicationUpdateError)throw applicationUpdateError;
-    }
+    syncApplicationFailure=!!failedPayment;
+   }
+   if(syncApplicationFailure){
+    const {error:applicationUpdateError}=await admin.from("partner_applications")
+     .update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()})
+     .eq("id",payment.application_id).neq("provider_setup_payment_status","paid");
+    if(applicationUpdateError)throw applicationUpdateError;
    }
    return json({ResultCode:0,ResultDesc:"Acknowledged"});
   }
