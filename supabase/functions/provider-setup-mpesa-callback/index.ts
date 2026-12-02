@@ -23,13 +23,19 @@ Deno.serve(async req=>{
   const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:payment,error}=await admin.from("provider_setup_payments").select("id,application_id,user_id,amount,currency,payment_status,checkout_request_id,merchant_request_id").eq("checkout_request_id",checkout).maybeSingle();
   if(error)throw error;if(!payment)throw new Error("Unknown provider setup checkout");
-  if(payment.merchant_request_id&&merchant!==payment.merchant_request_id)throw new Error("Merchant request ID mismatch");
+  if(!payment.merchant_request_id||!merchant||merchant!==payment.merchant_request_id)throw new Error("Merchant request ID mismatch");
   if(code!==0){
    if(["pending","processing"].includes(payment.payment_status)){
-    const {error:paymentUpdateError}=await admin.from("provider_setup_payments").update({payment_status:"failed",result_code:String(code),result_description:clean(callback.ResultDesc).slice(0,500),callback_payload:payload,updated_at:new Date().toISOString()}).eq("id",payment.id);
+    const {data:failedPayment,error:paymentUpdateError}=await admin.from("provider_setup_payments")
+     .update({payment_status:"failed",result_code:String(code),result_description:clean(callback.ResultDesc).slice(0,500),callback_payload:payload,updated_at:new Date().toISOString()})
+     .eq("id",payment.id).in("payment_status",["pending","processing"]).select("id").maybeSingle();
     if(paymentUpdateError)throw paymentUpdateError;
-    const {error:applicationUpdateError}=await admin.from("partner_applications").update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()}).eq("id",payment.application_id);
-    if(applicationUpdateError)throw applicationUpdateError;
+    if(failedPayment){
+     const {error:applicationUpdateError}=await admin.from("partner_applications")
+      .update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()})
+      .eq("id",payment.application_id);
+     if(applicationUpdateError)throw applicationUpdateError;
+    }
    }
    return json({ResultCode:0,ResultDesc:"Acknowledged"});
   }
@@ -40,9 +46,11 @@ Deno.serve(async req=>{
   const ts=timestamp(),token=await accessToken(),password=btoa(SHORTCODE+PASSKEY+ts);
   const query=await getJson(BASE+"/mpesa/stkpushquery/v1/query",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({BusinessShortCode:SHORTCODE,Password:password,Timestamp:ts,CheckoutRequestID:checkout})});
   if(clean(query.CheckoutRequestID)!==checkout||String(query.ResponseCode)!=="0"||String(query.ResultCode)!=="0")throw new Error("Safaricom STK Query has not confirmed success");
+  if(query.MerchantRequestID&&clean(query.MerchantRequestID)!==merchant)throw new Error("Safaricom STK Query merchant reference mismatch");
   const {data:result,error:finalError}=await admin.rpc("finalize_provider_setup_payment",{p_checkout_request_id:checkout,p_receipt:receipt,p_verified_amount:amount,p_merchant_request_id:merchant});
   if(finalError)throw finalError;if(!result?.success)throw new Error("Atomic provider setup payment finalization failed");
-  await admin.from("provider_setup_payments").update({callback_payload:payload}).eq("id",payment.id);
+  const {error:payloadError}=await admin.from("provider_setup_payments").update({callback_payload:payload}).eq("id",payment.id);
+  if(payloadError)throw payloadError;
   return json({ResultCode:0,ResultDesc:"Acknowledged"});
  }catch(e){console.error("Provider setup callback requires retry/reconciliation",e instanceof Error?e.message:"Unknown");return json({ResultCode:1,ResultDesc:"Payment verification pending"},503);}
 });
