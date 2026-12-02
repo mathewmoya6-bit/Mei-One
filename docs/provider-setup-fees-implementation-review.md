@@ -68,6 +68,19 @@ The new callback URL is deliberately separate from the marketplace callback URL.
 8. Confirm the new callback URL and required secrets in Supabase without changing marketplace secrets.
 9. Obtain separate explicit approval before merging, applying production migrations, deploying functions or activating fees.
 
+## Package-limit validation follow-up — 3 December 2026
+
+The Basic package limit is now enforced in both the application UI and the database:
+- The application form blocks selection of a second category for BASIC.
+- A database trigger enforces the one-category limit for direct API inserts and updates.
+- The trigger locks the parent application row while checking the category count, serializing concurrent category additions for the same application.
+- The trigger handles INSERT and UPDATE separately so it never reads the unassigned OLD record during INSERT.
+- The package snapshot trigger also rejects changing an existing multi-category application to BASIC.
+
+Static source checks on the latest branch confirmed balanced SQL function delimiters, the Basic limit guards, package amounts, preliminary-review and final-payment guards, zero commission, callback merchant/checkout reference checks, STK Query reconciliation, and the dedicated callback JWT configuration.
+
+These checks are source-level only. No PostgreSQL parser/runtime, Deno typecheck, browser automation, or Safaricom sandbox test has been run. No production migration or Edge Function deployment was performed.
+
 ## Follow-up source/schema review — 2 December 2026
 
 Read-only comparison against the current MEI One production schema confirmed the migration's existing dependencies and column types for:
