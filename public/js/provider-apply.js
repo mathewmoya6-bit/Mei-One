@@ -186,37 +186,15 @@
     return Number.isFinite(n) ? n : null;
   }
 
-  async function authenticate(email,password,fullName,phone,city) {
-    const {data:sessionData} = await sb.auth.getSession();
-    const current = sessionData && sessionData.session && sessionData.session.user;
-    if (current) {
-      if (String(current.email||"").toLowerCase() !== email) {
-        throw new Error("You are signed in with a different email. Sign out, then apply using the email for this provider account.");
-      }
-      return current;
+  async function requireSignedInUser(email) {
+    const { data, error } = await sb.auth.getUser();
+    if (error) throw error;
+    const user = data && data.user;
+    if (!user) throw new Error("Please sign in to your MEI One account before submitting a provider application.");
+    const accountEmail = String(user.email || "").toLowerCase();
+    if (accountEmail && accountEmail !== email) {
+      throw new Error("The application email must match the signed-in MEI One account.");
     }
-
-    let result = await sb.auth.signUp({
-      email,password,
-      options:{
-        data:{full_name:fullName,role:"provider",phone,city},
-        emailRedirectTo:window.location.origin + "/provider-signin.html"
-      }
-    });
-
-    if (result.error && /already registered|already been registered|user already exists/i.test(result.error.message||"")) {
-      result = await sb.auth.signInWithPassword({email,password});
-    } else if (!result.error && !result.data.session) {
-      const login = await sb.auth.signInWithPassword({email,password});
-      if (login.error) {
-        throw new Error("Your MEI One account has been created. Confirm the verification email first, then return here and submit the application again. " + (login.error.message||""));
-      }
-      return login.data.user;
-    }
-
-    if (result.error) throw result.error;
-    const user = result.data && result.data.user;
-    if (!user || !result.data.session) throw new Error("Please confirm your email and sign in before submitting your provider application.");
     return user;
   }
 
@@ -272,7 +250,6 @@
     const fullName=$("fullName").value.trim();
     const phone=$("phone").value.trim();
     const city=$("city").value.trim();
-    const password=$("password").value;
     const businessName=$("businessName").value.trim();
     const experience=$("experience").value;
     const bio=$("bio").value.trim();
@@ -286,7 +263,7 @@
 
     let applicationId = null;
     try {
-      const user = await authenticate(email,password,fullName,phone,city);
+      const user = await requireSignedInUser(email);
       const serviceNames = Array.from(selected.values()).map(x=>x.subservice_name);
       const details = [
         "Selected services: " + serviceNames.join(", "),
@@ -324,6 +301,35 @@
       notify((error.message||"Your application could not be completed.")+ref,"error");
     } finally {
       setLoading(false);
+    }
+  });
+
+  async function initialiseApplicationAccess() {
+    const gate = $("signInGate");
+    const { data, error } = await sb.auth.getUser();
+    if (error) throw error;
+    const user = data && data.user;
+    if (!user) {
+      form.hidden = true;
+      if (gate) gate.hidden = false;
+      return;
+    }
+    if (user.email) {
+      $("email").value = user.email;
+      $("email").readOnly = true;
+    }
+    const metadata = user.user_metadata || {};
+    if (metadata.full_name && !$("fullName").value) $("fullName").value = metadata.full_name;
+  }
+
+  initialiseApplicationAccess().catch(error => {
+    console.error("MEI One provider sign-in check:", error);
+    form.hidden = true;
+    const gate = $("signInGate");
+    if (gate) {
+      gate.hidden = false;
+      const message = gate.querySelector("p");
+      if (message) message.textContent = "We could not verify your sign-in. Please sign in to MEI One, then return to this page.";
     }
   });
 
