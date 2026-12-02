@@ -242,6 +242,44 @@ create policy provider_setup_payments_admin_read
    )
  );
 
+-- BASIC includes one category listing only. Enforce this in the database,
+-- not only in the browser, so direct API requests cannot bypass the package limit.
+create or replace function public.guard_basic_provider_category_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_package text;
+  v_existing integer;
+begin
+  select a.provider_package_code into v_package
+  from public.partner_applications a
+  where a.id = new.application_id
+    and a.partner_type = 'service_provider';
+
+  if v_package = 'BASIC' then
+    select count(*) into v_existing
+    from public.partner_application_subservices s
+    where s.application_id = new.application_id
+      and s.subservice_id <> new.subservice_id;
+
+    if v_existing >= 1 then
+      raise exception 'The Basic setup package allows one service category only. Choose Professional or Business for multiple categories.';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_guard_basic_provider_category_limit
+  on public.partner_application_subservices;
+create trigger trg_guard_basic_provider_category_limit
+before insert or update of application_id, subservice_id
+on public.partner_application_subservices
+for each row execute function public.guard_basic_provider_category_limit();
+
 create or replace function public.admin_preapprove_provider_application(
  p_application_id uuid,
  p_review_notes text default null
