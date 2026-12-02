@@ -1,0 +1,69 @@
+# Provider setup fees and zero-commission implementation — review notes
+
+This branch stages implementation code only. It has not been merged, deployed, or applied to the linked Supabase project.
+
+## Commercial rules implemented in the branch
+- BASIC: KES 100 one-off.
+- PROFESSIONAL: KES 1,500 one-off.
+- BUSINESS: KES 2,500 one-off.
+- 0% service commission. Admin service pricing no longer offers a commission editor; database triggers force service commission to zero.
+- Applicant selects package at submission. Server-side trigger snapshots the authoritative package amount.
+- Payment is requested only after an administrator's preliminary review.
+- Verified payment does not itself activate a provider. Final profile approval and per-category verification/approval remain separate.
+
+## Changed files
+- `supabase/migrations/20261202080000_provider_setup_fees_zero_commission.sql`
+- `supabase/functions/provider-setup-mpesa-stkpush/index.ts`
+- `supabase/functions/provider-setup-mpesa-callback/index.ts`
+- `supabase/config.toml`
+- `public/partner-apply.html`
+- `public/js/provider-apply.js`
+- `public/provider-application-status.html`
+- `public/js/admin-provider-review.js`
+- `public/js/admin-extra.js`
+
+## Payment implementation
+- Dedicated provider setup ledger and dedicated Edge Functions; marketplace payment tables/functions/callbacks are not changed.
+- PayBill shortcode fixed to 4095377; STK transaction type is CustomerPayBillOnline.
+- STK endpoint requires signed-in applicant ownership, resolves fee from the application snapshot, prevents active duplicate attempts, records the attempt, and only returns accepted STK status (not paid status).
+- Callback is configured with JWT verification disabled for Safaricom. It matches checkout and merchant request references, validates callback receipt and exact amount, performs Safaricom STK Query, then calls a service-role-only atomic finalization RPC.
+- Partial unique index prevents concurrent active attempts per application; unique receipt and checkout references prevent reuse.
+- Application payment state transitions and package amount snapshots are guarded in the database. Final provider approval requires a matching paid ledger row.
+- Admin view shows setup payment history; applicant status page offers the M-Pesa prompt only when the application is awaiting payment or a prior attempt failed.
+- No automated applicant email/SMS has been added. Applicant can check the application status page; notification delivery requires a separately approved messaging integration.
+- No automatic refund is implemented. A post-payment rejection requires a separately approved refund process.
+
+## Required Supabase function secrets/configuration
+Existing project secrets must be checked before deployment; never paste secret values into Git:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `MPESA_CONSUMER_KEY`
+- `MPESA_CONSUMER_SECRET`
+- `MPESA_PASSKEY`
+- `MPESA_SHORTCODE=4095377`
+- `MPESA_ENVIRONMENT=production` (or sandbox for non-production testing)
+- `MPESA_TRANSACTION_TYPE=CustomerPayBillOnline` (the STK function defaults to this PayBill type)
+- `PROVIDER_SETUP_MPESA_CALLBACK_URL=https://<project-ref>.supabase.co/functions/v1/provider-setup-mpesa-callback`
+- `ALLOWED_ORIGINS` must include `https://mei-one.com`
+
+The new callback URL is deliberately separate from the marketplace callback URL. Do not overwrite `MPESA_CALLBACK_URL` used by marketplace checkout.
+
+## Validation status
+- Source files and existing database definitions were inspected before writing the branch.
+- GitHub read-back confirmed all staged files and the new callback JWT setting.
+- Not yet run: SQL migration on a disposable database, Deno type-check/lint, browser journey tests, Safaricom sandbox STK tests, duplicate callback/reconciliation tests, RLS tests, or full end-to-end tests.
+- No secrets were read or changed; no Supabase migration was applied; no Edge Function deployed; no Vercel production deployment made.
+- The migration preserves finalized financial rows by not updating the financial ledger; new and recalculated rows are forced to 0% service commission. Existing service catalogue commission columns are set to zero when the migration is applied.
+- Marketplace payment logic and marketplace supplier margins remain out of scope and unchanged.
+
+## Review checklist before merge/deploy
+1. Apply the migration to a disposable Supabase project or local database and resolve any SQL errors.
+2. Run Supabase security/performance advisors and verify the new RLS policies.
+3. Run Deno checks for both Edge Functions.
+4. Test successful, failed, cancelled, timeout, duplicate callback, amount mismatch, receipt reuse, retry and callback-retry paths using Safaricom sandbox.
+5. Test applicant isolation, admin preliminary review, payment, final approval, category verification and public listing.
+6. Confirm all new service financial calculations are zero commission and finalized historical records are byte-for-byte unchanged.
+7. Verify marketplace checkout/callback/reconciliation remain unaffected.
+8. Confirm the new callback URL and required secrets in Supabase without changing marketplace secrets.
+9. Obtain separate explicit approval before merging, applying production migrations, deploying functions or activating fees.
