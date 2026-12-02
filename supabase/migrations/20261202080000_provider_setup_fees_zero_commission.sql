@@ -321,6 +321,50 @@ create trigger trg_guard_provider_activation_payment
  before update of status on public.partner_applications
  for each row execute function public.guard_provider_activation_payment();
 
+-- Close the legacy admin_set_partner_status approval route as well.
+-- Service-provider profiles cannot be inserted or promoted to approved without
+-- a verified one-off setup payment belonging to the same applicant and package.
+create or replace function public.guard_partner_setup_payment()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+ if new.type <> 'service_provider' or new.status <> 'approved' then
+   return new;
+ end if;
+
+ if tg_op='UPDATE'
+    and old.type='service_provider'
+    and old.status='approved' then
+   return new;
+ end if;
+
+ if not exists (
+   select 1
+   from public.partner_applications a
+   join public.provider_setup_payments p
+     on p.application_id=a.id
+    and p.user_id=a.user_id
+    and p.payment_status='paid'
+    and p.amount=a.provider_setup_fee_amount
+    and p.package_code=a.provider_package_code
+   where a.user_id=new.user_id
+     and a.partner_type='service_provider'
+     and a.status in ('awaiting_setup_payment','approved')
+ ) then
+   raise exception 'Verified provider setup payment is required before approving a service-provider profile';
+ end if;
+ return new;
+end;
+$;
+
+drop trigger if exists trg_guard_partner_setup_payment on public.partners;
+create trigger trg_guard_partner_setup_payment
+ before insert or update of status,type on public.partners
+ for each row execute function public.guard_partner_setup_payment();
+
 -- Commission is retired for provider service transactions. A trigger protects
 -- this invariant even when legacy admin RPCs still pass a commission argument.
 create or replace function public.force_zero_service_commission()
