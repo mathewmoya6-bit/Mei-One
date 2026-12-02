@@ -103,7 +103,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
  if tg_op='UPDATE' then
    if new.provider_package_code is distinct from old.provider_package_code then
@@ -181,7 +181,7 @@ begin
  end if;
  return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_guard_provider_setup_application_updates on public.partner_applications;
 create trigger trg_guard_provider_setup_application_updates
@@ -550,6 +550,11 @@ begin
  where checkout_request_id=p_checkout_request_id
  for update;
  if not found then raise exception 'Provider setup payment not found'; end if;
+
+ if v_payment.merchant_request_id is null or p_merchant_request_id is null
+    or v_payment.merchant_request_id<>p_merchant_request_id then
+   raise exception 'Merchant request ID mismatch';
+ end if;
 
  if v_payment.payment_status='paid' then
    if v_payment.mpesa_receipt_number=p_receipt and v_payment.amount=p_verified_amount then
