@@ -90,6 +90,87 @@ create trigger trg_snapshot_provider_setup_package
  before insert or update of provider_package_code on public.partner_applications
  for each row execute function public.snapshot_provider_setup_package();
 
+create or replace function public.guard_provider_setup_application_updates()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+ if tg_op='UPDATE' then
+   if new.provider_package_code is distinct from old.provider_package_code then
+     if old.status not in ('new','reviewing','docs_requested') then
+       raise exception 'Provider setup package cannot be changed after preliminary review';
+     end if;
+   elsif new.provider_setup_fee_amount is distinct from old.provider_setup_fee_amount
+      or new.provider_setup_fee_currency is distinct from old.provider_setup_fee_currency then
+     raise exception 'Provider setup fee snapshot cannot be edited directly';
+   end if;
+
+   if new.status='awaiting_setup_payment' and old.status is distinct from new.status
+      and not exists (
+        select 1 from public.admin_users a
+        where a.user_id=auth.uid() and a.is_active=true
+          and upper(a.role) in ('ADMIN','SUPER_ADMIN','SUPERADMIN','OPERATIONS')
+      ) then
+     raise exception 'Only an authorised administrator can preliminarily approve a provider application';
+   end if;
+
+   if new.provider_setup_payment_status='awaiting_payment'
+      and old.provider_setup_payment_status is distinct from new.provider_setup_payment_status
+      and not exists (
+        select 1 from public.admin_users a
+        where a.user_id=auth.uid() and a.is_active=true
+          and upper(a.role) in ('ADMIN','SUPER_ADMIN','SUPERADMIN','OPERATIONS')
+      ) then
+     raise exception 'Only an authorised administrator can request provider setup payment';
+   end if;
+
+   if new.provider_setup_payment_status='pending'
+      and old.provider_setup_payment_status is distinct from new.provider_setup_payment_status
+      and not exists (
+        select 1 from public.provider_setup_payments p
+        where p.application_id=new.id and p.user_id=new.user_id
+          and p.payment_status='processing'
+          and p.amount=new.provider_setup_fee_amount
+          and p.package_code=new.provider_package_code
+      ) then
+     raise exception 'A matching active provider setup payment is required';
+   end if;
+
+   if new.provider_setup_payment_status='failed'
+      and old.provider_setup_payment_status is distinct from new.provider_setup_payment_status
+      and not exists (
+        select 1 from public.provider_setup_payments p
+        where p.application_id=new.id and p.user_id=new.user_id
+          and p.payment_status='failed'
+          and p.amount=new.provider_setup_fee_amount
+          and p.package_code=new.provider_package_code
+      ) then
+     raise exception 'A matching failed provider setup payment is required';
+   end if;
+
+   if new.provider_setup_payment_status='paid'
+      and old.provider_setup_payment_status is distinct from new.provider_setup_payment_status
+      and not exists (
+        select 1 from public.provider_setup_payments p
+        where p.application_id=new.id and p.user_id=new.user_id
+          and p.payment_status='paid'
+          and p.amount=new.provider_setup_fee_amount
+          and p.package_code=new.provider_package_code
+      ) then
+     raise exception 'A verified provider setup payment is required';
+   end if;
+ end if;
+ return new;
+end;
+$;
+
+drop trigger if exists trg_guard_provider_setup_application_updates on public.partner_applications;
+create trigger trg_guard_provider_setup_application_updates
+ before update on public.partner_applications
+ for each row execute function public.guard_provider_setup_application_updates();
+
 create table if not exists public.provider_setup_payments (
   id uuid primary key default gen_random_uuid(),
   application_id uuid not null references public.partner_applications(id) on delete restrict,
@@ -118,6 +199,10 @@ create index if not exists provider_setup_payments_application_idx
  on public.provider_setup_payments(application_id,created_at desc);
 create index if not exists provider_setup_payments_user_idx
  on public.provider_setup_payments(user_id,created_at desc);
+
+create unique index if not exists provider_setup_payments_one_active_per_application
+ on public.provider_setup_payments(application_id)
+ where payment_status in ('pending','processing');
 
 alter table public.provider_setup_payments enable row level security;
 revoke all on public.provider_setup_payments from anon, authenticated;
