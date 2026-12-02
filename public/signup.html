@@ -517,6 +517,11 @@
   var supabase = window.supabaseClient || window.MEISupabase || null;
   var params = new URLSearchParams(window.location.search);
   var service = params.get("service");
+  var requestedRole = params.get("role");
+  if (["customer", "driver", "partner"].includes(requestedRole)) {
+    var requestedRoleInput = form.querySelector('input[name="role"][value="' + requestedRole + '"]');
+    if (requestedRoleInput) requestedRoleInput.checked = true;
+  }
 
   $("year").textContent = new Date().getFullYear();
 
