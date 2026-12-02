@@ -53,9 +53,15 @@ Deno.serve(async req=>{
   const result=await jsonFetch(BASE+"/mpesa/stkpush/v1/processrequest",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({BusinessShortCode:SHORTCODE,Password:password,Timestamp:ts,TransactionType:"CustomerPayBillOnline",Amount:amount,PartyA:msisdn,PartyB:SHORTCODE,PhoneNumber:msisdn,CallBackURL:CALLBACK,AccountReference:reference,TransactionDesc:"MEI One provider setup "+app.provider_package_code})});
   const checkout=clean(result.CheckoutRequestID),merchant=clean(result.MerchantRequestID);
   if(String(result.ResponseCode)!=="0"||!checkout||!merchant){
-   await admin.from("provider_setup_payments").update({payment_status:"failed",result_code:clean(result.ResponseCode),result_description:clean(result.ResponseDescription),updated_at:new Date().toISOString()}).eq("id",payment.id);
-   await admin.from("partner_applications").update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()}).eq("id",app.id);
-   return json({error:"Safaricom did not accept the STK request. Please contact support if you received a prompt."},502,origin);
+   const {error:paymentFailError}=await admin.from("provider_setup_payments")
+    .update({payment_status:"failed",result_code:clean(result.ResponseCode),result_description:clean(result.ResponseDescription),updated_at:new Date().toISOString()})
+    .eq("id",payment.id).eq("payment_status","pending");
+   if(paymentFailError){console.error("Could not close rejected STK attempt",payment.id,paymentFailError.message);return json({error:"Safaricom rejected the STK request but the payment record needs reconciliation. Do not retry yet; contact support."},503,origin);}
+   const {error:appFailError}=await admin.from("partner_applications")
+    .update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()})
+    .eq("id",app.id);
+   if(appFailError){console.error("Could not sync rejected STK status",app.id,appFailError.message);return json({error:"Safaricom rejected the STK request. Payment status is being reconciled; refresh this page before retrying."},503,origin);}
+   return json({error:"Safaricom did not accept the STK request. You may safely retry."},502,origin);
   }
   const {error:updateErr}=await admin.from("provider_setup_payments").update({payment_status:"processing",checkout_request_id:checkout,merchant_request_id:merchant,updated_at:new Date().toISOString()}).eq("id",payment.id);
   if(updateErr){console.error("STK accepted but checkout reference could not be saved",payment.id,checkout);return json({error:"STK was sent but the payment record needs reconciliation. Do not initiate another payment; contact support with reference "+reference},503,origin);}
