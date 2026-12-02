@@ -56,6 +56,8 @@ Deno.serve(async req=>{
   }
   const {error:updateErr}=await admin.from("provider_setup_payments").update({payment_status:"processing",checkout_request_id:checkout,merchant_request_id:merchant,updated_at:new Date().toISOString()}).eq("id",payment.id);
   if(updateErr){console.error("STK accepted but checkout reference could not be saved",payment.id,checkout);return json({error:"STK was sent but the payment record needs reconciliation. Do not initiate another payment; contact support with reference "+reference},503,origin);}
+  const {error:appStatusErr}=await admin.from("partner_applications").update({provider_setup_payment_status:"pending",updated_at:new Date().toISOString()}).eq("id",app.id).eq("user_id",userData.user.id);
+  if(appStatusErr){console.error("STK accepted but application payment status update failed",payment.id,app.id);return json({error:"M-Pesa prompt was sent. Payment status is being reconciled; do not start another payment."},503,origin);}
   return json({success:true,message:"M-Pesa prompt sent. Enter your PIN, then return to this page to refresh payment status.",payment_id:payment.id,amount,currency:"KES",account_reference:reference,checkout_request_id:checkout,shortcode:SHORTCODE,transaction_type:TX_TYPE},200,origin);
  }catch(e){console.error("Provider setup STK error",e instanceof Error?e.message:"Unknown");return json({error:"Unable to start provider setup payment. Please try again or contact support."},500,origin);}
 });
