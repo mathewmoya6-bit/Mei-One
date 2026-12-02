@@ -329,16 +329,16 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
  if new.type <> 'service_provider' or new.status <> 'approved' then
    return new;
  end if;
 
- if tg_op='UPDATE'
-    and old.type='service_provider'
-    and old.status='approved' then
-   return new;
+ if tg_op='UPDATE' then
+   if old.type='service_provider' and old.status='approved' then
+     return new;
+   end if;
  end if;
 
  if not exists (
@@ -358,7 +358,7 @@ begin
  end if;
  return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_guard_partner_setup_payment on public.partners;
 create trigger trg_guard_partner_setup_payment
@@ -528,8 +528,10 @@ security invoker
 set search_path = ''
 as $$
 begin
- if tg_op='UPDATE' and old.financial_status not in ('DRAFT','CALCULATED') then
-   return new;
+ if tg_op='UPDATE' then
+   if old.financial_status not in ('DRAFT','CALCULATED') then
+     return new;
+   end if;
  end if;
  new.platform_commission_rate := 0;
  new.platform_commission_amount := 0;
