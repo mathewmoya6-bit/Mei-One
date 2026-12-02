@@ -45,7 +45,7 @@ Deno.serve(async req=>{
   const ts=timestamp(),access=await token(),password=btoa(SHORTCODE+PASSKEY+ts);
   const result=await jsonFetch(BASE+"/mpesa/stkpush/v1/processrequest",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({BusinessShortCode:SHORTCODE,Password:password,Timestamp:ts,TransactionType:"CustomerPayBillOnline",Amount:amount,PartyA:msisdn,PartyB:SHORTCODE,PhoneNumber:msisdn,CallBackURL:CALLBACK,AccountReference:reference,TransactionDesc:"MEI One provider setup "+app.provider_package_code})});
   const checkout=clean(result.CheckoutRequestID),merchant=clean(result.MerchantRequestID);
-  if(String(result.ResponseCode)!=="0"||!checkout){
+  if(String(result.ResponseCode)!=="0"||!checkout||!merchant){
    await admin.from("provider_setup_payments").update({payment_status:"failed",result_code:clean(result.ResponseCode),result_description:clean(result.ResponseDescription),updated_at:new Date().toISOString()}).eq("id",payment.id);
    await admin.from("partner_applications").update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()}).eq("id",app.id);
    return json({error:"Safaricom did not accept the STK request. Please contact support if you received a prompt."},502,origin);
