@@ -85,6 +85,12 @@ begin
     from public.provider_setup_packages
     where code = new.provider_package_code and is_active = true;
     if not found then raise exception 'Selected provider setup package is unavailable'; end if;
+    if v_package.code = 'BASIC' and (
+      select count(*) from public.partner_application_subservices s
+      where s.application_id = new.id
+    ) > 1 then
+      raise exception 'The Basic setup package allows one service category only. Choose Professional or Business for multiple categories.';
+    end if;
     new.provider_setup_fee_amount := v_package.amount_kes;
     new.provider_setup_fee_currency := 'KES';
     new.provider_setup_payment_status := 'awaiting_review';
