@@ -67,3 +67,23 @@ The new callback URL is deliberately separate from the marketplace callback URL.
 7. Verify marketplace checkout/callback/reconciliation remain unaffected.
 8. Confirm the new callback URL and required secrets in Supabase without changing marketplace secrets.
 9. Obtain separate explicit approval before merging, applying production migrations, deploying functions or activating fees.
+
+## Follow-up source/schema review — 2 December 2026
+
+Read-only comparison against the current MEI One production schema confirmed the migration's existing dependencies and column types for:
+- `partner_applications`, `partner_application_subservices`, `partner_subservices`, and `partners`;
+- `admin_users` and its `user_id`, `role`, and `is_active` authorization fields;
+- `services.commission_pct`;
+- `service_request_costs` and `service_request_financials`, including their numeric, JSONB, and status columns.
+
+Follow-up corrections staged in this PR:
+- Fixed the trigger-function dollar-quote delimiter in the migration.
+- Added a database trigger on `partners` to prevent the legacy `admin_set_partner_status` route from approving a service-provider profile without a matching paid setup-fee ledger entry.
+- Tightened payment finalization to require an exact merchant-request reference match.
+- Made failure callbacks conditional on the ledger still being pending/processing, preventing a late failure callback from overwriting a successfully finalized payment.
+- Check callback payload persistence errors rather than silently acknowledging them.
+- Release a payment attempt for retry when token acquisition fails before an STK request is submitted. If the STK request may have reached Safaricom but its response is ambiguous, keep the attempt locked for manual reconciliation rather than risk a duplicate charge.
+
+Read-only verification confirmed the legacy provider profile guard prevents non-admin users from changing provider status/type, and the existing final-approval RPC is still protected by the application-level verified-payment trigger.
+
+Still not verified: execution of the migration on a disposable PostgreSQL/Supabase database, Deno type-check/lint, live RLS behavior for the new objects, Safaricom sandbox tests, and browser end-to-end tests. No production schema, data, secrets, Edge Functions, or Vercel deployment were changed.
