@@ -319,7 +319,8 @@ end;
 $$;
 
 drop trigger if exists trg_force_zero_service_commission on public.services;
-create trigger trg_force_zero_service_commission
+drop trigger if exists aaa_force_zero_service_commission on public.services;
+create trigger aaa_force_zero_service_commission
  before insert or update of commission_pct on public.services
  for each row execute function public.force_zero_service_commission();
 
