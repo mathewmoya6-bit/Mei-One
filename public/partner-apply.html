@@ -340,6 +340,16 @@ a:hover {color:#5cffb0;text-decoration:underline}
     </div>
 
     <div class="field">
+      <label for="providerPackage">Provider setup package</label>
+      <select id="providerPackage" required>
+        <option value="PROFESSIONAL" selected>Professional — KES 1,500 one-off (Recommended)</option>
+        <option value="BASIC">Basic — KES 100 one-off</option>
+        <option value="BUSINESS">Business — KES 2,500 one-off</option>
+      </select>
+      <p class="field-hint">One-time onboarding fee only. No commission is deducted from your completed service earnings. Payment is requested only after preliminary application review. Required verification and category approvals still apply.</p>
+    </div>
+
+    <div class="field">
       <label>Choose all services you provide</label>
       <div id="serviceCatalogue" class="service-catalogue" aria-live="polite">Loading the MEI One service catalogue…</div>
     </div>
