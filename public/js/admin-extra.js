@@ -285,13 +285,9 @@
 
     var base = num(service.base_price);
     var perKm = num(service.price_per_km);
-    var commission = num(service.commission_pct);
-
-    commission.max = "100";
-
     grid.appendChild(field("Base price (KES)", base));
     grid.appendChild(field("Price per km (KES)", perKm));
-    grid.appendChild(field("Platform commission (%)", commission));
+    grid.appendChild(field("Provider service commission", h("div","meta","0% — providers retain 100% of agreed service earnings")));
 
     card.appendChild(grid);
 
@@ -302,7 +298,7 @@
         var values = [
           Number(base.value),
           Number(perKm.value),
-          Number(commission.value)
+          0
         ];
 
         if (
@@ -311,7 +307,7 @@
           }) ||
           values[2] > 100
         ) {
-          toast("Enter valid prices and commission from 0 to 100.", true);
+          toast("Enter valid prices.", true);
           return;
         }
 
@@ -321,7 +317,7 @@
             p_service: service.id,
             p_base: values[0],
             p_per_km: values[1],
-            p_commission: values[2]
+            p_commission: 0
           },
           "Prices saved.",
           reload,
