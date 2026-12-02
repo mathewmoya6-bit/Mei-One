@@ -259,7 +259,7 @@
     if (!terms) return notify("Please accept the Terms and Privacy Policy.","error");
 
     setLoading(true);
-    notify("Creating your provider application and uploading private verification documents…","info");
+    notify("Creating your provider application and uploading private verification documents… No payment is taken at this stage.","info");
 
     let applicationId = null;
     try {
@@ -271,9 +271,15 @@
         bio ? "Provider profile: " + bio : ""
       ].filter(Boolean).join("\n").slice(0,4000);
 
+      const packageCode = $("providerPackage").value;
+      if (!["BASIC","PROFESSIONAL","BUSINESS"].includes(packageCode)) {
+        throw new Error("Choose a valid provider setup package.");
+      }
+
       const {data:app,error:appError} = await sb.from("partner_applications").insert({
         user_id:user.id,
         partner_type:"service_provider",
+        provider_package_code:packageCode,
         full_name:fullName,
         business_name:businessName||null,
         phone,email,location:city,
@@ -293,7 +299,7 @@
       document.querySelector(".steps").hidden = true;
       $("successPanel").classList.add("visible");
       $("successPanel").querySelector("p").textContent =
-        "Your application and private evidence have been received. MEI One will review your documents and selected service categories before any service is listed publicly.";
+        "Your application and private evidence have been received. MEI One will conduct a preliminary review first. If accepted, you will be asked to pay your selected one-off setup fee before final approval. No commission is deducted from completed service earnings.";
       notify("Application submitted successfully.","success");
     } catch(error) {
       console.error("MEI One provider application:",error);
