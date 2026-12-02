@@ -260,6 +260,13 @@ declare
   v_package text;
   v_existing integer;
 begin
+  -- Serialize category additions for one application to prevent concurrent
+  -- inserts from both observing an empty category list and exceeding the limit.
+  perform 1
+  from public.partner_applications a
+  where a.id = new.application_id
+  for update;
+
   select a.provider_package_code into v_package
   from public.partner_applications a
   where a.id = new.application_id
@@ -269,7 +276,7 @@ begin
     select count(*) into v_existing
     from public.partner_application_subservices s
     where s.application_id = new.application_id
-      and s.subservice_id <> new.subservice_id;
+      and (tg_op <> 'UPDATE' or s.subservice_id <> old.subservice_id);
 
     if v_existing >= 1 then
       raise exception 'The Basic setup package allows one service category only. Choose Professional or Business for multiple categories.';
