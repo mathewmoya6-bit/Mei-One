@@ -26,8 +26,10 @@ Deno.serve(async req=>{
   if(payment.merchant_request_id&&merchant!==payment.merchant_request_id)throw new Error("Merchant request ID mismatch");
   if(code!==0){
    if(["pending","processing"].includes(payment.payment_status)){
-    await admin.from("provider_setup_payments").update({payment_status:"failed",result_code:String(code),result_description:clean(callback.ResultDesc).slice(0,500),callback_payload:payload,updated_at:new Date().toISOString()}).eq("id",payment.id);
-    await admin.from("partner_applications").update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()}).eq("id",payment.application_id);
+    const {error:paymentUpdateError}=await admin.from("provider_setup_payments").update({payment_status:"failed",result_code:String(code),result_description:clean(callback.ResultDesc).slice(0,500),callback_payload:payload,updated_at:new Date().toISOString()}).eq("id",payment.id);
+    if(paymentUpdateError)throw paymentUpdateError;
+    const {error:applicationUpdateError}=await admin.from("partner_applications").update({provider_setup_payment_status:"failed",updated_at:new Date().toISOString()}).eq("id",payment.application_id);
+    if(applicationUpdateError)throw applicationUpdateError;
    }
    return json({ResultCode:0,ResultDesc:"Acknowledged"});
   }
