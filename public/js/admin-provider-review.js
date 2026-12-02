@@ -87,6 +87,9 @@
         top.appendChild($("div","title",app.business_name?app.full_name+" · "+app.business_name:app.full_name));
         const badge=$("span","chip",status(app.status));top.appendChild(badge);card.appendChild(top);
         card.appendChild($("div","meta",[app.email,app.phone,app.location,"Experience: "+safe(app.experience_years)+" years","Submitted: "+new Date(app.created_at).toLocaleString()].join(" · ")));
+        if(app.provider_package_code){
+          card.appendChild($("div","meta","Setup package: "+app.provider_package_code+" · One-off fee: KES "+Number(app.provider_setup_fee_amount||0).toLocaleString("en-KE")+" · Payment: "+String(app.provider_setup_payment_status||"awaiting_review").replace(/_/g," ")));
+        }
         if(app.details)card.appendChild($("p","meta",app.details));
         const appCats=cats.filter(x=>x.application_id===app.id);
         const categoryList=$("div","meta");
@@ -117,6 +120,16 @@
 
         const actions=$("div","actions");
         if(["new","reviewing","docs_requested"].includes(app.status)){
+          actions.appendChild(button("Preliminary approval & request setup fee",async()=>{
+            const pkg=String(app.provider_package_code||"").toUpperCase();
+            const amount=Number(app.provider_setup_fee_amount);
+            if(!["BASIC","PROFESSIONAL","BUSINESS"].includes(pkg)||!Number.isFinite(amount)||amount<=0){
+              notice("This application has no valid package/fee snapshot. Ask the applicant to resubmit after the package setup is corrected.","error");return;
+            }
+            if(!window.confirm("Preliminarily accept this application and request the one-off "+pkg+" setup fee of KES "+amount.toLocaleString("en-KE")+"? This does not activate the provider."))return;
+            await rpc("admin_preapprove_provider_application",{p_application_id:app.id,p_review_notes:"Preliminarily accepted; setup payment required before final approval."});
+            notice("Preliminary approval recorded. Applicant must complete setup payment before final approval.");await renderProviders(body);
+          }));
           actions.appendChild(button("Mark reviewing",async()=>{
             await rpc("admin_review_provider_application",{p_application_id:app.id,p_decision:"reviewing",p_review_notes:"Under administrator review"});
             notice("Application marked as reviewing.");await renderProviders(body);
