@@ -273,10 +273,16 @@ begin
     and a.partner_type = 'service_provider';
 
   if v_package = 'BASIC' then
-    select count(*) into v_existing
-    from public.partner_application_subservices s
-    where s.application_id = new.application_id
-      and (tg_op <> 'UPDATE' or s.subservice_id <> old.subservice_id);
+    if tg_op = 'UPDATE' then
+      select count(*) into v_existing
+      from public.partner_application_subservices s
+      where s.application_id = new.application_id
+        and s.subservice_id <> old.subservice_id;
+    else
+      select count(*) into v_existing
+      from public.partner_application_subservices s
+      where s.application_id = new.application_id;
+    end if;
 
     if v_existing >= 1 then
       raise exception 'The Basic setup package allows one service category only. Choose Professional or Business for multiple categories.';
