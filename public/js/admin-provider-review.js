@@ -57,14 +57,15 @@
     root.appendChild($("div","empty-state","Loading provider applications…"));
     try{
       const client=sb();
-      const [appsResult,partnersResult,catsResult,linksResult]=await Promise.all([
+      const [appsResult,partnersResult,catsResult,linksResult,paymentsResult]=await Promise.all([
         client.from("partner_applications").select("*").eq("partner_type","service_provider").order("created_at",{ascending:false}).limit(100),
         client.from("partners").select("*").eq("type","service_provider").order("created_at",{ascending:false}).limit(200),
         client.from("partner_application_subservices").select("application_id,subservice_id,service_subservices(id,subservice_code,subservice_name,category_group,requires_verification,required_documents)"),
-        client.from("partner_subservices").select("id,partner_id,application_id,subservice_id,status,review_notes,service_subservices(subservice_code,subservice_name,category_group,required_documents)")
+        client.from("partner_subservices").select("id,partner_id,application_id,subservice_id,status,review_notes,service_subservices(subservice_code,subservice_name,category_group,required_documents)"),
+        client.from("provider_setup_payments").select("id,application_id,amount,currency,payment_status,phone_number,account_reference,checkout_request_id,merchant_request_id,mpesa_receipt_number,paid_at,created_at").order("created_at",{ascending:false}).limit(300)
       ]);
-      for(const r of [appsResult,partnersResult,catsResult,linksResult])if(r.error)throw r.error;
-      const apps=appsResult.data||[],partners=partnersResult.data||[],cats=catsResult.data||[],links=linksResult.data||[];
+      for(const r of [appsResult,partnersResult,catsResult,linksResult,paymentsResult])if(r.error)throw r.error;
+      const apps=appsResult.data||[],partners=partnersResult.data||[],cats=catsResult.data||[],links=linksResult.data||[],payments=paymentsResult.data||[];
       const ids=apps.map(a=>a.id);
       let docs=[];
       if(ids.length){
@@ -89,6 +90,21 @@
         card.appendChild($("div","meta",[app.email,app.phone,app.location,"Experience: "+safe(app.experience_years)+" years","Submitted: "+new Date(app.created_at).toLocaleString()].join(" · ")));
         if(app.provider_package_code){
           card.appendChild($("div","meta","Setup package: "+app.provider_package_code+" · One-off fee: KES "+Number(app.provider_setup_fee_amount||0).toLocaleString("en-KE")+" · Payment: "+String(app.provider_setup_payment_status||"awaiting_review").replace(/_/g," ")));
+        }
+        const appPayments=payments.filter(p=>p.application_id===app.id);
+        if(appPayments.length){
+          const paymentHeading=$("h4","","Setup payment history ("+appPayments.length+")");card.appendChild(paymentHeading);
+          appPayments.forEach(payment=>{
+            const paymentRow=$("div","meta",[
+              "KES "+Number(payment.amount).toLocaleString("en-KE"),
+              status(payment.payment_status),
+              payment.mpesa_receipt_number?"Receipt "+payment.mpesa_receipt_number:null,
+              payment.account_reference?"Reference "+payment.account_reference:null,
+              payment.phone_number||null,
+              payment.paid_at?"Paid "+new Date(payment.paid_at).toLocaleString():null
+            ].filter(Boolean).join(" · "));
+            card.appendChild(paymentRow);
+          });
         }
         if(app.details)card.appendChild($("p","meta",app.details));
         const appCats=cats.filter(x=>x.application_id===app.id);
