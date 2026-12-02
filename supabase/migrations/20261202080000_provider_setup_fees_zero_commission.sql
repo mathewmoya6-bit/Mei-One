@@ -42,6 +42,12 @@ alter table public.partner_applications
  add column if not exists provider_setup_payment_status text not null default 'not_required';
 
 alter table public.partner_applications
+ drop constraint if exists partner_applications_status_check;
+alter table public.partner_applications
+ add constraint partner_applications_status_check
+ check (status in ('new','reviewing','docs_requested','awaiting_setup_payment','approved','rejected'));
+
+alter table public.partner_applications
  drop constraint if exists partner_applications_provider_package_code_fkey;
 alter table public.partner_applications
  add constraint partner_applications_provider_package_code_fkey
@@ -281,5 +287,84 @@ drop trigger if exists trg_enforce_zero_service_financial_commission on public.s
 create trigger trg_enforce_zero_service_financial_commission
  before insert or update on public.service_request_financials
  for each row execute function public.enforce_zero_service_financial_commission();
+
+ 
+-- Atomic finalization: only service-role callback code may execute this RPC.
+create or replace function public.finalize_provider_setup_payment(
+ p_checkout_request_id text,
+ p_receipt text,
+ p_verified_amount numeric,
+ p_merchant_request_id text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare v_payment public.provider_setup_payments%rowtype;
+begin
+ if p_checkout_request_id is null or length(trim(p_checkout_request_id))<5 then
+   raise exception 'Invalid checkout request reference';
+ end if;
+ if p_receipt is null or p_receipt !~ '^[A-Z0-9]{6,20}
+ then
+   raise exception 'Invalid M-Pesa receipt';
+ end if;
+ if p_verified_amount is null or p_verified_amount<=0 then
+   raise exception 'Invalid verified payment amount';
+ end if;
+
+ select * into v_payment
+ from public.provider_setup_payments
+ where checkout_request_id=p_checkout_request_id
+ for update;
+ if not found then raise exception 'Provider setup payment not found'; end if;
+
+ if v_payment.payment_status='paid' then
+   if v_payment.mpesa_receipt_number=p_receipt and v_payment.amount=p_verified_amount then
+     return jsonb_build_object('success',true,'code','ALREADY_FINALIZED','payment_id',v_payment.id);
+   end if;
+   raise exception 'Payment already finalized with different receipt or amount';
+ end if;
+
+ if v_payment.payment_status not in ('processing','pending') then
+   raise exception 'Payment is not eligible for finalization';
+ end if;
+ if v_payment.currency<>'KES' or v_payment.amount<>p_verified_amount then
+   raise exception 'Verified payment amount or currency mismatch';
+ end if;
+ if exists(select 1 from public.provider_setup_payments p
+           where p.mpesa_receipt_number=p_receipt and p.id<>v_payment.id) then
+   raise exception 'M-Pesa receipt has already been used';
+ end if;
+ if not exists (
+   select 1 from public.partner_applications a
+   where a.id=v_payment.application_id
+     and a.user_id=v_payment.user_id
+     and a.status='awaiting_setup_payment'
+     and a.provider_setup_fee_amount=v_payment.amount
+     and a.provider_package_code=v_payment.package_code
+ ) then
+   raise exception 'Provider application and payment do not match';
+ end if;
+
+ update public.provider_setup_payments
+ set payment_status='paid',
+     mpesa_receipt_number=p_receipt,
+     merchant_request_id=coalesce(nullif(p_merchant_request_id,''),merchant_request_id),
+     result_code='0',
+     result_description='Safaricom STK Query confirmed successful payment',
+     paid_at=now(),reconciled_at=now(),updated_at=now()
+ where id=v_payment.id;
+
+ update public.partner_applications
+ set provider_setup_payment_status='paid',updated_at=now()
+ where id=v_payment.application_id;
+
+ return jsonb_build_object('success',true,'code','PAYMENT_FINALIZED','payment_id',v_payment.id);
+end;
+$;
+
+revoke all on function public.finalize_provider_setup_payment(text,text,numeric,text) from public,anon,authenticated;
+grant execute on function public.finalize_provider_setup_payment(text,text,numeric,text) to service_role;
 
 commit;
