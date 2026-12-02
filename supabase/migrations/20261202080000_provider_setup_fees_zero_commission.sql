@@ -255,7 +255,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $function$
 declare
   v_package text;
   v_existing integer;
@@ -277,7 +277,7 @@ begin
   end if;
   return new;
 end;
-$;
+$function$;
 
 drop trigger if exists trg_guard_basic_provider_category_limit
   on public.partner_application_subservices;
