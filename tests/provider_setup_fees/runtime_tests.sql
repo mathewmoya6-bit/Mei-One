@@ -238,7 +238,7 @@ BEGIN
 END
 $rls$;
 
-SELECT set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+SELECT set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',false);
 DO $rls$
 DECLARE v_count integer;
 BEGIN
@@ -252,7 +252,7 @@ DO $rls$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.provider_setup_payments;
-  IF v_count <> 1 THEN RAISE EXCEPTION 'Administrator cannot review setup payment'; END IF;
+  IF v_count <> 2 THEN RAISE EXCEPTION 'Administrator cannot review all setup payments'; END IF;
 END
 $rls$;
 RESET ROLE;
