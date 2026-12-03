@@ -9,15 +9,18 @@ const ENV=(Deno.env.get("PROVIDER_SETUP_MPESA_ENVIRONMENT")??"").toLowerCase();
 const BASE=ENV==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 const clean=(x:unknown)=>typeof x==="string"?x.trim():"";
+const isRecord=(x:unknown):x is Record<string,unknown>=>typeof x==="object"&&x!==null&&!Array.isArray(x);
 function timestamp(){const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());const o:Record<string,string>={};for(const x of p)if(x.type!=="literal")o[x.type]=x.value;return o.year+o.month+o.day+o.hour+o.minute+o.second;}
-async function getJson(url:string,init:RequestInit){const r=await fetch(url,init);const t=await r.text();let j:any;try{j=JSON.parse(t)}catch{throw new Error("Invalid Safaricom response")};if(!r.ok)throw new Error("Safaricom HTTP "+r.status);return j;}
+async function getJson(url:string,init:RequestInit){const r=await fetch(url,init);const t=await r.text();let j:Record<string,unknown>;try{j=JSON.parse(t) as Record<string,unknown>}catch{throw new Error("Invalid Safaricom response")};if(!r.ok)throw new Error("Safaricom HTTP "+r.status);return j;}
 async function accessToken(){const r=await getJson(BASE+"/oauth/v1/generate?grant_type=client_credentials",{headers:{Authorization:"Basic "+btoa(KEY+":"+SECRET)}});if(!r.access_token)throw new Error("Daraja token unavailable");return r.access_token;}
-function metadata(items:any[],name:string){const matches=Array.isArray(items)?items.filter(x=>x?.Name===name):[];return matches.length===1?matches[0].Value:undefined;}
+function metadata(items:unknown,name:string):unknown{const matches=Array.isArray(items)?items.filter((x:unknown)=>isRecord(x)&&x.Name===name):[];return matches.length===1&&isRecord(matches[0])?matches[0].Value:undefined;}
 Deno.serve(async req=>{
  if(req.method!=="POST")return json({ResultCode:1,ResultDesc:"Method not allowed"},405);
  try{
   if(!URL||!SERVICE||!KEY||!SECRET||!PASSKEY||SHORTCODE!=="4095377"||!["production","sandbox"].includes(ENV))throw new Error("Callback configuration incomplete");
-  const payload=await req.json();const callback=payload?.Body?.stkCallback;if(!callback||typeof callback!=="object")return json({ResultCode:1,ResultDesc:"Invalid callback"},400);
+  const payload=await req.json();
+  if(!isRecord(payload)||!isRecord(payload.Body)||!isRecord(payload.Body.stkCallback))return json({ResultCode:1,ResultDesc:"Invalid callback"},400);
+  const callback=payload.Body.stkCallback;
   const checkout=clean(callback.CheckoutRequestID),merchant=clean(callback.MerchantRequestID),code=Number(callback.ResultCode);
   if(checkout.length<5||checkout.length>128||!Number.isInteger(code))return json({ResultCode:1,ResultDesc:"Invalid checkout callback"},400);
   const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -50,7 +53,7 @@ Deno.serve(async req=>{
   if(clean(query.CheckoutRequestID)!==checkout||String(query.ResponseCode)!=="0"||String(query.ResultCode)!=="0")throw new Error("Safaricom STK Query has not confirmed success");
   if(query.MerchantRequestID&&clean(query.MerchantRequestID)!==merchant)throw new Error("Safaricom STK Query merchant reference mismatch");
   const {data:result,error:finalError}=await admin.rpc("finalize_provider_setup_payment",{p_checkout_request_id:checkout,p_receipt:receipt,p_verified_amount:amount,p_merchant_request_id:merchant});
-  if(finalError)throw finalError;if(!result?.success)throw new Error("Atomic provider setup payment finalization failed");
+  if(finalError)throw finalError;if(!isRecord(result)||result.success!==true)throw new Error("Atomic provider setup payment finalization failed");
   const {error:payloadError}=await admin.from("provider_setup_payments").update({callback_payload:payload}).eq("id",payment.id);
   if(payloadError)throw payloadError;
   return json({ResultCode:0,ResultDesc:"Acknowledged"});
