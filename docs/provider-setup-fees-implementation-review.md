@@ -103,3 +103,12 @@ Follow-up corrections staged in this PR:
 Read-only verification confirmed the legacy provider profile guard prevents non-admin users from changing provider status/type, and the existing final-approval RPC is still protected by the application-level verified-payment trigger.
 
 Still not verified: execution against a full disposable Supabase schema, Deno lint, live Supabase RLS/advisors, Safaricom sandbox tests, and browser end-to-end tests. Deno type-check, frontend JavaScript syntax, SQL parsing, and PostgreSQL 17 migration/runtime/RLS fixture tests passed in [GitHub Actions run #27](https://github.com/mathewmoya6-bit/Mei-One/actions/runs/47103290386). A Vercel preview for commit `73b2dc263d7b94a130913e30fe340472a18a213d` is READY at https://mei-rl7ypqoks-mathewmoya6-2641s-projects.vercel.app. No production schema, data, secrets, Edge Functions, or production deployment were changed.
+
+
+## Credential isolation and lint follow-up — 3 December 2026
+
+- Provider setup STK and callback now read only the dedicated `PROVIDER_SETUP_MPESA_*` secret namespace. They do not fall back to shared marketplace `MPESA_*` credentials.
+- The provider callback URL remains separately configured. Marketplace callback configuration is unchanged.
+- The first Deno lint run (#35) exposed explicit `any` types in both payment handlers. These were replaced with guarded `unknown`/record types and a typed Supabase client reference.
+- The corrected lint has not yet been verified by a passing workflow run.
+- No provider secrets were configured or inspected, and no functions were deployed. Set dedicated provider secrets in Supabase before deployment; use sandbox credentials for sandbox tests. Keep marketplace secrets untouched.
