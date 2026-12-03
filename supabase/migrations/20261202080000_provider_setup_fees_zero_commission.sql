@@ -187,7 +187,9 @@ begin
  end if;
  return new;
 end;
-$$;
+$;
+
+revoke all on function public.guard_provider_setup_application_updates() from public, anon, authenticated;
 
 drop trigger if exists trg_guard_provider_setup_application_updates on public.partner_applications;
 create trigger trg_guard_provider_setup_application_updates
@@ -292,6 +294,8 @@ begin
 end;
 $function$;
 
+revoke all on function public.guard_basic_provider_category_limit() from public, anon, authenticated;
+
 drop trigger if exists trg_guard_basic_provider_category_limit
   on public.partner_application_subservices;
 create trigger trg_guard_basic_provider_category_limit
@@ -371,7 +375,9 @@ begin
  end if;
  return new;
 end;
-$$;
+$;
+
+revoke all on function public.guard_provider_activation_payment() from public, anon, authenticated;
 
 drop trigger if exists trg_guard_provider_activation_payment on public.partner_applications;
 create trigger trg_guard_provider_activation_payment
@@ -415,7 +421,9 @@ begin
  end if;
  return new;
 end;
-$$;
+$;
+
+revoke all on function public.guard_partner_setup_payment() from public, anon, authenticated;
 
 drop trigger if exists trg_guard_partner_setup_payment on public.partners;
 create trigger trg_guard_partner_setup_payment
