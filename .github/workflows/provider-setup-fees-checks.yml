@@ -1,0 +1,65 @@
+name: Provider setup fee validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/provider-setup-mpesa-*/**"
+      - "supabase/migrations/*provider_setup_fees*"
+      - "public/js/provider-apply.js"
+      - "public/js/admin-provider-review.js"
+      - "public/js/admin-extra.js"
+      - ".github/workflows/provider-setup-fees-checks.yml"
+  push:
+    branches: [feat/provider-setup-fees-implementation]
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    name: Type, JavaScript and SQL syntax checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Type-check provider payment Edge Functions
+        run: |
+          deno check --no-lock supabase/functions/provider-setup-mpesa-stkpush/index.ts
+          deno check --no-lock supabase/functions/provider-setup-mpesa-callback/index.ts
+
+      - name: Check provider frontend JavaScript syntax
+        run: |
+          node --check public/js/provider-apply.js
+          node --check public/js/admin-provider-review.js
+          node --check public/js/admin-extra.js
+
+      - name: Parse provider setup migration SQL
+        run: |
+          python -m pip install --disable-pip-version-check pglast
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+
+          migration = Path("supabase/migrations/20261202080000_provider_setup_fees_zero_commission.sql")
+          statements = parse_sql(migration.read_text(encoding="utf-8"))
+          if not statements:
+              raise SystemExit("Migration contains no SQL statements")
+          print(f"Parsed {len(statements)} top-level SQL statements successfully.")
+          PY
