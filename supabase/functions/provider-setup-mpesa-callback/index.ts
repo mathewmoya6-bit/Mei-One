@@ -44,7 +44,8 @@ Deno.serve(async req=>{
    }
    return json({ResultCode:0,ResultDesc:"Acknowledged"});
   }
-  const items=callback.CallbackMetadata?.Item||[];
+  const callbackMetadata=isRecord(callback.CallbackMetadata)?callback.CallbackMetadata:{};
+  const items=callbackMetadata.Item??[];
   const amount=Number(metadata(items,"Amount"));
   const receipt=clean(metadata(items,"MpesaReceiptNumber")).toUpperCase();
   if(!Number.isInteger(amount)||!receipt||!/^[A-Z0-9]{6,20}$/.test(receipt))throw new Error("Callback amount or receipt is invalid");
