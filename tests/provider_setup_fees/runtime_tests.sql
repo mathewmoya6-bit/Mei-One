@@ -169,3 +169,75 @@ END
 $test$;
 
 SELECT 'Provider setup fee database runtime tests passed' AS result;
+
+-- RLS isolation: applicants see only their own payment; admins can review payments.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+DO $rls$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.provider_setup_payments;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Applicant cannot read their own setup payment'; END IF;
+END
+$rls$;
+
+SELECT set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+DO $rls$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.provider_setup_payments;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Applicant can read another user setup payment'; END IF;
+END
+$rls$;
+
+SELECT set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000001',false);
+DO $rls$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.provider_setup_payments;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Administrator cannot review setup payment'; END IF;
+END
+$rls$;
+RESET ROLE;
+
+-- Public package catalogue is readable; payment records and privileged RPCs are not public.
+SET ROLE anon;
+DO $rls$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.provider_setup_packages;
+  IF v_count <> 3 THEN RAISE EXCEPTION 'Public package catalogue is not readable'; END IF;
+END
+$rls$;
+RESET ROLE;
+
+DO $privileges$
+BEGIN
+  IF has_table_privilege('anon','public.provider_setup_payments','SELECT') THEN
+    RAISE EXCEPTION 'Anonymous users have payment ledger access';
+  END IF;
+  IF has_table_privilege('authenticated','public.provider_setup_payments','INSERT') THEN
+    RAISE EXCEPTION 'Authenticated users can directly insert payment ledger rows';
+  END IF;
+  IF has_function_privilege('anon','public.guard_basic_provider_category_limit()','EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous users can execute a SECURITY DEFINER trigger function';
+  END IF;
+  IF has_function_privilege('authenticated','public.guard_provider_setup_application_updates()','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users can execute an application guard trigger function';
+  END IF;
+  IF has_function_privilege('anon','public.admin_preapprove_provider_application(uuid,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous users can preliminarily approve applications';
+  END IF;
+  IF NOT has_function_privilege('authenticated','public.admin_preapprove_provider_application(uuid,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated admin RPC grant is missing';
+  END IF;
+  IF has_function_privilege('authenticated','public.finalize_provider_setup_payment(text,text,numeric,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users can directly finalize setup payments';
+  END IF;
+  IF NOT has_function_privilege('service_role','public.finalize_provider_setup_payment(text,text,numeric,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Service-role finalizer grant is missing';
+  END IF;
+END
+$privileges$;
+
+SELECT 'Provider setup fee RLS and privilege tests passed' AS result;
