@@ -20,6 +20,19 @@
   let categories = [];
   let busy = false;
 
+  // Do not let a package change strand an application with more categories
+  // than its database-enforced package limit.
+  const packageSelect = $("providerPackage");
+  packageSelect.addEventListener("change", () => {
+    if (packageSelect.value === "BASIC" && selected.size > 1) {
+      packageSelect.value = "PROFESSIONAL";
+      notify(
+        "Basic includes one service category. Keep Professional or choose Business to list multiple categories.",
+        "error"
+      );
+    }
+  });
+
   const DOC_LABELS = {
     identity_document: "National ID or passport",
     trade_or_epra_certificate: "Trade / EPRA certificate",
@@ -279,6 +292,9 @@
       const packageCode = $("providerPackage").value;
       if (!["BASIC","PROFESSIONAL","BUSINESS"].includes(packageCode)) {
         throw new Error("Choose a valid provider setup package.");
+      }
+      if (packageCode === "BASIC" && selected.size > 1) {
+        throw new Error("Basic includes one service category. Choose Professional or Business for multiple categories.");
       }
 
       const {data:app,error:appError} = await sb.from("partner_applications").insert({
