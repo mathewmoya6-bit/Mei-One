@@ -187,7 +187,7 @@ begin
  end if;
  return new;
 end;
-$;
+$$;
 
 revoke all on function public.guard_provider_setup_application_updates() from public, anon, authenticated;
 
@@ -375,7 +375,7 @@ begin
  end if;
  return new;
 end;
-$;
+$$;
 
 revoke all on function public.guard_provider_activation_payment() from public, anon, authenticated;
 
@@ -421,7 +421,7 @@ begin
  end if;
  return new;
 end;
-$;
+$$;
 
 revoke all on function public.guard_partner_setup_payment() from public, anon, authenticated;
 
