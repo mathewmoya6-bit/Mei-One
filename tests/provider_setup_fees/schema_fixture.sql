@@ -132,3 +132,5 @@ INSERT INTO public.service_request_financials(
   '10000000-0000-4000-8000-000000000001',
   100, 0.15, 15, 85, 85, 'FINALIZED'
 );
+
+GRANT SELECT ON public.admin_users TO authenticated;
