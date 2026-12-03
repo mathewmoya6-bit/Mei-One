@@ -20,6 +20,19 @@ jobs:
   source-validation:
     name: Type, JavaScript and SQL syntax checks
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mei_one_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mei_one_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -63,3 +76,14 @@ jobs:
               raise SystemExit("Migration contains no SQL statements")
           print(f"Parsed {len(statements)} top-level SQL statements successfully.")
           PY
+
+      - name: Execute migration and behavior tests in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mei_one_test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -f tests/provider_setup_fees/schema_fixture.sql \
+            -f supabase/migrations/20261202080000_provider_setup_fees_zero_commission.sql \
+            -f tests/provider_setup_fees/runtime_tests.sql
