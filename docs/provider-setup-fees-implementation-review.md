@@ -52,7 +52,7 @@ The new callback URL is deliberately separate from the marketplace callback URL.
 ## Validation status
 - Source files and existing database definitions were inspected before writing the branch.
 - GitHub read-back confirmed all staged files and the new callback JWT setting.
-- Not yet run: SQL migration on a disposable database, Deno type-check/lint, browser journey tests, Safaricom sandbox STK tests, duplicate callback/reconciliation tests, RLS tests, or full end-to-end tests.
+- GitHub Actions validation run #1 passed on commit `51214dc6970750145cf5be0306cbb2b216d4fc7a`: Deno type-check for both provider payment Edge Functions, Node syntax checks for the provider/admin JavaScript, and PostgreSQL SQL parsing of the migration. This is source validation, not a database migration/runtime test.
 - No secrets were read or changed; no Supabase migration was applied; no Edge Function deployed; no Vercel production deployment made.
 - The migration preserves finalized financial rows by not updating the financial ledger; new and recalculated rows are forced to 0% service commission. Existing service catalogue commission columns are set to zero when the migration is applied.
 - Marketplace payment logic and marketplace supplier margins remain out of scope and unchanged.
@@ -60,7 +60,7 @@ The new callback URL is deliberately separate from the marketplace callback URL.
 ## Review checklist before merge/deploy
 1. Apply the migration to a disposable Supabase project or local database and resolve any SQL errors.
 2. Run Supabase security/performance advisors and verify the new RLS policies.
-3. Run Deno checks for both Edge Functions.
+3. Deno type-check has passed in GitHub Actions; run Deno lint and retain the CI check on subsequent commits.
 4. Test successful, failed, cancelled, timeout, duplicate callback, amount mismatch, receipt reuse, retry and callback-retry paths using Safaricom sandbox.
 5. Test applicant isolation, admin preliminary review, payment, final approval, category verification and public listing.
 6. Confirm all new service financial calculations are zero commission and finalized historical records are byte-for-byte unchanged.
@@ -79,7 +79,7 @@ The Basic package limit is now enforced in both the application UI and the datab
 
 Static source checks on the latest branch confirmed balanced SQL function delimiters, the Basic limit guards, package amounts, preliminary-review and final-payment guards, zero commission, callback merchant/checkout reference checks, STK Query reconciliation, and the dedicated callback JWT configuration.
 
-These checks are source-level only. No PostgreSQL parser/runtime, Deno typecheck, browser automation, or Safaricom sandbox test has been run. No production migration or Edge Function deployment was performed.
+These checks are source-level only. The GitHub Actions workflow now runs Deno type-check, Node JavaScript syntax checks, and PostgreSQL SQL parsing. No PostgreSQL migration/runtime test, browser automation, RLS runtime test, or Safaricom sandbox test has been run. No production migration or Edge Function deployment was performed.
 
 ## Follow-up source/schema review — 2 December 2026
 
@@ -101,4 +101,4 @@ Follow-up corrections staged in this PR:
 
 Read-only verification confirmed the legacy provider profile guard prevents non-admin users from changing provider status/type, and the existing final-approval RPC is still protected by the application-level verified-payment trigger.
 
-Still not verified: execution of the migration on a disposable PostgreSQL/Supabase database, Deno type-check/lint, live RLS behavior for the new objects, Safaricom sandbox tests, and browser end-to-end tests. No production schema, data, secrets, Edge Functions, or Vercel deployment were changed.
+Still not verified: execution of the migration on a disposable PostgreSQL/Supabase database, Deno lint, live RLS behavior for the new objects, Safaricom sandbox tests, and browser end-to-end tests. Deno type-check, frontend JavaScript syntax, and SQL parser checks passed in [GitHub Actions run #1](https://github.com/mathewmoya6-bit/Mei-One/actions/runs/47101011304). No production schema, data, secrets, Edge Functions, or Vercel deployment were changed.
