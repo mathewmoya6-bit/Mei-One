@@ -53,6 +53,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Lint provider payment Edge Functions
+        run: |
+          deno lint supabase/functions/provider-setup-mpesa-stkpush/index.ts
+          deno lint supabase/functions/provider-setup-mpesa-callback/index.ts
+
       - name: Type-check provider payment Edge Functions
         run: |
           deno check --no-lock supabase/functions/provider-setup-mpesa-stkpush/index.ts
