@@ -76,6 +76,7 @@ The Basic package limit is now enforced in both the application UI and the datab
 - The trigger locks the parent application row while checking the category count, serializing concurrent category additions for the same application.
 - The trigger handles INSERT and UPDATE separately so it never reads the unassigned OLD record during INSERT.
 - The package snapshot trigger also rejects changing an existing multi-category application to BASIC.
+- Execution privileges are explicitly revoked from `PUBLIC`, `anon`, and `authenticated` on all new `SECURITY DEFINER` trigger functions; only the intended authenticated admin RPC and service-role finalizer retain explicit execution grants.
 
 Static source checks on the latest branch confirmed balanced SQL function delimiters, the Basic limit guards, package amounts, preliminary-review and final-payment guards, zero commission, callback merchant/checkout reference checks, STK Query reconciliation, and the dedicated callback JWT configuration.
 
