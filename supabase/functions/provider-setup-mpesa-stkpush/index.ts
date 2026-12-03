@@ -17,10 +17,10 @@ const json=(body:unknown,status=200,origin="")=>new Response(JSON.stringify(body
 const clean=(x:unknown)=>typeof x==="string"?x.trim():"";
 function phone(raw:unknown){let s=clean(raw).replace(/[\s()+-]/g,"");if(s.startsWith("0"))s="254"+s.slice(1);else if(s.startsWith("7")||s.startsWith("1"))s="254"+s;return /^254[17]\d{8}$/.test(s)?s:null;}
 function timestamp(){const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());const o:Record<string,string>={};for(const x of p)if(x.type!=="literal")o[x.type]=x.value;return o.year+o.month+o.day+o.hour+o.minute+o.second;}
-async function jsonFetch(url:string,init:RequestInit){const r=await fetch(url,init);const t=await r.text();let j:any;try{j=JSON.parse(t)}catch{throw new Error("Safaricom returned invalid JSON")};if(!r.ok)throw new Error("Safaricom HTTP "+r.status);return j;}
+async function jsonFetch(url:string,init:RequestInit){const r=await fetch(url,init);const t=await r.text();let j:Record<string,unknown>;try{j=JSON.parse(t) as Record<string,unknown>}catch{throw new Error("Safaricom returned invalid JSON")};if(!r.ok)throw new Error("Safaricom HTTP "+r.status);return j;}
 async function token(){const r=await jsonFetch(BASE+"/oauth/v1/generate?grant_type=client_credentials",{headers:{Authorization:"Basic "+btoa(KEY+":"+SECRET),Accept:"application/json"}});if(!r.access_token)throw new Error("Daraja access token missing");return r.access_token;}
 Deno.serve(async req=>{
- let adminClient:any=null;
+ let adminClient:ReturnType<typeof createClient>|null=null;
  let setupPaymentId:string|null=null;
  let applicationId:string|null=null;
  let stkRequestStarted=false;
