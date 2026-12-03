@@ -9,6 +9,7 @@ on:
       - "public/js/provider-apply.js"
       - "public/js/admin-provider-review.js"
       - "public/js/admin-extra.js"
+      - "tests/provider_setup_fees/**"
       - ".github/workflows/provider-setup-fees-checks.yml"
   push:
     branches: [feat/provider-setup-fees-implementation]
