@@ -1,11 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const URL=Deno.env.get("SUPABASE_URL")??"";
 const SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
-const KEY=Deno.env.get("MPESA_CONSUMER_KEY")??"";
-const SECRET=Deno.env.get("MPESA_CONSUMER_SECRET")??"";
-const PASSKEY=Deno.env.get("MPESA_PASSKEY")??"";
-const SHORTCODE=Deno.env.get("MPESA_SHORTCODE")??"";
-const ENV=(Deno.env.get("MPESA_ENVIRONMENT")??"").toLowerCase();
+const KEY=Deno.env.get("PROVIDER_SETUP_MPESA_CONSUMER_KEY")??"";
+const SECRET=Deno.env.get("PROVIDER_SETUP_MPESA_CONSUMER_SECRET")??"";
+const PASSKEY=Deno.env.get("PROVIDER_SETUP_MPESA_PASSKEY")??"";
+const SHORTCODE=Deno.env.get("PROVIDER_SETUP_MPESA_SHORTCODE")??"";
+const ENV=(Deno.env.get("PROVIDER_SETUP_MPESA_ENVIRONMENT")??"").toLowerCase();
 const BASE=ENV==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 const clean=(x:unknown)=>typeof x==="string"?x.trim():"";
