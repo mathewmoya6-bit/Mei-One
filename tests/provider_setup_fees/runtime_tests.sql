@@ -33,6 +33,10 @@ BEGIN
   SELECT provider_setup_fee_amount INTO v_amount
   FROM public.partner_applications WHERE id=v_basic_app;
   IF v_amount <> 100 THEN RAISE EXCEPTION 'Basic fee snapshot mismatch: %',v_amount; END IF;
+  IF (SELECT amount_kes FROM public.provider_setup_packages WHERE code='PROFESSIONAL') <> 1500
+     OR (SELECT amount_kes FROM public.provider_setup_packages WHERE code='BUSINESS') <> 2500 THEN
+    RAISE EXCEPTION 'Professional or Business setup package amount mismatch';
+  END IF;
 
   INSERT INTO public.partner_application_subservices(application_id,subservice_id)
   VALUES (v_basic_app,'60000000-0000-4000-8000-000000000001');
@@ -132,6 +136,59 @@ BEGIN
     END IF;
   END;
   IF NOT v_blocked THEN RAISE EXCEPTION 'Unpaid application was finally approved'; END IF;
+  -- The legacy partner-status route must not bypass the paid-setup gate.
+  v_blocked := false;
+  BEGIN
+    INSERT INTO public.partners(user_id,type,status)
+    VALUES ('30000000-0000-4000-8000-000000000002','service_provider','approved');
+  EXCEPTION WHEN OTHERS THEN
+    IF position('Verified provider setup payment is required before approving a service-provider profile' IN SQLERRM) > 0 THEN
+      v_blocked := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Legacy partner approval route bypassed setup payment'; END IF;
+
+  -- Amount mismatch must not finalize an active setup payment.
+  INSERT INTO public.provider_setup_payments(
+    application_id,user_id,package_code,amount,currency,payment_status,
+    account_reference,checkout_request_id,merchant_request_id
+  ) VALUES (
+    v_unpaid_app,'30000000-0000-4000-8000-000000000002','BASIC',100,'KES','processing',
+    'PSET-CI-0002','ws_CO_CI0000000002','MRQ_CI0000000002'
+  );
+  v_blocked := false;
+  BEGIN
+    PERFORM public.finalize_provider_setup_payment(
+      'ws_CO_CI0000000002','CI12345679',99,'MRQ_CI0000000002'
+    );
+  EXCEPTION WHEN OTHERS THEN
+    IF position('Verified payment amount or currency mismatch' IN SQLERRM) > 0 THEN
+      v_blocked := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Payment amount mismatch was not rejected'; END IF;
+  IF (SELECT payment_status FROM public.provider_setup_payments WHERE checkout_request_id='ws_CO_CI0000000002') <> 'processing' THEN
+    RAISE EXCEPTION 'Mismatched payment attempt changed state';
+  END IF;
+
+  -- Merchant reference mismatch must not alter an already paid ledger row.
+  v_blocked := false;
+  BEGIN
+    PERFORM public.finalize_provider_setup_payment(
+      'ws_CO_CI0000000001','CI12345678',100,'WRONG_MERCHANT_REFERENCE'
+    );
+  EXCEPTION WHEN OTHERS THEN
+    IF position('Merchant request ID mismatch' IN SQLERRM) > 0 THEN
+      v_blocked := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Merchant reference mismatch was not rejected'; END IF;
 
   -- New service catalogue writes and new financial calculations use 0% commission.
   INSERT INTO public.services(commission_pct) VALUES (15) RETURNING commission_pct INTO v_commission;
