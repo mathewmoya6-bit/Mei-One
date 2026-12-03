@@ -38,16 +38,16 @@ Existing project secrets must be checked before deployment; never paste secret v
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `MPESA_CONSUMER_KEY`
-- `MPESA_CONSUMER_SECRET`
-- `MPESA_PASSKEY`
-- `MPESA_SHORTCODE=4095377`
-- `MPESA_ENVIRONMENT=production` (or sandbox for non-production testing)
-- `MPESA_TRANSACTION_TYPE=CustomerPayBillOnline` (the STK function defaults to this PayBill type)
+- `PROVIDER_SETUP_MPESA_CONSUMER_KEY`
+- `PROVIDER_SETUP_MPESA_CONSUMER_SECRET`
+- `PROVIDER_SETUP_MPESA_PASSKEY`
+- `PROVIDER_SETUP_MPESA_SHORTCODE=4095377`
+- `PROVIDER_SETUP_MPESA_ENVIRONMENT=sandbox` for isolated sandbox tests; set to `production` only during the approved live cutover.
+- `PROVIDER_SETUP_MPESA_TRANSACTION_TYPE=CustomerPayBillOnline`
 - `PROVIDER_SETUP_MPESA_CALLBACK_URL=https://<project-ref>.supabase.co/functions/v1/provider-setup-mpesa-callback`
 - `ALLOWED_ORIGINS` must include `https://mei-one.com`
 
-The new callback URL is deliberately separate from the marketplace callback URL. Do not overwrite `MPESA_CALLBACK_URL` used by marketplace checkout.
+Provider setup now reads only the dedicated `PROVIDER_SETUP_MPESA_*` credential namespace. It does not fall back to shared `MPESA_*` credentials. The provider callback URL is also separate. Do not overwrite marketplace `MPESA_*` credentials or `MPESA_CALLBACK_URL`. Configure provider credentials as separate Supabase Edge Function secrets before deployment; never copy production credentials into sandbox or vice versa.
 
 ## Validation status
 - Source files and existing database definitions were inspected before writing the branch.
