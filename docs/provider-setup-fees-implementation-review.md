@@ -58,9 +58,9 @@ The new callback URL is deliberately separate from the marketplace callback URL.
 - Marketplace payment logic and marketplace supplier margins remain out of scope and unchanged.
 
 ## Review checklist before merge/deploy
-1. Apply the migration to a disposable Supabase project or local database and resolve any SQL errors.
-2. Run Supabase security/performance advisors and verify the new RLS policies.
-3. Deno type-check has passed in GitHub Actions; run Deno lint and retain the CI check on subsequent commits.
+1. The migration and core behavior tests passed against a disposable PostgreSQL 17 fixture in CI. Before production, still validate against a full disposable Supabase schema or equivalent full-schema clone.
+2. Disposable-database RLS and privilege tests passed. Run Supabase security/performance advisors and verify RLS against the full Supabase schema before release.
+3. Deno type-check has passed in GitHub Actions; Deno lint remains outstanding.
 4. Test successful, failed, cancelled, timeout, duplicate callback, amount mismatch, receipt reuse, retry and callback-retry paths using Safaricom sandbox.
 5. Test applicant isolation, admin preliminary review, payment, final approval, category verification and public listing.
 6. Confirm all new service financial calculations are zero commission and finalized historical records are byte-for-byte unchanged.
@@ -80,7 +80,7 @@ The Basic package limit is now enforced in both the application UI and the datab
 
 Static source checks on the latest branch confirmed balanced SQL function delimiters, the Basic limit guards, package amounts, preliminary-review and final-payment guards, zero commission, callback merchant/checkout reference checks, STK Query reconciliation, and the dedicated callback JWT configuration.
 
-These checks are source-level only. The GitHub Actions workflow now runs Deno type-check, Node JavaScript syntax checks, and PostgreSQL SQL parsing. No PostgreSQL migration/runtime test, browser automation, RLS runtime test, or Safaricom sandbox test has been run. No production migration or Edge Function deployment was performed.
+GitHub Actions run #27 passed Deno type-check, Node JavaScript syntax checks, PostgreSQL SQL parsing, and the migration plus runtime/RLS tests against a disposable PostgreSQL 17 fixture. The tests cover package prices, Basic category limit and downgrade guard, preliminary review, payment finalization/idempotency, amount and merchant mismatch rejection, final activation gates including the legacy partner route, zero commission, preservation of a finalized historical row, applicant/admin RLS, public package visibility, and RPC privileges. This fixture is not a full production schema clone. Browser automation, live Supabase RLS/advisors, and Safaricom sandbox tests remain outstanding. No production migration or Edge Function deployment was performed.
 
 ## Follow-up source/schema review — 2 December 2026
 
@@ -102,4 +102,4 @@ Follow-up corrections staged in this PR:
 
 Read-only verification confirmed the legacy provider profile guard prevents non-admin users from changing provider status/type, and the existing final-approval RPC is still protected by the application-level verified-payment trigger.
 
-Still not verified: execution of the migration on a disposable PostgreSQL/Supabase database, Deno lint, live RLS behavior for the new objects, Safaricom sandbox tests, and browser end-to-end tests. Deno type-check, frontend JavaScript syntax, and SQL parser checks passed in [GitHub Actions run #1](https://github.com/mathewmoya6-bit/Mei-One/actions/runs/47101011304). No production schema, data, secrets, Edge Functions, or Vercel deployment were changed.
+Still not verified: execution against a full disposable Supabase schema, Deno lint, live Supabase RLS/advisors, Safaricom sandbox tests, and browser end-to-end tests. Deno type-check, frontend JavaScript syntax, SQL parsing, and PostgreSQL 17 migration/runtime/RLS fixture tests passed in [GitHub Actions run #27](https://github.com/mathewmoya6-bit/Mei-One/actions/runs/47103290386). A Vercel preview for commit `73b2dc263d7b94a130913e30fe340472a18a213d` is READY at https://mei-rl7ypqoks-mathewmoya6-2641s-projects.vercel.app. No production schema, data, secrets, Edge Functions, or production deployment were changed.
