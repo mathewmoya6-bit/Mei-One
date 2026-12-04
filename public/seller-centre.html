@@ -445,6 +445,61 @@
         <p id="shopLocation" class="seller-muted"></p>
         <p id="shopType" class="seller-muted"></p>
         <p id="shopApprovalMessage" class="seller-muted"></p>
+
+        <div class="seller-toolbar" style="margin-top:18px">
+          <h2>Storefront profile</h2>
+          <span class="seller-muted">Public shop details</span>
+        </div>
+        <form id="shopProfileForm">
+          <div class="seller-form-grid">
+            <div class="seller-field">
+              <label for="shopProfileName">Public store name *</label>
+              <input id="shopProfileName" maxlength="120" required>
+            </div>
+            <div class="seller-field">
+              <label for="shopProfileEmail">Store contact email *</label>
+              <input id="shopProfileEmail" type="email" maxlength="254" required>
+            </div>
+            <div class="seller-field">
+              <label for="shopProfilePhone">Store phone</label>
+              <input id="shopProfilePhone" type="tel" maxlength="30">
+            </div>
+            <div class="seller-field">
+              <label for="shopProfileCounty">County</label>
+              <input id="shopProfileCounty" maxlength="100">
+            </div>
+            <div class="seller-field">
+              <label for="shopProfileTown">Town</label>
+              <input id="shopProfileTown" maxlength="100">
+            </div>
+            <div class="seller-field">
+              <label for="shopProfileAddress">Physical address</label>
+              <input id="shopProfileAddress" maxlength="250" placeholder="Building, street or collection point">
+            </div>
+            <div class="seller-field">
+              <label for="shopDeliveryMethod">Delivery method</label>
+              <select id="shopDeliveryMethod">
+                <option value="">Not yet specified</option>
+                <option value="seller_delivery">Seller delivery</option>
+                <option value="customer_collection">Customer collection</option>
+                <option value="third_party_courier">Third-party courier</option>
+                <option value="arranged_per_order">Arranged per order</option>
+              </select>
+            </div>
+            <div class="seller-field">
+              <label for="shopDeliveryAreas">Delivery areas</label>
+              <input id="shopDeliveryAreas" maxlength="500" placeholder="e.g. Nairobi, Kiambu, nationwide">
+            </div>
+            <div class="seller-field full">
+              <label for="shopProfileDescription">Store description</label>
+              <textarea id="shopProfileDescription" maxlength="2000" placeholder="Describe the store and the departments it serves."></textarea>
+            </div>
+          </div>
+          <div class="seller-form-actions">
+            <button type="submit" class="seller-button" id="saveShopProfileButton">Save storefront profile</button>
+          </div>
+          <p class="seller-muted">Your legal business remains Mei Press Enterprises. Public store name and profile details are managed here. Only enter delivery promises and areas that you can actually support.</p>
+        </form>
       </div>
 
       <div id="noShop" class="seller-empty seller-hidden">
@@ -559,9 +614,12 @@
             <label for="productCategory">Category *</label>
             <select id="productCategory" name="category" required>
               <option value="">Select category</option>
-              <option value="Building materials">Building materials</option>
-              <option value="Hardware">Hardware</option>
+              <option value="Building & Construction">Building &amp; Construction</option>
+              <option value="Electrical">Electrical</option>
               <option value="Electronics">Electronics</option>
+              <option value="Bookshop">Bookshop</option>
+              <option value="Building materials">Building materials (legacy)</option>
+              <option value="Hardware">Hardware (legacy)</option>
               <option value="Fashion">Fashion</option>
               <option value="Home">Home</option>
               <option value="Stationery">Stationery</option>
