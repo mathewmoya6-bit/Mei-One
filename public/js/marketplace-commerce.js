@@ -30,13 +30,24 @@
 
   const $ = (id) => document.getElementById(id);
 
+  const departmentFilters = {
+    "building-construction": "building|hardware",
+    "electrical": "electrical",
+    "electronics": "electronics",
+    "bookshop": "bookshop|stationery"
+  };
+
+  const requestedDepartment = new URLSearchParams(window.location.search)
+    .get("department") || "";
+
   const state = {
     products: [],
     shops: [],
     images: {},
     wholesalePrices: {},
     cart: loadCart(),
-    category: "",
+    category: departmentFilters[requestedDepartment] || "",
+    department: departmentFilters[requestedDepartment] ? requestedDepartment : "",
     search: "",
     sort: "newest",
     loading: false
@@ -353,13 +364,15 @@
     let products = [...state.products];
 
     if (state.category) {
-      const selected = state.category.toLowerCase();
+      const selectedTerms = state.category
+        .split("|")
+        .map(term => term.trim().toLowerCase())
+        .filter(Boolean);
 
-      products = products.filter(product =>
-        String(product.category || "")
-          .toLowerCase()
-          .includes(selected)
-      );
+      products = products.filter(product => {
+        const category = String(product.category || "").toLowerCase();
+        return selectedTerms.some(term => category.includes(term));
+      });
     }
 
     if (state.search) {
@@ -898,12 +911,18 @@
       if (!button) return;
 
       state.category = button.dataset.category || "";
+      state.department = button.dataset.department || "";
+
+      const url = new URL(window.location.href);
+      if (state.department) {
+        url.searchParams.set("department", state.department);
+      } else {
+        url.searchParams.delete("department");
+      }
+      window.history.replaceState({}, "", url);
 
       document.querySelectorAll(".category").forEach(element => {
-        element.classList.toggle(
-          "active",
-          element === button
-        );
+        element.classList.toggle("active", element === button);
       });
 
       renderProducts();
@@ -1012,8 +1031,15 @@
     }
 
     bindEvents();
-    renderCart();
 
+    document.querySelectorAll(".category").forEach(button => {
+      button.classList.toggle(
+        "active",
+        (button.dataset.department || "") === state.department
+      );
+    });
+
+    renderCart();
     await loadCatalogue();
   }
 

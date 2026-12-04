@@ -58,6 +58,17 @@
     shopType: $("shopType"),
     shopStatus: $("shopStatus"),
     shopApprovalMessage: $("shopApprovalMessage"),
+    shopProfileForm: $("shopProfileForm"),
+    shopProfileName: $("shopProfileName"),
+    shopProfileEmail: $("shopProfileEmail"),
+    shopProfilePhone: $("shopProfilePhone"),
+    shopProfileCounty: $("shopProfileCounty"),
+    shopProfileTown: $("shopProfileTown"),
+    shopProfileAddress: $("shopProfileAddress"),
+    shopDeliveryMethod: $("shopDeliveryMethod"),
+    shopDeliveryAreas: $("shopDeliveryAreas"),
+    shopProfileDescription: $("shopProfileDescription"),
+    saveShopProfileButton: $("saveShopProfileButton"),
 
     statProducts: $("statProducts"),
     statActive: $("statActive"),
@@ -234,6 +245,16 @@
     elements.shopType.textContent =
       `Shop type: ${shop.shop_type || "Not specified"}`;
 
+    elements.shopProfileName.value = shop.shop_name || "";
+    elements.shopProfileEmail.value = shop.email || "info@meipressgroup.com";
+    elements.shopProfilePhone.value = shop.phone || "";
+    elements.shopProfileCounty.value = shop.county || "";
+    elements.shopProfileTown.value = shop.town || "";
+    elements.shopProfileAddress.value = shop.physical_address || "";
+    elements.shopDeliveryMethod.value = shop.delivery_method || "";
+    elements.shopDeliveryAreas.value = shop.delivery_areas || "";
+    elements.shopProfileDescription.value = shop.description || "";
+
     setShopStatus(shop.status);
 
     if (shop.status === "approved") {
@@ -315,6 +336,75 @@
     updateShopPanel(shop);
 
     return shop;
+  }
+
+  async function saveShopProfile(event) {
+    event.preventDefault();
+    clearNotice();
+
+    if (!state.shop || !state.user ||
+        state.shop.owner_user_id !== state.user.id) {
+      showNotice("The signed-in account does not own this shop.", "error");
+      return;
+    }
+
+    if (state.shop.status !== "approved") {
+      showNotice("Only an approved shop can update its public storefront profile.", "error");
+      return;
+    }
+
+    const name = elements.shopProfileName.value.trim();
+    const email = elements.shopProfileEmail.value.trim();
+    const phone = elements.shopProfilePhone.value.trim();
+    const county = elements.shopProfileCounty.value.trim();
+    const town = elements.shopProfileTown.value.trim();
+    const address = elements.shopProfileAddress.value.trim();
+    const deliveryMethod = elements.shopDeliveryMethod.value;
+    const deliveryAreas = elements.shopDeliveryAreas.value.trim();
+    const description = elements.shopProfileDescription.value.trim();
+
+    if (!name || !email) {
+      showNotice("Enter a public store name and a valid contact email.", "error");
+      return;
+    }
+
+    const payload = {
+      shop_name: name,
+      slug: slugify(name),
+      email,
+      phone: phone || null,
+      county: county || null,
+      town: town || null,
+      physical_address: address || null,
+      delivery_method: deliveryMethod || null,
+      delivery_areas: deliveryAreas || null,
+      description: description || null
+    };
+
+    try {
+      setButtonBusy(elements.saveShopProfileButton, true, "Saving profile...");
+      const { data, error } = await db
+        .from("marketplace_shops")
+        .update(payload)
+        .eq("id", state.shop.id)
+        .eq("owner_user_id", state.user.id)
+        .select("id,shop_name,slug,shop_type,description,category,phone,email,county,town,physical_address,logo_url,status,rejection_reason,delivery_method,delivery_areas,created_at,owner_user_id")
+        .single();
+
+      if (error) throw error;
+      if (!data?.id) throw new Error("The storefront profile was not updated.");
+
+      updateShopPanel(data);
+      showNotice("Storefront profile saved. The public store name is now " + data.shop_name + ".", "success");
+    } catch (error) {
+      console.error("Storefront profile update failed:", error);
+      showNotice(
+        error.message || "Could not save the storefront profile. Check shop permissions and try again.",
+        "error"
+      );
+    } finally {
+      setButtonBusy(elements.saveShopProfileButton, false);
+    }
   }
 
   async function loadProducts() {
@@ -914,6 +1004,11 @@
   }
 
   function bindEvents() {
+    elements.shopProfileForm.addEventListener(
+      "submit",
+      saveShopProfile
+    );
+
     elements.addProductButton.addEventListener(
       "click",
       openEditor
