@@ -228,6 +228,7 @@
       elements.noShop.classList.remove("seller-hidden");
       elements.shopDetails.classList.add("seller-hidden");
       elements.addProductButton.disabled = true;
+      elements.importProductsButton.disabled = true;
       setShopStatus("not registered");
       return;
     }
@@ -264,11 +265,13 @@
         "Your shop is approved. You can manage your product listings.";
 
       elements.addProductButton.disabled = false;
+      elements.importProductsButton.disabled = false;
     } else if (shop.status === "pending") {
       elements.shopApprovalMessage.textContent =
         "Your shop is awaiting MEI One verification. Product management is unavailable until approval.";
 
       elements.addProductButton.disabled = true;
+      elements.importProductsButton.disabled = true;
     } else if (shop.status === "rejected") {
       elements.shopApprovalMessage.textContent =
         shop.rejection_reason
@@ -276,11 +279,13 @@
           : "Your shop application was rejected. Contact MEI One support for assistance.";
 
       elements.addProductButton.disabled = true;
+      elements.importProductsButton.disabled = true;
     } else {
       elements.shopApprovalMessage.textContent =
         "Your shop is not currently approved for product management.";
 
       elements.addProductButton.disabled = true;
+      elements.importProductsButton.disabled = true;
     }
   }
 
