@@ -693,8 +693,10 @@
   function validateForm() {
     const name = elements.productName.value.trim();
     const category = elements.productCategory.value;
-    const price = Number(elements.productPrice.value);
+    const rawPrice = elements.productPrice.value.trim();
+    const price = rawPrice === "" ? null : Number(rawPrice);
     const stock = Number(elements.productStock.value);
+    const status = elements.productStatus.value;
 
     if (!name) {
       throw new Error("Enter a product name.");
@@ -704,8 +706,16 @@
       throw new Error("Select a product category.");
     }
 
-    if (!Number.isFinite(price) || price <= 0) {
+    if (price === null && status !== "draft") {
+      throw new Error("Enter a retail price before submitting a product for review.");
+    }
+
+    if (price !== null && (!Number.isFinite(price) || price <= 0)) {
       throw new Error("Enter a valid retail price greater than zero.");
+    }
+
+    if (elements.wholesaleEnabled.checked && price === null) {
+      throw new Error("Enter a retail price before enabling wholesale pricing.");
     }
 
     if (!Number.isInteger(stock) || stock < 0) {
@@ -766,7 +776,7 @@
       description: elements.productDescription.value.trim() || null,
       category: elements.productCategory.value,
       sku: elements.productSku.value.trim() || null,
-      retail_price: Number(elements.productPrice.value),
+      retail_price: elements.productPrice.value.trim() === "" ? null : Number(elements.productPrice.value),
       stock_quantity: Number(elements.productStock.value),
       unit: elements.productUnit.value,
       allow_backorders: elements.allowBackorders.checked,
