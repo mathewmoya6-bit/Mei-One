@@ -252,9 +252,7 @@
     elements.shopProfileTown.value = shop.town || "";
     elements.shopProfileAddress.value = shop.physical_address || "";
     elements.shopDeliveryMethod.value = shop.delivery_method || "";
-    elements.shopDeliveryAreas.value = Array.isArray(shop.delivery_areas)
-      ? shop.delivery_areas.join(", ")
-      : (shop.delivery_areas || "");
+    elements.shopDeliveryAreas.value = shop.delivery_areas || "";
     elements.shopProfileDescription.value = shop.description || "";
 
     setShopStatus(shop.status);
@@ -362,10 +360,7 @@
     const town = elements.shopProfileTown.value.trim();
     const address = elements.shopProfileAddress.value.trim();
     const deliveryMethod = elements.shopDeliveryMethod.value;
-    const deliveryAreas = elements.shopDeliveryAreas.value
-      .split(",")
-      .map(value => value.trim())
-      .filter(Boolean);
+    const deliveryAreas = elements.shopDeliveryAreas.value.trim();
     const description = elements.shopProfileDescription.value.trim();
 
     if (!name || !email) {
@@ -382,7 +377,7 @@
       town: town || null,
       physical_address: address || null,
       delivery_method: deliveryMethod || null,
-      delivery_areas: deliveryAreas.length ? deliveryAreas : null,
+      delivery_areas: deliveryAreas || null,
       description: description || null
     };
 
