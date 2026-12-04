@@ -28,10 +28,18 @@ Deno.serve(async req=>{
   if(error)throw error;if(!payment)throw new Error("Unknown provider setup checkout");
   if(!payment.merchant_request_id||!merchant||merchant!==payment.merchant_request_id)throw new Error("Merchant request ID mismatch");
   if(code!==0){
+   // A public Daraja callback is not proof of failure. Confirm the checkout
+   // directly with Safaricom before releasing the active attempt for retry.
+   const ts=timestamp(),token=await accessToken(),password=btoa(SHORTCODE+PASSKEY+ts);
+   const query=await getJson(BASE+"/mpesa/stkpushquery/v1/query",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({BusinessShortCode:SHORTCODE,Password:password,Timestamp:ts,CheckoutRequestID:checkout})});
+   if(clean(query.CheckoutRequestID)!==checkout||String(query.ResponseCode)!=="0")throw new Error("Safaricom STK Query has not confirmed the failed checkout");
+   if(query.MerchantRequestID&&clean(query.MerchantRequestID)!==merchant)throw new Error("Safaricom STK Query merchant reference mismatch");
+   const verifiedFailure=Number(query.ResultCode);
+   if(!Number.isInteger(verifiedFailure)||verifiedFailure===0)throw new Error("Safaricom STK Query has not confirmed a failed payment");
    let syncApplicationFailure=payment.payment_status==="failed";
    if(["pending","processing"].includes(payment.payment_status)){
     const {data:failedPayment,error:paymentUpdateError}=await admin.from("provider_setup_payments")
-     .update({payment_status:"failed",result_code:String(code),result_description:clean(callback.ResultDesc).slice(0,500),callback_payload:payload,updated_at:new Date().toISOString()})
+     .update({payment_status:"failed",result_code:String(verifiedFailure),result_description:clean(query.ResultDesc)||clean(callback.ResultDesc).slice(0,500),callback_payload:payload,updated_at:new Date().toISOString()})
      .eq("id",payment.id).in("payment_status",["pending","processing"]).select("id").maybeSingle();
     if(paymentUpdateError)throw paymentUpdateError;
     syncApplicationFailure=!!failedPayment;
