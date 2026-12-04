@@ -76,6 +76,8 @@
     statPending: $("statPending"),
 
     addProductButton: $("addProductButton"),
+    importProductsButton: $("importProductsButton"),
+    importProductsFile: $("importProductsFile"),
     productRows: $("sellerProductRows"),
     productEmpty: $("productEmpty"),
     productSearch: $("productSearch"),
@@ -1002,6 +1004,134 @@
     return uploaded;
   }
 
+  function parseCSV(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const char = text[i];
+      if (quoted) {
+        if (char === '"' && text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else if (char === '"') {
+          quoted = false;
+        } else {
+          field += char;
+        }
+      } else if (char === '"') {
+        quoted = true;
+      } else if (char === ",") {
+        row.push(field);
+        field = "";
+      } else if (char === "\n") {
+        row.push(field.replace(/\r$/, ""));
+        if (row.some(value => value.trim())) rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += char;
+      }
+    }
+    row.push(field.replace(/\r$/, ""));
+    if (row.some(value => value.trim())) rows.push(row);
+    if (quoted) throw new Error("The CSV has an unclosed quoted field.");
+    if (rows.length < 2) throw new Error("The CSV contains no product rows.");
+    const headers = rows[0].map(value => value.trim().replace(/^\uFEFF/, ""));
+    return rows.slice(1).map(values => Object.fromEntries(
+      headers.map((header, index) => [header, values[index] ?? ""])
+    ));
+  }
+
+  async function importDraftCSV(file) {
+    if (!file || !/\.csv$/i.test(file.name)) {
+      throw new Error("Choose a CSV file.");
+    }
+    if (!state.shop || state.shop.status !== "approved" ||
+        state.shop.owner_user_id !== state.user.id) {
+      throw new Error("The signed-in account must own an approved shop to import products.");
+    }
+
+    const textContent = await file.text();
+    const sourceRows = parseCSV(textContent);
+    const categories = new Set([
+      "Building & Construction", "Electrical", "Electronics", "Bookshop"
+    ]);
+    const nameKey = value => String(value || "").trim().toLowerCase();
+    const existingNames = new Set(state.products.map(p => nameKey(p.product_name)));
+    const seen = new Set();
+    const payloads = [];
+
+    for (const source of sourceRows) {
+      const name = String(source.product_name || "").trim();
+      const category = String(source.department || source.category || "").trim();
+      if (!name) continue;
+      if (!categories.has(category)) {
+        throw new Error('Unsupported department for "' + name + '": ' + category);
+      }
+      const key = nameKey(name);
+      if (existingNames.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      const unit = String(source.unit || "piece").trim().toLowerCase();
+      const allowedUnits = new Set(["piece","item","bag","kg","tonne","litre","metre","box","carton","set","pack"]);
+      payloads.push({
+        shop_id: state.shop.id,
+        product_name: name.slice(0, 180),
+        slug: makeSlug(name),
+        description: String(source.draft_description || source.description || "").trim() || null,
+        category,
+        sku: String(source.sku || "").trim() || null,
+        retail_price: null,
+        stock_quantity: 0,
+        unit: allowedUnits.has(unit) ? unit : "piece",
+        allow_backorders: false,
+        wholesale_enabled: false,
+        wholesale_min_quantity: 1,
+        product_status: "draft"
+      });
+    }
+
+    if (!payloads.length) {
+      showNotice("No new products to import. All rows were duplicates or empty.", "info");
+      return;
+    }
+
+    let inserted = 0;
+    for (let offset = 0; offset < payloads.length; offset += 10) {
+      const batch = payloads.slice(offset, offset + 10);
+      const { data, error } = await db
+        .from("marketplace_products")
+        .insert(batch)
+        .select("id");
+      if (error) {
+        throw new Error("Imported " + inserted + " of " + payloads.length +
+          " new drafts before an error: " + error.message +
+          ". You can safely retry; existing product names are skipped.");
+      }
+      inserted += data?.length || batch.length;
+    }
+
+    await loadProducts();
+    showNotice("Import complete: " + inserted + " products saved as drafts. " +
+      (sourceRows.length - inserted) + " rows were skipped as duplicates or blank.", "success");
+  }
+
+  async function handleDraftCSVImport() {
+    const file = elements.importProductsFile.files?.[0];
+    if (!file) return;
+    setButtonBusy(elements.importProductsButton, true, "Importing drafts...");
+    try {
+      await importDraftCSV(file);
+    } catch (error) {
+      console.error("Draft CSV import failed:", error);
+      showNotice(error.message || "Could not import draft CSV.", "error");
+    } finally {
+      elements.importProductsFile.value = "";
+      setButtonBusy(elements.importProductsButton, false);
+    }
+  }
+
   async function signOut() {
     const { error } = await db.auth.signOut();
 
@@ -1023,6 +1153,11 @@
       "click",
       openEditor
     );
+
+    elements.importProductsButton.addEventListener("click", () => {
+      elements.importProductsFile.click();
+    });
+    elements.importProductsFile.addEventListener("change", handleDraftCSVImport);
 
     $("closeProductEditor").addEventListener(
       "click",
