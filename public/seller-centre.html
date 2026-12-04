@@ -536,10 +536,17 @@
     <section class="seller-card">
       <div class="seller-toolbar">
         <h2>Product catalogue</h2>
-        <button type="button" class="seller-button" id="addProductButton" disabled>
-          + Add product
-        </button>
+        <div class="seller-toolbar">
+          <button type="button" class="seller-button secondary" id="importProductsButton" disabled>
+            Import draft CSV
+          </button>
+          <input type="file" id="importProductsFile" accept=".csv,text/csv" hidden>
+          <button type="button" class="seller-button" id="addProductButton" disabled>
+            + Add product
+          </button>
+        </div>
       </div>
+      <p class="seller-muted">Bulk import accepts a MEI One draft CSV. Imported listings are saved as drafts, with no retail price and zero stock. Existing products are skipped.</p>
 
       <p class="seller-muted">
         Add products, update prices, manage inventory and configure wholesale pricing.
