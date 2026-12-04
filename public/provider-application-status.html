@@ -87,6 +87,43 @@ function render(){
   docsCard.appendChild(row);
  });
  root.appendChild(docsCard);
+
+ if(app.provider_package_code){
+  const feeCard=el("div","card");
+  feeCard.appendChild(el("h3","","Provider setup package"));
+  feeCard.appendChild(el("p","",pretty(app.provider_package_code)+" · One-off fee KES "+Number(app.provider_setup_fee_amount||0).toLocaleString("en-KE")));
+  feeCard.appendChild(el("p","note","No commission is deducted from your completed service earnings. Your setup payment is separate from final provider and category approval."));
+  feeCard.appendChild(el("p","", "Setup payment status: "+pretty(app.provider_setup_payment_status)));
+  const payButton=el("button","","Pay setup fee by M-Pesa");
+  const refreshButton=el("button","","Refresh payment status");
+  refreshButton.style.marginLeft="8px";
+  refreshButton.addEventListener("click",async()=>{refreshButton.disabled=true;try{await load();show("Application and payment status refreshed.","ok");}catch(e){show(e.message,"error");}finally{refreshButton.disabled=false;}});
+  if(app.status==="awaiting_setup_payment" && ["awaiting_payment","failed"].includes(app.provider_setup_payment_status)){
+   const phoneLabel=el("label","","M-Pesa phone number");
+   const phoneInput=el("input");phoneInput.type="tel";phoneInput.placeholder="07XXXXXXXX";phoneInput.autocomplete="tel";phoneInput.required=true;
+   phoneLabel.appendChild(phoneInput);feeCard.appendChild(phoneLabel);
+   payButton.addEventListener("click",async()=>{
+    if(!phoneInput.value.trim()){show("Enter the M-Pesa phone number to receive the payment prompt.","error");return;}
+    payButton.disabled=true;
+    try{
+     const {data,error}=await sb.functions.invoke("provider-setup-mpesa-stkpush",{body:{application_id:app.id,phone_number:phoneInput.value.trim()}});
+     if(error)throw error;
+     if(!data||data.success!==true)throw new Error(data&&data.error||"Could not initiate payment.");
+     show("M-Pesa prompt sent. Enter your PIN, then refresh this page after payment.","ok");
+     await load();
+    }catch(e){show(e.message||"Could not initiate payment.","error");}
+    finally{payButton.disabled=false;}
+   });
+   feeCard.appendChild(payButton);
+  }
+  feeCard.appendChild(refreshButton);
+  if(app.provider_setup_payment_status==="paid"){
+   feeCard.appendChild(el("p","note","Payment has been confirmed. MEI One must still complete final profile approval and approve each selected service category separately."));
+  }else if(app.status!=="awaiting_setup_payment"){
+   feeCard.appendChild(el("p","note","Payment is not due yet. MEI One will request it only after preliminary review."));
+  }
+  root.appendChild(feeCard);
+ }
  const canUpload=["new","docs_requested"].includes(app.status);
  if(canUpload){
   const uploadCard=el("div","card");uploadCard.append(el("h3","","Upload or replace requested evidence"),el("p","note","PDF, JPG or PNG only. Maximum 10 MB per file. Documents are private and visible only to you and authorised reviewers."));

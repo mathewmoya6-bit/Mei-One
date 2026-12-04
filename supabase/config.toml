@@ -15,3 +15,9 @@ verify_jwt = true
 
 [functions.marketplace-mpesa-audit]
 verify_jwt = true
+
+[functions.provider-setup-mpesa-stkpush]
+verify_jwt = true
+
+[functions.provider-setup-mpesa-callback]
+verify_jwt = false
