@@ -223,12 +223,14 @@
       // Prevent duplicate shop applications for the same account.
       const {data: existingShop, error: existingError} = await sb
         .from("marketplace_shops")
-        .select("id,status")
+        .select("id,shop_name,category,status")
         .eq("owner_user_id", user.id)
+        .ilike("shop_name", shopName)
+        .ilike("category", document.getElementById("category").value)
         .limit(1);
       if (existingError) throw existingError;
       if (existingShop?.length) {
-        throw new Error("This account already has a shop application. Open Seller Centre to check its status.");
+        throw new Error("You already have an application for this shop and category. Open Seller Centre to check its status.");
       }
 
       // Upload sequentially so every successful upload is tracked for cleanup.
