@@ -446,6 +446,9 @@
       if (params.get("next") === "provider-application") {
         return "/partner-apply.html";
       }
+      if (params.get("next") === "seller-centre") {
+        return "/seller-centre.html";
+      }
       const service = params.get("service");
       return service
         ? "/customer-dashboard.html?service=" + encodeURIComponent(service)
