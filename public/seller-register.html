@@ -39,7 +39,7 @@
   <nav style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
     <a href="marketplace.html">Marketplace</a>
     <a href="seller-centre.html">Seller Centre</a>
-    <a href="login.html" id="sellerRegisterSignIn">Sign in</a>
+    <a href="customer-signin.html?next=seller-centre" id="sellerRegisterSignIn">Sign in</a>
     <a href="#" id="sellerRegisterSignOut" hidden>Sign out</a>
   </nav>
 </header>
@@ -181,7 +181,7 @@
       event.preventDefault();
       const {error} = await authClient.auth.signOut();
       if (error) { show(error.message, "error"); return; }
-      window.location.href = "login.html";
+      window.location.href = "customer-signin.html";
     });
   }
 
