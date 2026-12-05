@@ -295,7 +295,7 @@
       const shopData = {
         owner_user_id: user.id,
         shop_name: shopName,
-        slug: slugify(shopName) + "-" + user.id.slice(0, 8),
+        slug: slugify(shopName) + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12),
         shop_type: shopType,
         description: document.getElementById("description").value.trim() || null,
         category: document.getElementById("category").value,
