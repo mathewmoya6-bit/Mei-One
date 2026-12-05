@@ -152,6 +152,24 @@
     }
   }
 
+  function quoteLink(product) {
+    const subject = `MEI One quote request: ${product.product_name}`;
+    const body = [
+      "Hello MEI One,",
+      "",
+      "Please confirm the current supplier price, availability and delivery cost for:",
+      `Product: ${product.product_name}`,
+      `Category: ${product.category || "Not specified"}`,
+      `Shop: ${getShop(product.shop_id)?.shop_name || "MEI One Store"}`,
+      "",
+      "Quantity required:",
+      "Delivery town/county:",
+      "",
+      "Thank you."
+    ].join("\n");
+    return `mailto:info@meipressgroup.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+
   function getProduct(productId) {
     return state.products.find(
       product => product.id === productId
@@ -455,7 +473,8 @@
     grid.innerHTML = products.map(product => {
       const shop = getShop(product.shop_id);
       const image = getProductImage(product.id);
-      const price = Number(product.retail_price || 0);
+      const hasPrice = product.retail_price !== null && product.retail_price !== undefined && Number(product.retail_price) > 0;
+      const price = hasPrice ? Number(product.retail_price) : null;
       const available = Number(product.stock_quantity || 0);
 
       const imageMarkup = image
@@ -486,7 +505,7 @@
             </h3>
 
             <div class="product-price">
-              ${money(price)}
+              ${hasPrice ? money(price) : "Price on request"}
             </div>
 
             <div class="product-unit">
@@ -511,15 +530,9 @@
                 Details
               </button>
 
-              <button type="button"
-                class="add-cart"
-                data-action="add"
-                data-id="${escapeHTML(product.id)}"
-                ${!product.allow_backorders && available < 1
-                  ? "disabled"
-                  : ""}>
-                Add to cart
-              </button>
+              ${hasPrice
+                ? `<button type="button" class="add-cart" data-action="add" data-id="${escapeHTML(product.id)}" ${!product.allow_backorders && available < 1 ? "disabled" : ""}>Add to cart</button>`
+                : `<a class="add-cart" href="${quoteLink(product)}">Request quote</a>`}
             </div>
           </div>
         </article>
@@ -564,7 +577,7 @@
           <p>${escapeHTML(shop?.shop_name || "MEI One Seller")}</p>
 
           <div class="product-price">
-            ${money(product.retail_price)}
+            ${product.retail_price !== null && Number(product.retail_price) > 0 ? money(product.retail_price) : "Price on request"}
           </div>
 
           <p>
@@ -585,16 +598,9 @@
             ? "<p>Wholesale pricing is available for qualifying quantities.</p>"
             : ""}
 
-          <button class="primary full"
-            type="button"
-            data-action="add"
-            data-id="${escapeHTML(product.id)}"
-            ${!product.allow_backorders &&
-              Number(product.stock_quantity) < 1
-              ? "disabled"
-              : ""}>
-            Add to cart
-          </button>
+          ${product.retail_price !== null && Number(product.retail_price) > 0
+            ? `<button class="primary full" type="button" data-action="add" data-id="${escapeHTML(product.id)}" ${!product.allow_backorders && Number(product.stock_quantity) < 1 ? "disabled" : ""}>Add to cart</button>`
+            : `<a class="primary full" href="${quoteLink(product)}">Request supplier quote</a>`}
         </div>
       </div>
     `;
