@@ -1686,7 +1686,7 @@
               actions.appendChild(h("div", "notes", "Awaiting owner M-Pesa payment. The shop remains unpublished until the callback verifies payment."));
             }
 
-            if (shop.status !== "approved" && shop.status !== "rejected") {
+            if (["pending", "needs_correction", "failed_payment"].indexOf(shop.status) !== -1) {
               actions.appendChild(
                 btn(
                   "Request correction",
