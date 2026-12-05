@@ -516,11 +516,13 @@
             </div>
 
             <div class="product-unit">
-              ${product.allow_backorders
-                ? "Available to order"
-                : available > 0
-                  ? `${available} in stock`
-                  : "Out of stock"}
+              ${product.quote_only
+                ? "Supplier availability to be confirmed"
+                : product.allow_backorders
+                  ? "Available to order"
+                  : available > 0
+                    ? `${available} in stock`
+                    : "Out of stock"}
             </div>
 
             <div class="product-actions">
@@ -589,9 +591,11 @@
           </p>
 
           <p>
-            ${product.allow_backorders
-              ? "Available to order"
-              : `${Number(product.stock_quantity)} units in stock`}
+            ${product.quote_only
+              ? "Supplier availability and delivery are confirmed when you request a quote."
+              : product.allow_backorders
+                ? "Available to order"
+                : `${Number(product.stock_quantity)} units in stock`}
           </p>
 
           ${product.wholesale_enabled
