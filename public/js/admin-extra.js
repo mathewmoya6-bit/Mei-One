@@ -1672,7 +1672,7 @@
 
             if (["pending", "needs_correction", "failed_payment"].indexOf(shop.status) !== -1) {
               var kind = (String(shop.shop_type || "") + " " + String(shop.category || "")).toLowerCase();
-              var fee = /business|supplier|wholesale/.test(kind) ? 2500 : 1000;
+              var fee = /business|supplier|wholesale|both/.test(kind) ? 2500 : 1000;
               actions.appendChild(
                 btn("Request " + kes(fee) + " STK payment", "", function (button) {
                   if (!window.confirm("Send an M-Pesa STK prompt to " + (shop.phone || "the registered shop phone") + " for " + kes(fee) + "? The shop will only be approved after verified payment.")) return;
@@ -1686,10 +1686,7 @@
               actions.appendChild(h("div", "notes", "Awaiting owner M-Pesa payment. The shop remains unpublished until the callback verifies payment."));
             }
 
-            if (shop.status !== "rejected") {
-              actions.appendChild(
-                btn(
-                  "Reject application",
+            if (shop.status !== "approved" && shop.status !== "rejected") {\n              actions.appendChild(\n                btn(\n                  "Request correction",
                   "btn-danger",
                   function (button) {
                     var reason = window.prompt(
@@ -1699,10 +1696,7 @@
                     if (reason === null) return;
 
                     reviewMarketplaceShop(
-                      shop,
-                      "rejected",
-                      reason.trim() ||
-                        "Does not meet seller verification requirements.",
+                      shop,\n                      "needs_correction",\n                      reason.trim() ||\n                        "Please correct the application details and resubmit for review.",
                       button
                     ).then(function (success) {
                       if (success) renderMarketplace(body);
