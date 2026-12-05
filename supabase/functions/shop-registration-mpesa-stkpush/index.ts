@@ -28,10 +28,10 @@ Deno.serve(async req=>{
  const body=await req.json().catch(()=>null);const shopId=clean(body?.shop_id);
  if(!/^[0-9a-f-]{36}$/i.test(shopId))return json({error:"Valid shop_id required"},400);
  const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
- let paymentId:string|null=null;let stkStarted=false;
+ let paymentId:string|null=null;let targetShopId:string|null=null;let stkStarted=false;
  try{
   const {data:shop,error:shopError}=await admin.from("marketplace_shops").select("id,owner_user_id,shop_name,shop_type,category,status").eq("id",shopId).maybeSingle();
-  if(shopError)throw shopError;if(!shop)return json({error:"Shop not found"},404);
+  if(shopError)throw shopError;if(!shop)return json({error:"Shop not found"},404);targetShopId=shop.id;
   if(!["pending","failed_payment"].includes(String(shop.status)))return json({error:"Shop is not eligible for setup payment from its current status: "+shop.status},409);
   const {data:ownerProfile,error:profileError}=await admin.from("profiles").select("phone").eq("id",shop.owner_user_id).maybeSingle();
   if(profileError)throw profileError;
@@ -68,7 +68,10 @@ Deno.serve(async req=>{
   return json({success:true,message:"M-Pesa STK prompt sent to the shop owner's registered phone. The shop will be approved only after verified payment.",amount,currency:"KES",phone:msisdn,reference,payment_status:"processing"});
  }catch(e){
   console.error("Shop setup STK error",e instanceof Error?e.message:"unknown");
-  if(paymentId&&!stkStarted){await admin.from("marketplace_shop_setup_payments").update({payment_status:"failed",result_description:"STK was not submitted; safe to retry",updated_at:new Date().toISOString()}).eq("id",paymentId).eq("payment_status","pending");}
+  if(paymentId&&!stkStarted){
+   await admin.from("marketplace_shop_setup_payments").update({payment_status:"failed",result_description:"STK was not submitted; safe to retry",updated_at:new Date().toISOString()}).eq("id",paymentId).eq("payment_status","pending");
+   if(targetShopId)await admin.from("marketplace_shops").update({status:"pending",updated_at:new Date().toISOString()}).eq("id",targetShopId).eq("status","awaiting_payment");
+  }
   return json({error:stkStarted?"STK outcome may be uncertain. Do not send another prompt until reconciled.":"Unable to start shop setup payment."},503);
  }
 });
