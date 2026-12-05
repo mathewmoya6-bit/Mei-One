@@ -268,12 +268,28 @@
 
       elements.addProductButton.disabled = false;
       elements.importProductsButton.disabled = false;
+    } else if (shop.status === "needs_correction") {
+      elements.shopApprovalMessage.textContent =
+        "MEI One has requested corrections: " +
+        (shop.rejection_reason || "Review your shop details, make the required changes below and save to resubmit.");
+      elements.addProductButton.disabled = true;
+      elements.importProductsButton.disabled = true;
+      if (elements.saveShopProfileButton) elements.saveShopProfileButton.textContent = "Correct and resubmit application";
+    } else if (shop.status === "awaiting_payment") {
+      elements.shopApprovalMessage.textContent =
+        "Your shop is awaiting the one-off setup payment. Check the registered phone for the M-Pesa prompt. Your shop will be approved automatically after payment verification.";
+      elements.addProductButton.disabled = true;
+      elements.importProductsButton.disabled = true;
+      if (elements.saveShopProfileButton) elements.saveShopProfileButton.disabled = true;
     } else if (shop.status === "pending") {
       elements.shopApprovalMessage.textContent =
         "Your shop is awaiting MEI One verification. Product management is unavailable until approval.";
-
       elements.addProductButton.disabled = true;
       elements.importProductsButton.disabled = true;
+      if (elements.saveShopProfileButton) {
+        elements.saveShopProfileButton.disabled = true;
+        elements.saveShopProfileButton.textContent = "Save storefront profile";
+      }
     } else if (shop.status === "rejected") {
       elements.shopApprovalMessage.textContent =
         shop.rejection_reason
@@ -365,8 +381,9 @@
       return;
     }
 
-    if (state.shop.status !== "approved") {
-      showNotice("Only an approved shop can update its public storefront profile.", "error");
+    const correcting = state.shop.status === "needs_correction";
+    if (state.shop.status !== "approved" && !correcting) {
+      showNotice("This shop cannot be edited in its current review/payment state.", "error");
       return;
     }
 
@@ -395,7 +412,8 @@
       physical_address: address || null,
       delivery_method: deliveryMethod || null,
       delivery_areas: deliveryAreas || null,
-      description: description || null
+      description: description || null,
+      ...(correcting ? { status: "pending", rejection_reason: null } : {})
     };
 
     try {
@@ -412,7 +430,9 @@
       if (!data?.id) throw new Error("The storefront profile was not updated.");
 
       updateShopPanel(data);
-      showNotice("Storefront profile saved. The public store name is now " + data.shop_name + ".", "success");
+      showNotice(correcting
+        ? "Corrections submitted. Your shop is back in the review queue. The setup fee will be requested after the next approval review."
+        : "Storefront profile saved. The public store name is now " + data.shop_name + ".", "success");
     } catch (error) {
       console.error("Storefront profile update failed:", error);
       showNotice(
