@@ -1360,47 +1360,46 @@
 
   async function reviewMarketplaceShop(shop, status, reason, button) {
     if (button) button.disabled = true;
-
     try {
-      if (!shop || !shop.id) {
-        throw new Error("The seller shop record is invalid.");
-      }
-
-      if (
-        ["approved", "rejected", "suspended"].indexOf(status) === -1
-      ) {
+      if (!shop || !shop.id) throw new Error("The seller shop record is invalid.");
+      if (["needs_correction", "rejected", "suspended"].indexOf(status) === -1) {
         throw new Error("Invalid seller review status.");
       }
-
-      await rpc(
-        "admin_review_marketplace_shop",
-        {
-          p_shop_id: shop.id,
-          p_status: status,
-          p_reason: reason || null
-        }
-      );
-
-      toast(
-        status === "approved"
-          ? "Shop application approved."
-          : status === "rejected"
-          ? "Shop application rejected."
-          : "Shop suspended."
-      );
-
+      await rpc("admin_review_marketplace_shop", {
+        p_shop_id: shop.id, p_status: status, p_reason: reason || null
+      });
+      toast(status === "needs_correction"
+        ? "Correction request sent to the shop owner."
+        : status === "rejected" ? "Shop application rejected." : "Shop suspended.");
       return true;
-
     } catch (error) {
       console.error("MEI seller review:", error);
-
-      toast(
-        "Seller review failed: " + error.message,
-        true
-      );
-
+      toast("Seller review failed: " + error.message, true);
       return false;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
 
+  async function requestShopSetupPayment(shop, button) {
+    if (button) button.disabled = true;
+    try {
+      if (!shop || !shop.id) throw new Error("The seller shop record is invalid.");
+      var client = getSupabase();
+      if (!client || !client.functions) throw new Error("Supabase Functions are unavailable.");
+      var result = await client.functions.invoke("shop-registration-mpesa-stkpush", {
+        body: { shop_id: shop.id }
+      });
+      if (result.error) throw result.error;
+      if (!result.data || result.data.success !== true) {
+        throw new Error(result.data && result.data.error || "Could not send the M-Pesa prompt.");
+      }
+      toast("STK prompt sent: " + kes(result.data.amount) + " to " + result.data.phone + ". Shop approval will follow verified payment.");
+      return true;
+    } catch (error) {
+      console.error("MEI shop setup payment:", error);
+      toast("Could not initiate shop setup payment: " + (error.message || "Unknown error"), true);
+      return false;
     } finally {
       if (button) button.disabled = false;
     }
@@ -1671,26 +1670,20 @@
 
             var actions = h("div", "actions");
 
-            if (shop.status !== "approved") {
+            if (["pending", "needs_correction", "failed_payment"].indexOf(shop.status) !== -1) {
+              var kind = (String(shop.shop_type || "") + " " + String(shop.category || "")).toLowerCase();
+              var fee = /business|supplier|wholesale/.test(kind) ? 2500 : 1000;
               actions.appendChild(
-                btn("Approve shop", "", function (button) {
-                  if (
-                    !window.confirm(
-                      "Approve " + (shop.shop_name || "this shop") +
-                      " and allow the seller to publish products?"
-                    )
-                  ) return;
-
-                  reviewMarketplaceShop(
-                    shop,
-                    "approved",
-                    null,
-                    button
-                  ).then(function (success) {
+                btn("Request " + kes(fee) + " STK payment", "", function (button) {
+                  if (!window.confirm("Send an M-Pesa STK prompt to " + (shop.phone || "the registered shop phone") + " for " + kes(fee) + "? The shop will only be approved after verified payment.")) return;
+                  requestShopSetupPayment(shop, button).then(function (success) {
                     if (success) renderMarketplace(body);
                   });
                 })
               );
+            }
+            if (shop.status === "awaiting_payment") {
+              actions.appendChild(h("div", "notes", "Awaiting owner M-Pesa payment. The shop remains unpublished until the callback verifies payment."));
             }
 
             if (shop.status !== "rejected") {
@@ -1700,7 +1693,7 @@
                   "btn-danger",
                   function (button) {
                     var reason = window.prompt(
-                      "Reason for rejecting this seller application:"
+                      "Tell the shop owner what to correct before resubmitting:"
                     );
 
                     if (reason === null) return;
