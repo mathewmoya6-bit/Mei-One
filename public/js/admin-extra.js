@@ -1670,7 +1670,7 @@
 
             var actions = h("div", "actions");
 
-            if (["pending", "needs_correction", "failed_payment"].indexOf(shop.status) !== -1) {
+            if (["pending", "failed_payment"].indexOf(shop.status) !== -1) {
               var kind = (String(shop.shop_type || "") + " " + String(shop.category || "")).toLowerCase();
               var fee = /business|supplier|wholesale|both/.test(kind) ? 2500 : 1000;
               actions.appendChild(
