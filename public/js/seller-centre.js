@@ -268,13 +268,20 @@
 
       elements.addProductButton.disabled = false;
       elements.importProductsButton.disabled = false;
+      if (elements.saveShopProfileButton) {
+        elements.saveShopProfileButton.disabled = false;
+        elements.saveShopProfileButton.textContent = "Save storefront profile";
+      }
     } else if (shop.status === "needs_correction") {
       elements.shopApprovalMessage.textContent =
         "MEI One has requested corrections: " +
         (shop.rejection_reason || "Review your shop details, make the required changes below and save to resubmit.");
       elements.addProductButton.disabled = true;
       elements.importProductsButton.disabled = true;
-      if (elements.saveShopProfileButton) elements.saveShopProfileButton.textContent = "Correct and resubmit application";
+      if (elements.saveShopProfileButton) {
+        elements.saveShopProfileButton.disabled = false;
+        elements.saveShopProfileButton.textContent = "Correct and resubmit application";
+      }
     } else if (shop.status === "awaiting_payment") {
       elements.shopApprovalMessage.textContent =
         "Your shop is awaiting the one-off setup payment. Check the registered phone for the M-Pesa prompt. Your shop will be approved automatically after payment verification.";
