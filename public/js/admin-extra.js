@@ -1686,7 +1686,10 @@
               actions.appendChild(h("div", "notes", "Awaiting owner M-Pesa payment. The shop remains unpublished until the callback verifies payment."));
             }
 
-            if (shop.status !== "approved" && shop.status !== "rejected") {\n              actions.appendChild(\n                btn(\n                  "Request correction",
+            if (shop.status !== "approved" && shop.status !== "rejected") {
+              actions.appendChild(
+                btn(
+                  "Request correction",
                   "btn-danger",
                   function (button) {
                     var reason = window.prompt(
@@ -1696,7 +1699,10 @@
                     if (reason === null) return;
 
                     reviewMarketplaceShop(
-                      shop,\n                      "needs_correction",\n                      reason.trim() ||\n                        "Please correct the application details and resubmit for review.",
+                      shop,
+                      "needs_correction",
+                      reason.trim() ||
+                        "Please correct the application details and resubmit for review.",
                       button
                     ).then(function (success) {
                       if (success) renderMarketplace(body);
