@@ -32,7 +32,7 @@ Deno.serve(async req=>{
  try{
   const {data:shop,error:shopError}=await admin.from("marketplace_shops").select("id,owner_user_id,shop_name,shop_type,category,phone,status").eq("id",shopId).maybeSingle();
   if(shopError)throw shopError;if(!shop)return json({error:"Shop not found"},404);
-  if(!["pending","needs_correction","failed_payment","awaiting_payment"].includes(String(shop.status)))return json({error:"Shop is not eligible for setup payment from its current status: "+shop.status},409);
+  if(!["pending","failed_payment"].includes(String(shop.status)))return json({error:"Shop is not eligible for setup payment from its current status: "+shop.status},409);
   const msisdn=phone(shop.phone);if(!msisdn)return json({error:"The shop owner phone number is missing or invalid. Ask the owner to update it before approval."},422);
   const kind=(String(shop.shop_type??"")+" "+String(shop.category??"")).toLowerCase();
   const amount=/business|supplier|wholesale/.test(kind)?2500:1000;
@@ -42,7 +42,7 @@ Deno.serve(async req=>{
   const reference="MSHOP"+crypto.randomUUID().replace(/-/g,"").slice(0,10).toUpperCase();
   const {data:payment,error:insertError}=await admin.from("marketplace_shop_setup_payments").insert({shop_id:shop.id,owner_user_id:shop.owner_user_id,amount,currency:"KES",payment_status:"pending",phone_number:msisdn,account_reference:reference,initiated_at:new Date().toISOString()}).select("id").single();
   if(insertError)throw insertError;paymentId=payment.id;
-  const {error:statusError}=await admin.from("marketplace_shops").update({status:"awaiting_payment",updated_at:new Date().toISOString()}).eq("id",shop.id).in("status",["pending","needs_correction","failed_payment","awaiting_payment"]);
+  const {error:statusError}=await admin.from("marketplace_shops").update({status:"awaiting_payment",updated_at:new Date().toISOString()}).eq("id",shop.id).in("status",["pending","failed_payment"]);
   if(statusError)throw statusError;
   const ts=stamp(),access=await token(),password=btoa(SHORTCODE+PASSKEY+ts);stkStarted=true;
   const daraja=await getJson(BASE+"/mpesa/stkpush/v1/processrequest",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({BusinessShortCode:SHORTCODE,Password:password,Timestamp:ts,TransactionType:"CustomerPayBillOnline",Amount:amount,PartyA:msisdn,PartyB:SHORTCODE,PhoneNumber:msisdn,CallBackURL:CALLBACK,AccountReference:reference,TransactionDesc:"MEI One shop registration/setup"})});
