@@ -39,6 +39,7 @@
 
   const state = {
     user: null,
+    shops: [],
     shop: null,
     products: [],
     images: {},
@@ -50,6 +51,7 @@
   const elements = {
     notice: $("sellerNotice"),
     shopLoading: $("shopLoading"),
+    shopSelector: $("shopSelector"),
     shopDetails: $("shopDetails"),
     noShop: $("noShop"),
     shopName: $("shopName"),
@@ -333,15 +335,19 @@
         created_at
       `)
       .eq("owner_user_id", state.user.id)
-      .order("created_at", { ascending: false })
-      .limit(1);
+      .order("created_at", { ascending: false });
 
     if (error) throw error;
 
-    const shop = data?.[0] || null;
-
+    state.shops = data || [];
+    if (elements.shopSelector) {
+      elements.shopSelector.innerHTML = state.shops.map(shop =>
+        `<option value="${escapeHTML(shop.id)}">${escapeHTML(shop.shop_name)} — ${escapeHTML(shop.status)}</option>`
+      ).join("");
+      elements.shopSelector.classList.toggle("seller-hidden", state.shops.length < 2);
+    }
+    const shop = state.shops[0] || null;
     updateShopPanel(shop);
-
     return shop;
   }
 
@@ -1153,6 +1159,15 @@
       "submit",
       saveShopProfile
     );
+
+    if (elements.shopSelector) {
+      elements.shopSelector.addEventListener("change", async () => {
+        const selected = state.shops.find(shop => shop.id === elements.shopSelector.value);
+        if (!selected) return;
+        updateShopPanel(selected);
+        await loadProducts();
+      });
+    }
 
     elements.addProductButton.addEventListener(
       "click",
