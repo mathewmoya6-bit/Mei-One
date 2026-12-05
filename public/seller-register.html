@@ -36,7 +36,12 @@
 <body>
 <header class="topbar">
   <div class="brand">MEI <span>One</span></div>
-  <a href="marketplace.html">← Back to Marketplace</a>
+  <nav style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <a href="marketplace.html">Marketplace</a>
+    <a href="seller-centre.html">Seller Centre</a>
+    <a href="login.html" id="sellerRegisterSignIn">Sign in</a>
+    <a href="#" id="sellerRegisterSignOut" hidden>Sign out</a>
+  </nav>
 </header>
 
 <main class="wrap">
@@ -161,6 +166,23 @@
     notice.textContent = message;
     notice.className = "notice show " + type;
     notice.scrollIntoView({behavior:"smooth", block:"center"});
+  }
+
+  const authClient = client();
+  const signInLink = document.getElementById("sellerRegisterSignIn");
+  const signOutLink = document.getElementById("sellerRegisterSignOut");
+  if (authClient?.auth) {
+    authClient.auth.getUser().then(({data}) => {
+      const signedIn = Boolean(data?.user);
+      if (signInLink) signInLink.hidden = signedIn;
+      if (signOutLink) signOutLink.hidden = !signedIn;
+    }).catch(() => {});
+    signOutLink?.addEventListener("click", async event => {
+      event.preventDefault();
+      const {error} = await authClient.auth.signOut();
+      if (error) { show(error.message, "error"); return; }
+      window.location.href = "login.html";
+    });
   }
 
   function cleanFileName(name) {
