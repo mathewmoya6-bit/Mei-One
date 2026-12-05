@@ -30,10 +30,13 @@ Deno.serve(async req=>{
  const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
  let paymentId:string|null=null;let stkStarted=false;
  try{
-  const {data:shop,error:shopError}=await admin.from("marketplace_shops").select("id,owner_user_id,shop_name,shop_type,category,phone,status").eq("id",shopId).maybeSingle();
+  const {data:shop,error:shopError}=await admin.from("marketplace_shops").select("id,owner_user_id,shop_name,shop_type,category,status").eq("id",shopId).maybeSingle();
   if(shopError)throw shopError;if(!shop)return json({error:"Shop not found"},404);
   if(!["pending","failed_payment"].includes(String(shop.status)))return json({error:"Shop is not eligible for setup payment from its current status: "+shop.status},409);
-  const msisdn=phone(shop.phone);if(!msisdn)return json({error:"The shop owner phone number is missing or invalid. Ask the owner to update it before approval."},422);
+  const {data:ownerProfile,error:profileError}=await admin.from("profiles").select("phone").eq("id",shop.owner_user_id).maybeSingle();
+  if(profileError)throw profileError;
+  const msisdn=phone(ownerProfile?.phone);
+  if(!msisdn)return json({error:"The account owner's registered phone number is missing or invalid. Ask the owner to update their account phone before approval."},422);
   const kind=(String(shop.shop_type??"")+" "+String(shop.category??"")).toLowerCase();
   const amount=/business|supplier|wholesale/.test(kind)?2500:1000;
   const {data:active,error:activeError}=await admin.from("marketplace_shop_setup_payments").select("id,payment_status,account_reference").eq("shop_id",shop.id).in("payment_status",["pending","processing"]).order("created_at",{ascending:false}).limit(1);
