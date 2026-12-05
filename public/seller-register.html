@@ -171,18 +171,44 @@
   const authClient = client();
   const signInLink = document.getElementById("sellerRegisterSignIn");
   const signOutLink = document.getElementById("sellerRegisterSignOut");
+  function updateAuthLinks(signedIn) {
+    if (signInLink) signInLink.hidden = Boolean(signedIn);
+    if (signOutLink) signOutLink.hidden = !signedIn;
+  }
+
   if (authClient?.auth) {
-    authClient.auth.getUser().then(({data}) => {
-      const signedIn = Boolean(data?.user);
-      if (signInLink) signInLink.hidden = signedIn;
-      if (signOutLink) signOutLink.hidden = !signedIn;
-    }).catch(() => {});
+    // Restore the persisted browser session before asking Auth for the user.
+    // Calling getUser() with no restored session can surface
+    // "Auth session missing!" as an unhelpful raw error.
+    authClient.auth.getSession().then(({data, error}) => {
+      if (error) throw error;
+      updateAuthLinks(Boolean(data?.session));
+    }).catch(error => {
+      console.warn("MEI One seller registration: session restore check failed.", error);
+      updateAuthLinks(false);
+    });
+
+    authClient.auth.onAuthStateChange((_event, session) => {
+      updateAuthLinks(Boolean(session));
+    });
+
     signOutLink?.addEventListener("click", async event => {
       event.preventDefault();
       const {error} = await authClient.auth.signOut();
       if (error) { show(error.message, "error"); return; }
+      updateAuthLinks(false);
       window.location.href = "customer-signin.html";
     });
+  }
+
+  async function getSignedInUser(sb) {
+    const {data: sessionData, error: sessionError} = await sb.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData?.session) return null;
+
+    const {data: userData, error: userError} = await sb.auth.getUser();
+    if (userError) throw userError;
+    return userData?.user || null;
   }
 
   function cleanFileName(name) {
@@ -225,11 +251,14 @@
 
     const uploadedPaths = [];
     try {
-      const {data: authData, error: authError} = await sb.auth.getUser();
-      if (authError) throw authError;
-      const user = authData?.user;
+      const user = await getSignedInUser(sb);
       if (!user) {
-        show("Please sign in to your MEI One account before submitting a shop application.", "error");
+        show("Your MEI One sign-in session is not available in this browser. Please sign in again, then return to Seller Registration and submit your application.", "error");
+        if (signInLink) {
+          signInLink.hidden = false;
+          signInLink.href = "customer-signin.html?next=seller-register";
+          signInLink.textContent = "Sign in to continue";
+        }
         return;
       }
 
