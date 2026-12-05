@@ -303,11 +303,15 @@
     if (error) throw error;
 
     if (!data?.user) {
-      window.location.href = "login.html";
+      window.location.href = "customer-signin.html?next=seller-centre";
       return null;
     }
 
     state.user = data.user;
+    const signInLink = $("sellerSignIn");
+    const signOutLink = $("sellerSignOut");
+    if (signInLink) signInLink.hidden = true;
+    if (signOutLink) signOutLink.hidden = false;
     return data.user;
   }
 
@@ -1151,7 +1155,7 @@
       return;
     }
 
-    window.location.href = "login.html";
+    window.location.href = "customer-signin.html?next=seller-centre";
   }
 
   function bindEvents() {
