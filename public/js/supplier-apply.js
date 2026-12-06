@@ -203,6 +203,8 @@
       submitBtn.textContent = "Submitting application...";
     }
 
+    let retryApplicationId = null;
+
     try {
       /* ------------------------------------------------------
          AUTHENTICATION
@@ -386,10 +388,8 @@
           try {
             const response = error.context.clone();
             const detail = await response.json();
-
-            if (detail && detail.error) {
-              message = detail.error;
-            }
+            if (detail && detail.error) message = detail.error;
+            if (detail && detail.application_id) retryApplicationId = detail.application_id;
           } catch (_) {
             // Retain the original error message.
           }
@@ -413,11 +413,10 @@
       const reference = application.id || "Received";
 
       showNotice(
-        "Your supplier application has been received. " +
-        "Reference: " + reference +
-        ". Status: Pending review. Supplier ordering and " +
-        "automatic synchronisation remain inactive until " +
-        "approval and configuration.",
+        "Your supplier application has been received. Reference: " + reference +
+        ". A KES 2,500 M-Pesa setup prompt has been requested on your registered phone. " +
+        "Your supplier application is automatically approved only after Safaricom verifies successful payment. " +
+        "Supplier connection and catalogue synchronisation are configured separately.",
         "ok"
       );
 
@@ -448,6 +447,40 @@
         "We could not submit your application. Please try again.",
         "error"
       );
+
+      if (retryApplicationId && notice) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "submit-btn";
+        retry.textContent = "Retry KES 2,500 M-Pesa setup payment";
+        retry.addEventListener("click", async function () {
+          retry.disabled = true;
+          retry.textContent = "Requesting M-Pesa prompt...";
+          try {
+            const { data, error: retryError } = await sb.functions.invoke(
+              "marketplace-supplier-engine",
+              { body: {
+                action: "retry_supplier_payment",
+                application_id: retryApplicationId,
+                contact_phone: value("contact_phone")
+              }}
+            );
+            if (retryError) throw retryError;
+            if (!data || data.success !== true) throw new Error(data?.error || "Payment retry was not confirmed.");
+            showNotice(
+              "M-Pesa STK prompt sent to " + (data.payment?.phone || value("contact_phone")) +
+              ". Enter your PIN. Your supplier application will be approved automatically after verified successful payment.",
+              "ok"
+            );
+          } catch (retryError) {
+            retry.disabled = false;
+            retry.textContent = "Retry KES 2,500 M-Pesa setup payment";
+            showNotice(retryError.message || "Could not retry supplier setup payment.", "error");
+            notice.appendChild(retry);
+          }
+        });
+        notice.appendChild(retry);
+      }
 
     } finally {
       delete form.dataset.submitting;
