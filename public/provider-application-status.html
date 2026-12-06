@@ -92,7 +92,7 @@ function render(){
   const feeCard=el("div","card");
   feeCard.appendChild(el("h3","","Provider setup package"));
   feeCard.appendChild(el("p","",pretty(app.provider_package_code)+" · One-off fee KES "+Number(app.provider_setup_fee_amount||0).toLocaleString("en-KE")));
-  feeCard.appendChild(el("p","note","No commission is deducted from your completed service earnings. Your setup payment is separate from final provider and category approval."));
+  feeCard.appendChild(el("p","note","No commission is deducted from your completed service earnings. Verified successful setup payment automatically approves your provider application; category verification may continue separately where required."));
   feeCard.appendChild(el("p","", "Setup payment status: "+pretty(app.provider_setup_payment_status)));
   const payButton=el("button","","Pay setup fee by M-Pesa");
   const refreshButton=el("button","","Refresh payment status");
@@ -118,9 +118,9 @@ function render(){
   }
   feeCard.appendChild(refreshButton);
   if(app.provider_setup_payment_status==="paid"){
-   feeCard.appendChild(el("p","note","Payment has been confirmed. MEI One must still complete final profile approval and approve each selected service category separately."));
+   feeCard.appendChild(el("p","note","Payment has been confirmed and your provider application is automatically approved. Any required service-category verification may continue separately."));
   }else if(app.status!=="awaiting_setup_payment"){
-   feeCard.appendChild(el("p","note","Payment is not due yet. MEI One will request it only after preliminary review."));
+   feeCard.appendChild(el("p","note","Payment is due when you submit your application. If the STK prompt did not arrive, use the payment button above to retry."));
   }
   root.appendChild(feeCard);
  }
