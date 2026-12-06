@@ -196,7 +196,7 @@
     busy = value;
     submitBtn.disabled = value;
     submitBtn.classList.toggle("loading",value);
-    submitText.textContent = value ? "Submitting application…" : "Submit Application";
+    submitText.textContent = value ? "Submitting and requesting M-Pesa payment…" : "Submit Application";
   }
 
   function experienceYears(value) {
@@ -277,7 +277,7 @@
     if (!terms) return notify("Please accept the Terms and Privacy Policy.","error");
 
     setLoading(true);
-    notify("Creating your provider application and uploading private verification documents… No payment is taken at this stage.","info");
+    notify("Creating your provider application, uploading private verification documents and preparing your one-off setup payment…","info");
 
     let applicationId = null;
     try {
@@ -316,12 +316,28 @@
 
       await uploadEvidence(user,applicationId);
 
+      // Start the selected one-off setup payment immediately after the
+      // application and its required private evidence have been saved.
+      const {data:paymentData,error:paymentError} = await sb.functions.invoke(
+        "provider-setup-mpesa-stkpush",
+        {body:{application_id:applicationId,phone_number:phone}}
+      );
+      const paymentStarted = !paymentError && paymentData && paymentData.success === true;
+      const paymentMessage = paymentStarted
+        ? " Your M-Pesa prompt has been sent. Enter your PIN to complete the one-off setup payment."
+        : " Your application is saved, but the M-Pesa prompt could not be started. Open the application status page to retry the setup payment.";
+
       form.hidden = true;
       document.querySelector(".steps").hidden = true;
       $("successPanel").classList.add("visible");
       $("successPanel").querySelector("p").textContent =
-        "Your application and private evidence have been received. MEI One will conduct a preliminary review first. If accepted, you will be asked to pay your selected one-off setup fee before final approval. No commission is deducted from completed service earnings.";
-      notify("Application submitted successfully.","success");
+        "Your application and private evidence have been received." + paymentMessage + " Your selected setup package is a one-off fee; no commission is deducted from completed service earnings. Final profile activation follows verified payment.";
+      if (paymentStarted) {
+        notify("Application submitted. M-Pesa STK push sent successfully.","success");
+      } else {
+        const reason = paymentError?.message || paymentData?.error || "Payment service unavailable.";
+        notify("Application saved. " + reason + " You can retry from the application status page.","error");
+      }
     } catch(error) {
       console.error("MEI One provider application:",error);
       const ref = applicationId ? " Application reference: " + applicationId + "." : "";
