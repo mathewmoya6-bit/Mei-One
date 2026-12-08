@@ -350,6 +350,12 @@ async def process_mpesa_callback(kind: str, payload: dict) -> dict:
             await db.update("marketplace_supplier_applications", {"id": f"eq.{payment['application_id']}"}, {"setup_payment_status": "failed", "application_status": "failed_payment", "updated_at": now})
         else:
             await db.update("partner_applications", {"id": f"eq.{payment['application_id']}"}, {"provider_setup_payment_status": "failed", "updated_at": now})
+        inbox_table = {"shop": "marketplace_shop_mpesa_callback_inbox",
+                       "supplier": "marketplace_supplier_mpesa_callback_inbox"}.get(kind)
+        if inbox_table:
+            await db.update(inbox_table, {"checkout_request_id": f"eq.{checkout}"}, {
+                "processed_at": now, "last_error": None,
+            })
         return {"ResultCode": 0, "ResultDesc": "Verified unsuccessful payment recorded"}
 
     items = ((callback.get("CallbackMetadata") or {}).get("Item") or [])
