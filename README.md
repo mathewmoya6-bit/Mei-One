@@ -1,36 +1,28 @@
-# Vehicle Management API
+# MEI One
 
-A comprehensive REST API for vehicle management, valuation, inspections, and marketplace operations.
+MEI One is a Kenyan services and marketplace platform. The production website is hosted on Vercel. Supabase remains the system of record for authentication, PostgreSQL data, and file storage.
 
-## 🚗 Features
-- User Authentication & Registration
-- Vehicle Registration & Intelligence
-- Valuation & Mileage Tracking
-- M-Pesa Payment Integration
-- Inspection Scheduling
-- AI-Powered Damage Detection & Valuation
-- Fleet & Insurance Dashboards
-- Marketplace Listing & Financing
+## Backend migration
 
-## 🔧 Tech Stack
-- Node.js / Express (or Python/Django)
-- MongoDB / PostgreSQL
-- JWT Authentication
-- M-Pesa API Integration
-- AI/ML for valuations
+The new Render API is being introduced in stages in `backend/`. Existing Supabase Edge Functions remain live until their replacements have been migrated, tested against the production schema, and explicitly switched over. Do not disable existing payment functions during this transition.
 
-## 🚀 Quick Start
+### Current backend foundation
 
-### Prerequisites
-- Node.js v16+
-- MongoDB
-- M-Pesa API credentials (sandbox/production)
+- FastAPI service with Render health endpoint.
+- Supabase access-token validation through Supabase Auth.
+- Central environment configuration.
+- Daraja OAuth client foundation for production Paybill `4095377`.
+- CORS restricted to the MEI One website.
+- Render Blueprint at `render.yaml`.
 
-### Installation
-```bash
-git clone https://github.com/yourusername/vehicle-api.git
-cd vehicle-api
-npm install
-cp .env.example .env
-# Update .env with your credentials
-npm run dev
+The API does not yet initiate STK pushes or process payment callbacks. Those routes will only be enabled after the existing shop, supplier, professional-provider, and marketplace payment workflows are migrated with idempotency, callback verification, retry protection, and database finalization tests.
+
+## Local backend development
+
+See [backend/README.md](backend/README.md).
+
+## Production boundaries
+
+- Never put the Supabase service-role key or Daraja credentials in frontend files.
+- Do not change the Supabase database or existing production payment flows as part of the initial API deployment.
+- Deploy the Render API in parallel, validate it, then move one endpoint group at a time.
