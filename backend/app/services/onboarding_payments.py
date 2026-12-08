@@ -252,7 +252,7 @@ async def initiate_setup_payment(kind: str, entity_id: str, access_token: str,
 
     checkout = str(result.get("CheckoutRequestID") or "").strip()
     merchant = str(result.get("MerchantRequestID") or "").strip()
-    if str(result.get("ResponseCode")) != "0" or not checkout or not merchant:
+    if str(result.get("ResponseCode")) != "0":
         await db.update(table, {"id": f"eq.{payment['id']}", "payment_status": "eq.pending"},
                         {"payment_status": "failed", "result_code": str(result.get("ResponseCode") or ""),
                          "result_description": str(result.get("ResponseDescription") or "STK rejected")[:450], "updated_at": now})
@@ -263,6 +263,8 @@ async def initiate_setup_payment(kind: str, entity_id: str, access_token: str,
         else:
             await db.update("partner_applications", {"id": f"eq.{entity_id}"}, {"provider_setup_payment_status": "failed", "updated_at": now})
         raise HTTPException(502, "Safaricom rejected the STK request; the attempt is closed and can safely be retried")
+    if not checkout or not merchant:
+        raise HTTPException(503, "Safaricom accepted the request but returned incomplete references. Do not retry; reconcile this payment.")
 
     saved = await db.update(table, {"id": f"eq.{payment['id']}"}, {
         "payment_status": "processing", "checkout_request_id": checkout,
