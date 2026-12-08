@@ -11,8 +11,8 @@ class Settings(BaseSettings):
 
     environment: str = "development"
     port: int = 8000
-    supabase_url: str
-    supabase_anon_key: str
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     mpesa_env: str = "production"
     mpesa_consumer_key: str = ""
