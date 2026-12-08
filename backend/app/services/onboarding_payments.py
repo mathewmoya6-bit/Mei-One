@@ -18,12 +18,12 @@ class PaymentServiceError(RuntimeError):
 
 
 def normalize_ke_phone(value: Any) -> str | None:
-    digits = re.sub(r"\\D", "", str(value or ""))
+    digits = re.sub(r"\D", "", str(value or ""))
     if digits.startswith("0"):
         digits = "254" + digits[1:]
     elif digits.startswith(("7", "1")):
         digits = "254" + digits
-    return digits if re.fullmatch(r"254[17]\\d{8}", digits) else None
+    return digits if re.fullmatch(r"254[17]\d{8}", digits) else None
 
 
 def daraja_timestamp() -> str:
