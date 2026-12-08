@@ -174,7 +174,6 @@ async def initiate_setup_payment(kind: str, entity_id: str, access_token: str,
         amount = 2500 if any(word in text for word in ("business", "supplier", "wholesale")) else 1000
         table, owner_key, owner_id = "marketplace_shop_setup_payments", "owner_user_id", shop["owner_user_id"]
         entity_key = "shop_id"
-        await db.update("marketplace_shops", {"id": f"eq.{entity_id}"}, {"status": "awaiting_payment", "updated_at": now})
     elif kind == "supplier":
         apps = await db.rows("marketplace_supplier_applications", {
             "select": "id,applicant_user_id,contact_phone,application_status,setup_fee_amount,setup_fee_currency,setup_payment_status",
@@ -227,6 +226,11 @@ async def initiate_setup_payment(kind: str, entity_id: str, access_token: str,
     if kind == "professional":
         record["package_code"] = app["provider_package_code"]
     payment = await db.insert(table, record)
+    if kind == "shop":
+        changed = await db.update("marketplace_shops", {"id": f"eq.{entity_id}", "status": "in.(pending,failed_payment)"}, {"status": "awaiting_payment", "updated_at": now})
+        if not changed:
+            await db.update(table, {"id": f"eq.{payment['id']}"}, {"payment_status": "failed", "result_description": "Shop status changed before STK initiation", "updated_at": now})
+            raise HTTPException(409, "Shop status changed; refresh the application before initiating payment")
 
     settings = get_settings()
     stamp = daraja_timestamp()
@@ -242,15 +246,9 @@ async def initiate_setup_payment(kind: str, entity_id: str, access_token: str,
             "TransactionDesc": f"MEI One {kind} setup",
         })
     except Exception as exc:
-        await db.update(table, {"id": f"eq.{payment['id']}", "payment_status": "eq.pending"},
-                        {"payment_status": "failed", "result_description": str(exc)[:450], "updated_at": now})
-        if kind == "shop":
-            await db.update("marketplace_shops", {"id": f"eq.{entity_id}", "status": "eq.awaiting_payment"}, {"status": "pending", "updated_at": now})
-        elif kind == "supplier":
-            await db.update("marketplace_supplier_applications", {"id": f"eq.{entity_id}"}, {"setup_payment_status": "failed", "application_status": "failed_payment", "updated_at": now})
-        else:
-            await db.update("partner_applications", {"id": f"eq.{entity_id}"}, {"provider_setup_payment_status": "failed", "updated_at": now})
-        raise HTTPException(502, "Safaricom did not accept the STK request; the attempt is closed for safe retry") from exc
+        # A timeout or lost response can occur after Safaricom accepted the STK.
+        # Keep the attempt open so the caller cannot accidentally send a duplicate.
+        raise HTTPException(503, "STK outcome is uncertain. Do not retry; reconcile this payment reference first.") from exc
 
     checkout = str(result.get("CheckoutRequestID") or "").strip()
     merchant = str(result.get("MerchantRequestID") or "").strip()
@@ -265,6 +263,19 @@ async def initiate_setup_payment(kind: str, entity_id: str, access_token: str,
     })
     if not saved:
         raise HTTPException(503, "Safaricom accepted the STK prompt but its reference was not saved. Do not retry; contact support.")
+    inbox_table = {"shop": "marketplace_shop_mpesa_callback_inbox",
+                   "supplier": "marketplace_supplier_mpesa_callback_inbox"}.get(kind)
+    if inbox_table:
+        early = await db.rows(inbox_table, {
+            "select": "payload", "checkout_request_id": f"eq.{checkout}",
+            "processed_at": "is.null", "limit": "1",
+        })
+        if early and isinstance(early[0].get("payload"), dict):
+            try:
+                await process_mpesa_callback(kind, early[0]["payload"])
+            except Exception:
+                # The callback remains available for the reconciliation worker.
+                pass
     return {"success": True, "message": "STK prompt accepted by Safaricom", "amount": amount,
             "currency": "KES", "phone": phone, "reference": reference,
             "payment_status": "processing"}
@@ -341,7 +352,7 @@ async def process_mpesa_callback(kind: str, payload: dict) -> dict:
     receipt = str(values.get("MpesaReceiptNumber") or "").upper()
     payer = normalize_ke_phone(values.get("PhoneNumber"))
     expected_phone = normalize_ke_phone(payment.get("phone_number"))
-    if int(float(amount or 0)) != int(float(payment["amount"])) or payment.get("currency") != "KES":
+    if float(amount or 0) != float(payment["amount"]) or payment.get("currency") != "KES":
         raise HTTPException(409, "Verified amount or currency does not match payment")
     if not re.fullmatch(r"[A-Z0-9]{6,20}", receipt):
         raise HTTPException(409, "Safaricom receipt is missing or invalid")
