@@ -254,8 +254,15 @@ async def initiate_setup_payment(kind: str, entity_id: str, access_token: str,
     merchant = str(result.get("MerchantRequestID") or "").strip()
     if str(result.get("ResponseCode")) != "0" or not checkout or not merchant:
         await db.update(table, {"id": f"eq.{payment['id']}", "payment_status": "eq.pending"},
-                        {"payment_status": "failed", "result_description": str(result.get("ResponseDescription") or "STK rejected")[:450], "updated_at": now})
-        raise HTTPException(502, "Safaricom rejected the STK request; retry after refreshing the payment status")
+                        {"payment_status": "failed", "result_code": str(result.get("ResponseCode") or ""),
+                         "result_description": str(result.get("ResponseDescription") or "STK rejected")[:450], "updated_at": now})
+        if kind == "shop":
+            await db.update("marketplace_shops", {"id": f"eq.{entity_id}", "status": "eq.awaiting_payment"}, {"status": "pending", "updated_at": now})
+        elif kind == "supplier":
+            await db.update("marketplace_supplier_applications", {"id": f"eq.{entity_id}"}, {"setup_payment_status": "failed", "application_status": "failed_payment", "updated_at": now})
+        else:
+            await db.update("partner_applications", {"id": f"eq.{entity_id}"}, {"provider_setup_payment_status": "failed", "updated_at": now})
+        raise HTTPException(502, "Safaricom rejected the STK request; the attempt is closed and can safely be retried")
 
     saved = await db.update(table, {"id": f"eq.{payment['id']}"}, {
         "payment_status": "processing", "checkout_request_id": checkout,
@@ -371,4 +378,10 @@ async def process_mpesa_callback(kind: str, payload: dict) -> dict:
     await db.update(table, {"id": f"eq.{payment['id']}"}, {
         "callback_payload": payload, "updated_at": now,
     })
+    inbox_table = {"shop": "marketplace_shop_mpesa_callback_inbox",
+                   "supplier": "marketplace_supplier_mpesa_callback_inbox"}.get(kind)
+    if inbox_table:
+        await db.update(inbox_table, {"checkout_request_id": f"eq.{checkout}"}, {
+            "processed_at": now, "last_error": None,
+        })
     return {"ResultCode": 0, "ResultDesc": "Payment verified and setup activated"}
