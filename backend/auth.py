@@ -3,97 +3,7 @@ import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from config import get_settings
-from supabase import Client
 from supabase import create_client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
-from supabase import create_client
-from supabase import Client
-from supabase import ClientOptions
-from supabase import AuthApiError
-from supabase import PostgrestAPIError
-from supabase import SupabaseException
-from supabase import __version__ as supabase_version
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -114,17 +24,18 @@ async def current_user(credentials: HTTPAuthorizationCredentials | None = Depend
             raise HTTPException(status_code=401, detail="Invalid user session.")
         user["_access_token"] = credentials.credentials
         return user
+    except HTTPException:
+        raise
     except httpx.HTTPError:
         raise HTTPException(status_code=503, detail="Unable to verify your session right now.")
 
 async def current_admin(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
-    from supabase import create_client
     s = get_settings()
     if not s.supabase_url or not s.supabase_service_role_key:
         raise HTTPException(status_code=503, detail="Administrator verification is not configured.")
     try:
-        admin_client = create_client(s.supabase_url.rstrip("/"), s.supabase_service_role_key)
-        rows = admin_client.table("admin_users").select("id,user_id,role,is_active,created_at").eq("user_id", user["id"]).limit(1).execute().data or []
+        client = create_client(s.supabase_url.rstrip("/"), s.supabase_service_role_key)
+        rows = client.table("admin_users").select("id,user_id,role,is_active,created_at").eq("user_id", user["id"]).limit(1).execute().data or []
         if not rows or rows[0].get("is_active") is not True:
             raise HTTPException(status_code=403, detail="Your MEI One administrator account is not active.")
         admin = rows[0]
