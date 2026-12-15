@@ -21,3 +21,29 @@ def test_valid_production_config():
         "callback_url": "https://mei-one-backend.onrender.com/api/callbacks/shop",
         "transaction_type": "CustomerPayBillOnline",
     })
+
+
+def test_main_app_health_and_route_registration():
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["runtime"] == "python-fastapi"
+    paths = {route.path for route in app.routes}
+    assert "/api/shops/setup-payment" in paths
+    assert "/api/shops/mpesa-number" in paths
+    assert "/api/callbacks/shop" in paths
+    assert "/api/callbacks/provider" in paths
+    assert "/api/callbacks/marketplace" in paths
+    assert "/api/admin/stats" in paths
+    assert "/api/marketplace/stk-push" in paths
+    assert "/api/providers/setup-payment" in paths
+
+def test_callback_payload_validation():
+    from routes.callbacks import validate_callback
+    payload = {"Body": {"stkCallback": {"CheckoutRequestID": "ws_CO_123456", "MerchantRequestID": "12345", "ResultCode": 0}}}
+    assert validate_callback(payload) == "ws_CO_123456"
+    import pytest
+    with pytest.raises(ValueError):
+        validate_callback({"Body": {"stkCallback": {"CheckoutRequestID": "x", "ResultCode": "bad"}}})
