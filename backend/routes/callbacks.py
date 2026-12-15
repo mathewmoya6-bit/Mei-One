@@ -1,0 +1,134 @@
+import re
+from datetime import datetime, timezone
+from fastapi import APIRouter, Request, HTTPException
+from config import get_settings
+from services.mpesa import main_config, stk_query, normalize_phone
+from supabase import create_client
+
+router = APIRouter()
+MAX_BODY_BYTES = 64 * 1024
+
+def db():
+    s = get_settings()
+    return create_client(s.supabase_url.rstrip("/"), s.supabase_service_role_key)
+
+def clean(value) -> str:
+    return str(value).strip() if value is not None else ""
+
+def metadata(items, name):
+    if not isinstance(items, list):
+        return None
+    matches = [item.get("Value") for item in items if isinstance(item, dict) and clean(item.get("Name")).lower() == name.lower()]
+    return matches[0] if len(matches) == 1 else None
+
+async def process_shop_callback(payload: dict):
+    if not isinstance(payload, dict) or not isinstance(payload.get("Body"), dict) or not isinstance(payload["Body"].get("stkCallback"), dict):
+        raise ValueError("Invalid Safaricom STK callback.")
+    callback = payload["Body"]["stkCallback"]
+    checkout = clean(callback.get("CheckoutRequestID"))
+    merchant = clean(callback.get("MerchantRequestID"))
+    if not 5 <= len(checkout) <= 128 or not re.fullmatch(r"[A-Za-z0-9_-]+", checkout):
+        raise ValueError("Invalid checkout request ID.")
+    client = db()
+    rows = client.table("marketplace_shop_setup_payments").select("id,shop_id,owner_user_id,amount,currency,phone_number,payment_status,checkout_request_id,merchant_request_id").eq("checkout_request_id", checkout).limit(1).execute().data or []
+    if not rows:
+        client.table("marketplace_shop_mpesa_callback_inbox").upsert({
+            "checkout_request_id": checkout,
+            "payload": payload,
+            "received_at": datetime.now(timezone.utc).isoformat(),
+            "last_error": "Waiting for STK request reference to be linked",
+        }, on_conflict="checkout_request_id").execute()
+        return {"queued": True}
+    payment = rows[0]
+    if not payment.get("merchant_request_id") or merchant != payment["merchant_request_id"]:
+        raise ValueError("Merchant request ID mismatch.")
+    verified = await stk_query(main_config(), checkout)
+    if clean(verified.get("CheckoutRequestID")) != checkout or str(verified.get("ResponseCode")) != "0":
+        raise ValueError("Safaricom STK Query has not confirmed this checkout.")
+    if verified.get("MerchantRequestID") and clean(verified.get("MerchantRequestID")) != merchant:
+        raise ValueError("Safaricom merchant request ID mismatch.")
+    result_code = verified.get("ResultCode")
+    try:
+        result_code = int(result_code)
+    except (TypeError, ValueError):
+        raise ValueError("Safaricom has not returned a final payment result.")
+    now = datetime.now(timezone.utc).isoformat()
+    if result_code != 0:
+        if payment.get("payment_status") in {"pending", "processing"}:
+            client.table("marketplace_shop_setup_payments").update({
+                "payment_status": "failed",
+                "result_code": str(result_code),
+                "result_description": clean(verified.get("ResultDesc") or callback.get("ResultDesc")),
+                "callback_payload": payload,
+                "updated_at": now,
+            }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
+            client.table("marketplace_shops").update({"status": "pending", "updated_at": now}).eq("id", payment["shop_id"]).eq("status", "awaiting_payment").execute()
+        client.table("marketplace_shop_mpesa_callback_inbox").update({"processed_at": now, "processing_attempts": 1, "last_error": None}).eq("checkout_request_id", checkout).execute()
+        return {"acknowledged": True}
+    items = callback.get("CallbackMetadata", {}).get("Item") if isinstance(callback.get("CallbackMetadata"), dict) else None
+    amount_value = metadata(items, "Amount")
+    try:
+        amount = int(float(amount_value))
+    except (TypeError, ValueError):
+        raise ValueError("Callback amount is missing or invalid.")
+    receipt = clean(metadata(items, "MpesaReceiptNumber")).upper()
+    payer = normalize_phone(metadata(items, "PhoneNumber"))
+    if amount != int(float(payment["amount"])) or payment.get("currency") != "KES" or not re.fullmatch(r"[A-Z0-9]{6,20}", receipt):
+        raise ValueError("Callback amount, currency or receipt does not match payment.")
+    if not payer or payer != normalize_phone(payment.get("phone_number")):
+        raise ValueError("Callback payer does not match the registered M-Pesa phone.")
+    finalized = client.rpc("finalize_marketplace_shop_setup_payment", {
+        "p_checkout_request_id": checkout,
+        "p_receipt": receipt,
+        "p_verified_amount": amount,
+        "p_merchant_request_id": merchant,
+    }).execute().data
+    if not isinstance(finalized, dict) or finalized.get("success") is not True:
+        raise RuntimeError("Atomic shop payment finalization failed.")
+    client.table("marketplace_shop_setup_payments").update({"callback_payload": payload}).eq("id", payment["id"]).execute()
+    client.table("marketplace_shop_mpesa_callback_inbox").update({"processed_at": now, "processing_attempts": 1, "last_error": None}).eq("checkout_request_id", checkout).execute()
+    return {"acknowledged": True}
+
+async def forward_edge(function_name: str, payload: dict):
+    s = get_settings()
+    if not s.supabase_url:
+        raise HTTPException(status_code=503, detail="Supabase callback service is not configured.")
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post(f"{s.supabase_url.rstrip('/')}/functions/v1/{function_name}", json=payload)
+        return response.status_code, response.json()
+    except Exception as exc:
+        print("Legacy callback forward failed:", function_name, str(exc))
+        raise HTTPException(status_code=503, detail="Payment callback processing is temporarily unavailable.")
+
+@router.post("/shop")
+async def shop_callback(request: Request):
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Callback payload is too large.")
+    try:
+        payload = await request.json()
+        await process_shop_callback(payload)
+        return {"ResultCode": 0, "ResultDesc": "Acknowledged"}
+    except Exception as exc:
+        print("Shop callback requires reconciliation:", str(exc))
+        raise HTTPException(status_code=503, detail="Payment verification pending.")
+
+@router.post("/provider")
+async def provider_callback(request: Request):
+    payload = await request.json()
+    status_code, data = await forward_edge("provider-setup-mpesa-callback", payload)
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=status_code, content=data)
+
+@router.post("/marketplace")
+async def marketplace_callback(request: Request):
+    payload = await request.json()
+    status_code, data = await forward_edge("marketplace-mpesa-callback", payload)
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=status_code, content=data)
+
+@router.get("/status")
+async def callback_status():
+    return {"success": True, "service": "MEI One M-Pesa callbacks", "status": "ready", "callbacks": {"shop": "/api/callbacks/shop", "provider": "/api/callbacks/provider", "marketplace": "/api/callbacks/marketplace"}, "shopCallbackRuntime": "FastAPI direct"}
