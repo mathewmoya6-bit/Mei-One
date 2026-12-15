@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import current_admin
 from config import get_settings
-from services.mpesa import main_config, normalize_phone, initiate_stk
+from services.mpesa import main_config, normalize_phone, get_access_token, submit_stk
 from supabase import create_client
 from supabase import Client
 
@@ -82,8 +82,9 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
             # OAuth is completed before the STK request is submitted.
             # Once submitted, ambiguous network outcomes remain pending for reconciliation.
             cfg = main_config()
-            result = await initiate_stk(cfg, phone, amount, reference, "MEI One shop registration/setup")
+            access_token = await get_access_token(cfg)
             stk_started = True
+            result = await submit_stk(cfg, access_token, phone, amount, reference, "MEI One shop registration/setup")
             checkout = result["checkout_request_id"]
             merchant = result["merchant_request_id"]
             client.table("marketplace_shop_setup_payments").update({
