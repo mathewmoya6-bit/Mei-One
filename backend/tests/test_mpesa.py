@@ -1,3 +1,8 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from services.mpesa import normalize_phone, validate_config
 
 def test_normalize_kenyan_phone():
