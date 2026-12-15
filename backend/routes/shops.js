@@ -148,6 +148,56 @@ router.post("/setup-payment", authenticate, async (req, res) => {
   }
 });
 
+// Update the separate M-Pesa destination for a shop.
+// The general shop contact phone is deliberately left unchanged.
+router.patch("/mpesa-number", authenticate, async (req, res) => {
+  try {
+    const shopId = String(req.body?.shop_id || "").trim();
+    const rawPhone = String(req.body?.mpesa_phone || "").trim();
+    const digits = rawPhone.replace(/\\D/g, "");
+    let normalized = digits;
+    if (normalized.startsWith("0")) normalized = "254" + normalized.slice(1);
+    else if (normalized.startsWith("7") || normalized.startsWith("1")) normalized = "254" + normalized;
+
+    if (!isValidUuid(shopId)) {
+      return res.status(400).json({ success: false, message: "A valid shop_id is required." });
+    }
+    if (!/^254[17]\\d{8}$/.test(normalized)) {
+      return res.status(400).json({ success: false, message: "Enter a valid Kenyan M-Pesa number, for example 0712345678 or 254712345678." });
+    }
+
+    const { data: isAdmin, error: adminError } = await req.supabase.rpc("is_admin");
+    if (adminError || isAdmin !== true) {
+      return res.status(adminError ? 503 : 403).json({
+        success: false,
+        message: adminError ? "Unable to verify administrator permissions." : "Administrator access is required."
+      });
+    }
+
+    const { data: shop, error } = await req.supabaseAdmin
+      .from("marketplace_shops")
+      .update({ mpesa_phone: normalized, updated_at: new Date().toISOString() })
+      .eq("id", shopId)
+      .select("id,shop_name,phone,mpesa_phone")
+      .maybeSingle();
+
+    if (error) {
+      console.error("Shop M-Pesa number update failed:", error.message);
+      return res.status(500).json({ success: false, message: "Could not save the M-Pesa number." });
+    }
+    if (!shop) return res.status(404).json({ success: false, message: "Shop not found." });
+
+    return res.json({
+      success: true,
+      message: "Separate M-Pesa number saved. The shop contact number was not changed.",
+      mpesa_phone: shop.mpesa_phone
+    });
+  } catch (error) {
+    console.error("Shop M-Pesa number route failed:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to update the M-Pesa number." });
+  }
+});
+
 // Basic route health check.
 
 router.get("/status", (req, res) => {
