@@ -28,12 +28,12 @@ Deno.serve(async req=>{
  const body=await req.json().catch(()=>null);const shopId=clean(body?.shop_id);
  if(!/^[0-9a-f-]{36}$/i.test(shopId))return json({error:"Valid shop_id required"},400);
  const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
- let paymentId:string|null=null;let targetShopId:string|null=null;let stkStarted=false;
+ let paymentId:string|null=null;let targetShopId:string|null=null;let stkStarted=false;let approvedTestShop=false;
  try{
   const {data:shop,error:shopError}=await admin.from("marketplace_shops").select("id,owner_user_id,shop_name,shop_type,category,status,mpesa_phone").eq("id",shopId).maybeSingle();
   if(shopError)throw shopError;if(!shop)return json({error:"Shop not found"},404);targetShopId=shop.id;
   const currentStatus=String(shop.status??"").toLowerCase();
-  const approvedTestShop=
+  approvedTestShop=
     shop.id==="09b9f848-0c7d-465f-b6c1-7cb4d16ccee6" &&
     String(shop.shop_name??"").trim().toLowerCase()==="mei press enterprises" &&
     currentStatus==="approved";
