@@ -77,7 +77,7 @@ function requireRole(...allowedRoles) {
 
       const { data: admin, error } = await req.supabaseAdmin
         .from("admin_users")
-        .select("id, user_id, role, status")
+        .select("id, user_id, role, is_active")
         .eq("user_id", req.user.id)
         .maybeSingle();
 
@@ -92,7 +92,7 @@ function requireRole(...allowedRoles) {
 
       if (
         !admin ||
-        String(admin.status || "").toLowerCase() !== "active"
+        admin.is_active !== true
       ) {
         return res.status(403).json({
           success: false,
