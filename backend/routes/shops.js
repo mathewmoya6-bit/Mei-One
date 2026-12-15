@@ -154,7 +154,7 @@ router.patch("/mpesa-number", authenticate, async (req, res) => {
   try {
     const shopId = String(req.body?.shop_id || "").trim();
     const rawPhone = String(req.body?.mpesa_phone || "").trim();
-    const digits = rawPhone.replace(/\\D/g, "");
+    const digits = rawPhone.replace(/\D/g, "");
     let normalized = digits;
     if (normalized.startsWith("0")) normalized = "254" + normalized.slice(1);
     else if (normalized.startsWith("7") || normalized.startsWith("1")) normalized = "254" + normalized;
@@ -162,7 +162,7 @@ router.patch("/mpesa-number", authenticate, async (req, res) => {
     if (!isValidUuid(shopId)) {
       return res.status(400).json({ success: false, message: "A valid shop_id is required." });
     }
-    if (!/^254[17]\\d{8}$/.test(normalized)) {
+    if (!/^254[17]\d{8}$/.test(normalized)) {
       return res.status(400).json({ success: false, message: "Enter a valid Kenyan M-Pesa number, for example 0712345678 or 254712345678." });
     }
 
