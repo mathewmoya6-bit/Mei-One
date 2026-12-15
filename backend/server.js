@@ -13,12 +13,23 @@ const PORT = process.env.PORT || 10000;
 // Security
 app.use(helmet());
 
+const allowedOrigins = String(
+  process.env.FRONTEND_ORIGINS ||
+  "https://mei-one.com,https://www.mei-one.com"
+)
+  .split(",")
+  .map(origin => origin.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: [
-    "https://mei-one.com",
-    "https://www.mei-one.com",
-    "https://mei-one.vercel.app"
-  ],
+  origin(origin, callback) {
+    // Allow server-to-server calls and same-origin/non-browser requests.
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("Origin is not allowed by MEI One CORS policy"));
+  },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: [
     "Content-Type",
