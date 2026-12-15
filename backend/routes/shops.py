@@ -133,7 +133,7 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
                 restore_status = "approved" if approved_test else "pending"
                 client.table("marketplace_shops").update({"status": restore_status, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", shop_id).eq("status", "awaiting_payment").execute()
                 raise HTTPException(status_code=502, detail="Safaricom rejected the STK request. No checkout reference was issued; the attempt has been recorded as failed.")
-            if not stk_started and not status_code and not getattr(exc, "uncertain", False):
+            if not stk_started:
                 client.table("marketplace_shop_setup_payments").update({
                     "payment_status": "failed",
                     "result_description": "STK was not submitted: " + str(exc)[:400],
