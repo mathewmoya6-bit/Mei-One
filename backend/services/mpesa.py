@@ -87,7 +87,9 @@ async def submit_stk(cfg: dict, token: str, phone: str, amount: int, reference: 
     checkout = str(result.get("CheckoutRequestID") or "").strip()
     merchant = str(result.get("MerchantRequestID") or "").strip()
     if str(result.get("ResponseCode")) != "0" or not checkout or not merchant:
-        raise RuntimeError(str(result.get("ResponseDescription") or "Safaricom did not accept the STK request."))
+        error = RuntimeError(str(result.get("ResponseDescription") or "Safaricom did not accept the STK request."))
+        error.stk_rejected = True
+        raise error
     return {"checkout_request_id": checkout, "merchant_request_id": merchant, "response": result, "phone": normalized}
 
 async def initiate_stk(cfg: dict, phone: str, amount: int, reference: str, description: str) -> dict:
