@@ -90,6 +90,32 @@ async def process_shop_callback(payload: dict):
     client.table("marketplace_shop_mpesa_callback_inbox").update({"processed_at": now, "processing_attempts": 1, "last_error": None}).eq("checkout_request_id", checkout).execute()
     return {"acknowledged": True}
 
+def validate_callback(payload: dict) -> str:
+    if not isinstance(payload, dict) or not isinstance(payload.get("Body"), dict) or not isinstance(payload["Body"].get("stkCallback"), dict):
+        raise ValueError("Invalid Safaricom STK callback.")
+    callback = payload["Body"]["stkCallback"]
+    checkout = clean(callback.get("CheckoutRequestID"))
+    try:
+        result_code = int(callback.get("ResultCode"))
+    except (TypeError, ValueError):
+        raise ValueError("Invalid Safaricom callback result code.")
+    if not 5 <= len(checkout) <= 128 or not re.fullmatch(r"[A-Za-z0-9_-]+", checkout):
+        raise ValueError("Invalid checkout request ID.")
+    return checkout
+
+async def read_callback(request: Request) -> dict:
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Callback payload is too large.")
+    try:
+        payload = await request.json()
+        validate_callback(payload)
+        return payload
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid Safaricom STK callback.") from exc
+
 async def forward_edge(function_name: str, payload: dict):
     s = get_settings()
     if not s.supabase_url:
@@ -118,14 +144,14 @@ async def shop_callback(request: Request):
 
 @router.post("/provider")
 async def provider_callback(request: Request):
-    payload = await request.json()
+    payload = await read_callback(request)
     status_code, data = await forward_edge("provider-setup-mpesa-callback", payload)
     from fastapi.responses import JSONResponse
     return JSONResponse(status_code=status_code, content=data)
 
 @router.post("/marketplace")
 async def marketplace_callback(request: Request):
-    payload = await request.json()
+    payload = await read_callback(request)
     status_code, data = await forward_edge("marketplace-mpesa-callback", payload)
     from fastapi.responses import JSONResponse
     return JSONResponse(status_code=status_code, content=data)
