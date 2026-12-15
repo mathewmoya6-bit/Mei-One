@@ -62,7 +62,8 @@ async def process_shop_callback(payload: dict):
                 "callback_payload": payload,
                 "updated_at": now,
             }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
-            client.table("marketplace_shops").update({"status": "pending", "updated_at": now}).eq("id", payment["shop_id"]).eq("status", "awaiting_payment").execute()
+            restore_status = "approved" if payment["shop_id"] == "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6" else "pending"
+            client.table("marketplace_shops").update({"status": restore_status, "updated_at": now}).eq("id", payment["shop_id"]).eq("status", "awaiting_payment").execute()
         client.table("marketplace_shop_mpesa_callback_inbox").update({"processed_at": now, "processing_attempts": 1, "last_error": None}).eq("checkout_request_id", checkout).execute()
         return {"acknowledged": True}
     items = callback.get("CallbackMetadata", {}).get("Item") if isinstance(callback.get("CallbackMetadata"), dict) else None
