@@ -2,7 +2,6 @@ import base64
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import httpx
-from fastapi import HTTPException
 from config import get_settings
 
 def normalize_phone(value: str | None) -> str | None:
@@ -18,27 +17,11 @@ def daraja_timestamp() -> str:
 
 def main_config() -> dict:
     s = get_settings()
-    return {
-        "consumer_key": s.mpesa_consumer_key,
-        "consumer_secret": s.mpesa_consumer_secret,
-        "passkey": s.mpesa_passkey,
-        "shortcode": s.mpesa_shortcode,
-        "environment": s.mpesa_env.lower(),
-        "callback_url": s.mpesa_callback_url,
-        "transaction_type": "CustomerPayBillOnline",
-    }
+    return {"consumer_key": s.mpesa_consumer_key, "consumer_secret": s.mpesa_consumer_secret, "passkey": s.mpesa_passkey, "shortcode": s.mpesa_shortcode, "environment": s.mpesa_env.lower(), "callback_url": s.mpesa_callback_url, "transaction_type": "CustomerPayBillOnline"}
 
 def provider_config() -> dict:
     s = get_settings()
-    return {
-        "consumer_key": s.provider_setup_mpesa_consumer_key,
-        "consumer_secret": s.provider_setup_mpesa_consumer_secret,
-        "passkey": s.provider_setup_mpesa_passkey,
-        "shortcode": s.provider_setup_mpesa_shortcode,
-        "environment": s.provider_setup_mpesa_environment.lower(),
-        "callback_url": s.provider_setup_mpesa_callback_url,
-        "transaction_type": s.provider_setup_mpesa_transaction_type or "CustomerPayBillOnline",
-    }
+    return {"consumer_key": s.provider_setup_mpesa_consumer_key, "consumer_secret": s.provider_setup_mpesa_consumer_secret, "passkey": s.provider_setup_mpesa_passkey, "shortcode": s.provider_setup_mpesa_shortcode, "environment": s.provider_setup_mpesa_environment.lower(), "callback_url": s.provider_setup_mpesa_callback_url, "transaction_type": s.provider_setup_mpesa_transaction_type or "CustomerPayBillOnline"}
 
 def validate_config(cfg: dict) -> None:
     for key in ("consumer_key", "consumer_secret", "passkey", "shortcode", "environment", "callback_url"):
@@ -83,16 +66,13 @@ async def get_access_token(cfg: dict) -> str:
     validate_config(cfg)
     raw = f"{cfg['consumer_key']}:{cfg['consumer_secret']}".encode()
     authorization = "Basic " + base64.b64encode(raw).decode()
-    data = await request_json(
-        base_url(cfg) + "/oauth/v1/generate?grant_type=client_credentials",
-        headers={"Authorization": authorization, "Accept": "application/json"},
-    )
+    data = await request_json(base_url(cfg) + "/oauth/v1/generate?grant_type=client_credentials", headers={"Authorization": authorization, "Accept": "application/json"})
     token = str(data.get("access_token") or "").strip()
     if not token:
         raise RuntimeError("Safaricom did not return an OAuth access token.")
     return token
 
-async def initiate_stk(cfg: dict, phone: str, amount: int, reference: str, description: str) -> dict:
+async def submit_stk(cfg: dict, token: str, phone: str, amount: int, reference: str, description: str) -> dict:
     normalized = normalize_phone(phone)
     if not normalized:
         raise ValueError("A valid Kenyan M-Pesa phone number is required.")
@@ -100,43 +80,22 @@ async def initiate_stk(cfg: dict, phone: str, amount: int, reference: str, descr
         raise ValueError("Amount must be a positive whole number.")
     if not reference or len(reference) > 12:
         raise ValueError("Account reference must be 1 to 12 characters.")
-    token = await get_access_token(cfg)
     timestamp = daraja_timestamp()
     password = base64.b64encode(f"{cfg['shortcode']}{cfg['passkey']}{timestamp}".encode()).decode()
-    payload = {
-        "BusinessShortCode": cfg["shortcode"],
-        "Password": password,
-        "Timestamp": timestamp,
-        "TransactionType": "CustomerPayBillOnline",
-        "Amount": amount,
-        "PartyA": normalized,
-        "PartyB": cfg["shortcode"],
-        "PhoneNumber": normalized,
-        "CallBackURL": cfg["callback_url"],
-        "AccountReference": reference,
-        "TransactionDesc": description[:100],
-    }
-    result = await request_json(
-        base_url(cfg) + "/mpesa/stkpush/v1/processrequest",
-        method="POST",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
-        json_body=payload,
-        timeout=30,
-    )
+    payload = {"BusinessShortCode": cfg["shortcode"], "Password": password, "Timestamp": timestamp, "TransactionType": "CustomerPayBillOnline", "Amount": amount, "PartyA": normalized, "PartyB": cfg["shortcode"], "PhoneNumber": normalized, "CallBackURL": cfg["callback_url"], "AccountReference": reference, "TransactionDesc": description[:100]}
+    result = await request_json(base_url(cfg) + "/mpesa/stkpush/v1/processrequest", method="POST", headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"}, json_body=payload, timeout=30)
     checkout = str(result.get("CheckoutRequestID") or "").strip()
     merchant = str(result.get("MerchantRequestID") or "").strip()
     if str(result.get("ResponseCode")) != "0" or not checkout or not merchant:
         raise RuntimeError(str(result.get("ResponseDescription") or "Safaricom did not accept the STK request."))
     return {"checkout_request_id": checkout, "merchant_request_id": merchant, "response": result, "phone": normalized}
 
+async def initiate_stk(cfg: dict, phone: str, amount: int, reference: str, description: str) -> dict:
+    token = await get_access_token(cfg)
+    return await submit_stk(cfg, token, phone, amount, reference, description)
+
 async def stk_query(cfg: dict, checkout_id: str) -> dict:
     token = await get_access_token(cfg)
     timestamp = daraja_timestamp()
     password = base64.b64encode(f"{cfg['shortcode']}{cfg['passkey']}{timestamp}".encode()).decode()
-    return await request_json(
-        base_url(cfg) + "/mpesa/stkpushquery/v1/query",
-        method="POST",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-        json_body={"BusinessShortCode": cfg["shortcode"], "Password": password, "Timestamp": timestamp, "CheckoutRequestID": checkout_id},
-        timeout=25,
-    )
+    return await request_json(base_url(cfg) + "/mpesa/stkpushquery/v1/query", method="POST", headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, json_body={"BusinessShortCode": cfg["shortcode"], "Password": password, "Timestamp": timestamp, "CheckoutRequestID": checkout_id}, timeout=25)
