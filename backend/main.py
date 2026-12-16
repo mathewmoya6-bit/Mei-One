@@ -42,6 +42,9 @@ def validate_runtime_configuration() -> list[str]:
             errors.append("Production frontend origins must use HTTPS.")
         if settings.mpesa_env.lower() != "production":
             errors.append("Production deployment must use MPESA_ENV=production.")
+        for key, value in (("MPESA_CONSUMER_KEY", settings.mpesa_consumer_key), ("MPESA_CONSUMER_SECRET", settings.mpesa_consumer_secret), ("MPESA_PASSKEY", settings.mpesa_passkey)):
+            if not value.strip():
+                errors.append(f"{key} is missing.")
         if settings.mpesa_shortcode != "4095377":
             errors.append("Production PayBill must be 4095377.")
         if not settings.mpesa_callback_url.startswith("https://"):
