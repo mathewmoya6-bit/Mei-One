@@ -19,6 +19,12 @@ def main_config() -> dict:
     s = get_settings()
     return {"consumer_key": s.mpesa_consumer_key, "consumer_secret": s.mpesa_consumer_secret, "passkey": s.mpesa_passkey, "shortcode": s.mpesa_shortcode, "environment": s.mpesa_env.lower(), "callback_url": s.mpesa_callback_url, "transaction_type": "CustomerPayBillOnline"}
 
+def marketplace_config() -> dict:
+    cfg = main_config()
+    s = get_settings()
+    cfg["callback_url"] = s.mpesa_marketplace_callback_url
+    return cfg
+
 def provider_config() -> dict:
     s = get_settings()
     return {"consumer_key": s.provider_setup_mpesa_consumer_key, "consumer_secret": s.provider_setup_mpesa_consumer_secret, "passkey": s.provider_setup_mpesa_passkey, "shortcode": s.provider_setup_mpesa_shortcode, "environment": s.provider_setup_mpesa_environment.lower(), "callback_url": s.provider_setup_mpesa_callback_url, "transaction_type": s.provider_setup_mpesa_transaction_type or "CustomerPayBillOnline"}
