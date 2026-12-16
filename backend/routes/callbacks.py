@@ -30,7 +30,7 @@ async def process_shop_callback(payload: dict):
     if not 5 <= len(checkout) <= 128 or not re.fullmatch(r"[A-Za-z0-9_-]+", checkout):
         raise ValueError("Invalid checkout request ID.")
     client = db()
-    rows = client.table("marketplace_shop_setup_payments").select("id,shop_id,owner_user_id,amount,currency,phone_number,payment_status,checkout_request_id,merchant_request_id").eq("checkout_request_id", checkout).limit(1).execute().data or []
+    rows = client.table("marketplace_shop_setup_payments").select("id,shop_id,owner_user_id,amount,currency,phone_number,payment_status,checkout_request_id,merchant_request_id,callback_payload").eq("checkout_request_id", checkout).limit(1).execute().data or []
     if not rows:
         client.table("marketplace_shop_mpesa_callback_inbox").upsert({
             "checkout_request_id": checkout,
@@ -55,15 +55,16 @@ async def process_shop_callback(payload: dict):
     now = datetime.now(timezone.utc).isoformat()
     if result_code != 0:
         if payment.get("payment_status") in {"pending", "processing"}:
+            previous = payment.get("callback_payload") if isinstance(payment.get("callback_payload"), dict) else {}
+            original_status = clean(previous.get("mei_previous_shop_status")) or "pending"
             client.table("marketplace_shop_setup_payments").update({
                 "payment_status": "failed",
                 "result_code": str(result_code),
                 "result_description": clean(verified.get("ResultDesc") or callback.get("ResultDesc")),
-                "callback_payload": payload,
+                "callback_payload": {**previous, "safaricom_callback": payload},
                 "updated_at": now,
             }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
-            restore_status = "approved" if payment["shop_id"] == "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6" else "pending"
-            client.table("marketplace_shops").update({"status": restore_status, "updated_at": now}).eq("id", payment["shop_id"]).eq("status", "awaiting_payment").execute()
+            client.table("marketplace_shops").update({"status": original_status, "updated_at": now}).eq("id", payment["shop_id"]).eq("status", "awaiting_payment").execute()
         client.table("marketplace_shop_mpesa_callback_inbox").update({"processed_at": now, "processing_attempts": 1, "last_error": None}).eq("checkout_request_id", checkout).execute()
         return {"acknowledged": True}
     items = callback.get("CallbackMetadata", {}).get("Item") if isinstance(callback.get("CallbackMetadata"), dict) else None
@@ -86,7 +87,8 @@ async def process_shop_callback(payload: dict):
     }).execute().data
     if not isinstance(finalized, dict) or finalized.get("success") is not True:
         raise RuntimeError("Atomic shop payment finalization failed.")
-    client.table("marketplace_shop_setup_payments").update({"callback_payload": payload}).eq("id", payment["id"]).execute()
+    previous = payment.get("callback_payload") if isinstance(payment.get("callback_payload"), dict) else {}
+    client.table("marketplace_shop_setup_payments").update({"callback_payload": {**previous, "safaricom_callback": payload}}).eq("id", payment["id"]).execute()
     client.table("marketplace_shop_mpesa_callback_inbox").update({"processed_at": now, "processing_attempts": 1, "last_error": None}).eq("checkout_request_id", checkout).execute()
     return {"acknowledged": True}
 
