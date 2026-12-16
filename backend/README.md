@@ -26,16 +26,10 @@ Main Daraja account (PayBill 4095377, production):
 - `MPESA_SHORTCODE=4095377`
 - `MPESA_ENV=production`
 - `MPESA_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/shop`
-- `MPESA_MARKETPLACE_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/marketplace`
+- Optional override: `MPESA_MARKETPLACE_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/marketplace` (otherwise derived from `MPESA_CALLBACK_URL`)
 
 Provider setup Daraja account:
-- `PROVIDER_SETUP_MPESA_CONSUMER_KEY`
-- `PROVIDER_SETUP_MPESA_CONSUMER_SECRET`
-- `PROVIDER_SETUP_MPESA_PASSKEY`
-- `PROVIDER_SETUP_MPESA_SHORTCODE=4095377`
-- `PROVIDER_SETUP_MPESA_ENVIRONMENT=production`
-- `PROVIDER_SETUP_MPESA_TRANSACTION_TYPE=CustomerPayBillOnline`
-- `PROVIDER_SETUP_MPESA_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/provider`
+Provider-specific Daraja variables are optional. If omitted, the provider route reuses the configured main Daraja credentials and derives its callback URL from `MPESA_CALLBACK_URL`. To use a separate provider Daraja account, set `PROVIDER_SETUP_MPESA_CONSUMER_KEY`, `PROVIDER_SETUP_MPESA_CONSUMER_SECRET`, `PROVIDER_SETUP_MPESA_PASSKEY`, `PROVIDER_SETUP_MPESA_SHORTCODE=4095377`, `PROVIDER_SETUP_MPESA_ENVIRONMENT=production`, `PROVIDER_SETUP_MPESA_TRANSACTION_TYPE=CustomerPayBillOnline`, and `PROVIDER_SETUP_MPESA_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/provider`.
 
 The Safaricom callback URLs above must match the deployed Render service exactly. Do not switch off or delete the existing Supabase Edge Functions until the Render service is deployed, health-checked, and real callback tests have passed.
 
