@@ -10,8 +10,6 @@ from supabase import create_client
 from supabase import Client
 
 router = APIRouter()
-SHOP_ID = "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6"
-SHOP_NAME = "mei press enterprises"
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 
 class SetupPaymentRequest(BaseModel):
@@ -27,13 +25,6 @@ def db() -> Client:
         raise HTTPException(status_code=503, detail="Supabase database is not configured.")
     return create_client(s.supabase_url.rstrip("/"), s.supabase_service_role_key)
 
-def is_test_shop(shop: dict) -> bool:
-    return (
-        str(shop.get("id")) == SHOP_ID
-        and str(shop.get("shop_name") or "").strip().lower() == SHOP_NAME
-        and str(shop.get("status") or "").lower() == "approved"
-    )
-
 @router.post("/setup-payment")
 async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current_admin)):
     shop_id = body.shop_id.strip()
@@ -45,9 +36,8 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
         if not found:
             raise HTTPException(status_code=404, detail="Shop not found.")
         shop = found[0]
-        approved_test = is_test_shop(shop)
         status_value = str(shop.get("status") or "").lower()
-        if not approved_test and status_value not in {"pending", "failed_payment"}:
+        if status_value not in {"pending", "failed_payment", "approved"}:
             raise HTTPException(status_code=409, detail=f"Shop is not eligible for setup payment from its current status: {shop.get('status')}")
         profile = client.table("profiles").select("phone").eq("id", shop["owner_user_id"]).limit(1).execute().data or []
         profile_phone = profile[0].get("phone") if profile else None
@@ -70,13 +60,13 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
             "phone_number": phone,
             "account_reference": reference,
             "initiated_at": now,
+            "callback_payload": {"mei_previous_shop_status": status_value},
         }).execute().data or []
         if not inserted:
             raise RuntimeError("Payment attempt could not be recorded.")
         payment_id = inserted[0]["id"]
-        # The finalizer RPC approves only shops in awaiting_payment. Temporarily
-        # move the already-approved test shop into that state as well; a verified
-        # payment returns it to approved, while a definite rejection restores it.
+        # The atomic finalizer approves only shops in awaiting_payment.
+        # Preserve the original state with the payment for safe failure recovery.
         original_shop_status = status_value
         status_update = client.table("marketplace_shops").update({"status": "awaiting_payment", "updated_at": now}).eq("id", shop_id).eq("status", original_shop_status).select("id").execute().data or []
         if not status_update:
@@ -130,8 +120,7 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
                     "result_description": str(exc)[:500],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }).eq("id", payment_id).eq("payment_status", "pending").execute()
-                restore_status = "approved" if approved_test else "pending"
-                client.table("marketplace_shops").update({"status": restore_status, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", shop_id).eq("status", "awaiting_payment").execute()
+                client.table("marketplace_shops").update({"status": status_value, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", shop_id).eq("status", "awaiting_payment").execute()
                 raise HTTPException(status_code=502, detail="Safaricom rejected the STK request. No checkout reference was issued; the attempt has been recorded as failed.")
             if not stk_started:
                 client.table("marketplace_shop_setup_payments").update({
@@ -139,8 +128,7 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
                     "result_description": "STK was not submitted: " + str(exc)[:400],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }).eq("id", payment_id).eq("payment_status", "pending").execute()
-                restore_status = "approved" if approved_test else "pending"
-                client.table("marketplace_shops").update({"status": restore_status, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", shop_id).eq("status", "awaiting_payment").execute()
+                client.table("marketplace_shops").update({"status": status_value, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", shop_id).eq("status", "awaiting_payment").execute()
                 raise HTTPException(status_code=503, detail="STK was not submitted. Check backend configuration before retrying.")
             # No checkout ID means no confirmation; retain pending and prevent duplicate prompts.
             client.table("marketplace_shop_setup_payments").update({
