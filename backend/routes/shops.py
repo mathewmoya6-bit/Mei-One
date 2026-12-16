@@ -68,7 +68,8 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
         # The atomic finalizer approves only shops in awaiting_payment.
         # Preserve the original state with the payment for safe failure recovery.
         original_shop_status = status_value
-        status_update = client.table("marketplace_shops").update({"status": "awaiting_payment", "updated_at": now}).eq("id", shop_id).eq("status", original_shop_status).select("id").execute().data or []
+        client.table("marketplace_shops").update({"status": "awaiting_payment", "updated_at": now}).eq("id", shop_id).eq("status", original_shop_status).execute()
+        status_update = client.table("marketplace_shops").select("id,status").eq("id", shop_id).eq("status", "awaiting_payment").limit(1).execute().data or []
         if not status_update:
             client.table("marketplace_shop_setup_payments").update({
                 "payment_status": "failed",
@@ -151,9 +152,13 @@ async def update_mpesa_number(body: MpesaNumberRequest, admin: dict = Depends(cu
     if not phone:
         raise HTTPException(status_code=400, detail="Enter a valid Kenyan M-Pesa number, for example 0712345678 or 254712345678.")
     try:
-        result = db().table("marketplace_shops").update({"mpesa_phone": phone, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", shop_id).select("id,shop_name,phone,mpesa_phone").execute().data or []
+        client = db()
+        client.table("marketplace_shops").update({"mpesa_phone": phone, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", shop_id).execute()
+        result = client.table("marketplace_shops").select("id,shop_name,phone,mpesa_phone").eq("id", shop_id).limit(1).execute().data or []
         if not result:
             raise HTTPException(status_code=404, detail="Shop not found.")
+        if normalize_phone(result[0].get("mpesa_phone")) != phone:
+            raise HTTPException(status_code=500, detail="M-Pesa number update could not be verified.")
         return {"success": True, "message": "Separate M-Pesa number saved. The shop contact number was not changed.", "mpesa_phone": result[0].get("mpesa_phone")}
     except HTTPException:
         raise
