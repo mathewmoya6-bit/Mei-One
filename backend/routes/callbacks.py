@@ -15,6 +15,12 @@ def db():
 def clean(value) -> str:
     return str(value).strip() if value is not None else ""
 
+def original_shop_status(payment_payload):
+    if not isinstance(payment_payload, dict):
+        return "pending"
+    value = payment_payload.get("mei_previous_shop_status")
+    return value if value in {"pending", "failed_payment", "approved"} else "pending"
+
 def metadata(items, name):
     if not isinstance(items, list):
         return None
@@ -56,7 +62,7 @@ async def process_shop_callback(payload: dict):
     if result_code != 0:
         if payment.get("payment_status") in {"pending", "processing"}:
             previous = payment.get("callback_payload") if isinstance(payment.get("callback_payload"), dict) else {}
-            original_status = clean(previous.get("mei_previous_shop_status")) or "pending"
+            original_status = original_shop_status(previous)
             client.table("marketplace_shop_setup_payments").update({
                 "payment_status": "failed",
                 "result_code": str(result_code),
