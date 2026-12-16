@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Request, HTTPException
 from config import get_settings
-from services.mpesa import main_config, stk_query, normalize_phone
+from services.mpesa import main_config, provider_config, stk_query, normalize_phone
 from supabase import create_client
 
 router = APIRouter()
@@ -150,12 +150,48 @@ async def shop_callback(request: Request):
         print("Shop callback requires reconciliation:", str(exc))
         raise HTTPException(status_code=503, detail="Payment verification pending.")
 
+async def process_provider_callback(payload: dict):
+    callback = payload["Body"]["stkCallback"]
+    checkout = clean(callback.get("CheckoutRequestID"))
+    merchant = clean(callback.get("MerchantRequestID"))
+    client = db()
+    rows = client.table("provider_setup_payments").select("id,application_id,user_id,amount,currency,payment_status,phone_number,merchant_request_id").eq("checkout_request_id", checkout).limit(1).execute().data or []
+    if not rows: raise ValueError("Provider setup payment not found.")
+    payment = rows[0]
+    if not merchant or merchant != payment.get("merchant_request_id"): raise ValueError("Provider merchant request ID mismatch.")
+    verified = await stk_query(provider_config(), checkout)
+    if clean(verified.get("CheckoutRequestID")) != checkout or str(verified.get("ResponseCode")) != "0": raise ValueError("Safaricom has not confirmed this checkout.")
+    if verified.get("MerchantRequestID") and clean(verified.get("MerchantRequestID")) != merchant: raise ValueError("Safaricom merchant request ID mismatch.")
+    try: result_code = int(verified.get("ResultCode"))
+    except (TypeError, ValueError): raise ValueError("Safaricom has not returned a final payment result.")
+    now = datetime.now(timezone.utc).isoformat()
+    if result_code != 0:
+        if payment.get("payment_status") in {"pending", "processing"}:
+            client.table("provider_setup_payments").update({"payment_status":"failed","result_code":str(result_code),"result_description":clean(verified.get("ResultDesc") or callback.get("ResultDesc")),"callback_payload":payload,"updated_at":now}).eq("id",payment["id"]).in_("payment_status",["pending","processing"]).execute()
+            client.table("partner_applications").update({"provider_setup_payment_status":"failed","updated_at":now}).eq("id",payment["application_id"]).eq("user_id",payment["user_id"]).neq("provider_setup_payment_status","paid").execute()
+        return {"acknowledged": True}
+    items = callback.get("CallbackMetadata", {}).get("Item") if isinstance(callback.get("CallbackMetadata"), dict) else None
+    try: amount = int(float(metadata(items, "Amount")))
+    except (TypeError, ValueError): raise ValueError("Provider callback amount is invalid.")
+    receipt = clean(metadata(items, "MpesaReceiptNumber")).upper()
+    payer = normalize_phone(metadata(items, "PhoneNumber"))
+    if amount != int(float(payment["amount"])) or payment.get("currency") != "KES": raise ValueError("Provider amount or currency mismatch.")
+    if not re.fullmatch(r"[A-Z0-9]{6,20}", receipt): raise ValueError("Invalid provider receipt.")
+    if payer and payer != normalize_phone(payment.get("phone_number")): raise ValueError("Provider payer mismatch.")
+    result = client.rpc("finalize_provider_setup_payment", {"p_checkout_request_id":checkout,"p_receipt":receipt,"p_verified_amount":amount,"p_merchant_request_id":merchant}).execute().data
+    if not isinstance(result, dict) or result.get("success") is not True: raise RuntimeError("Atomic provider payment finalization failed.")
+    client.table("provider_setup_payments").update({"callback_payload":payload,"updated_at":now}).eq("id",payment["id"]).execute()
+    return {"acknowledged": True}
+
 @router.post("/provider")
 async def provider_callback(request: Request):
     payload = await read_callback(request)
-    status_code, data = await forward_edge("provider-setup-mpesa-callback", payload)
-    from fastapi.responses import JSONResponse
-    return JSONResponse(status_code=status_code, content=data)
+    try:
+        await process_provider_callback(payload)
+        return {"ResultCode":0,"ResultDesc":"Acknowledged"}
+    except Exception as exc:
+        print("Provider callback requires reconciliation:", str(exc))
+        raise HTTPException(status_code=503, detail="Provider payment verification pending.")
 
 @router.post("/marketplace")
 async def marketplace_callback(request: Request):
