@@ -7,7 +7,9 @@ This is the Python FastAPI backend for MEI One. Render hosts the API; Supabase r
 - Root directory: backend
 - Build command: `pip install -r requirements.txt`
 - Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-- Health check path: `/health`
+- Health check path: `/health` (liveness)
+- Readiness endpoint: `/ready` (checks production configuration and Supabase Auth reachability)
+- Runtime: Python 3 (the Render service must be configured as a Python web service, not Node)
 
 ## Required Render environment variables
 
@@ -45,3 +47,24 @@ The Safaricom callback URLs above must match the deployed Render service exactly
 - `GET /`
 - `GET /health`
 - Interactive API documentation: `/docs`
+
+
+## Production application safeguards
+- Explicit CORS allowlist for the MEI One frontend origins; no wildcard origin with credentials.
+- Request IDs are validated or generated and returned in `X-Request-ID` for support correlation.
+- Security response headers include content-type sniffing protection, frame denial, referrer policy, permissions policy and HSTS on HTTPS requests.
+- API responses are marked non-cacheable.
+- Unexpected exceptions are logged with request IDs and return generic client-safe error responses.
+- `/health` is a liveness probe; `/ready` validates required environment configuration and Supabase Auth reachability without disclosing secret values.
+- Production readiness requires HTTPS Supabase and frontend origins, production Daraja mode, configured Daraja credentials, PayBill 4095377 and an HTTPS callback URL.
+- Logs include request method, path, status and duration. Never log bearer tokens, service-role keys, Daraja secrets, passkeys or full callback payloads.
+
+## Release checklist
+1. Confirm Render runtime is Python 3, root directory is `backend`, and the deployed branch is `main`.
+2. Confirm the build and start commands above.
+3. Confirm all required Supabase and Daraja environment variables are present in Render without copying secrets into source control.
+4. Confirm `/health` returns 200 and `/ready` returns 200.
+5. Test sign-in, admin authorization, shop edit/save, shop STK, provider STK and marketplace STK in a controlled test.
+6. Confirm callback URLs in Daraja match the deployed API and test successful, failed, duplicate and delayed callbacks.
+7. Reconcile existing pending attempts before asking anyone to retry payment.
+8. Keep legacy Edge Functions until the new callbacks have passed end-to-end verification.
