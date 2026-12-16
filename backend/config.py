@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     mpesa_shortcode: str = "4095377"
     mpesa_env: str = "production"
     mpesa_callback_url: str = ""
+    mpesa_marketplace_callback_url: str = ""
     provider_setup_mpesa_consumer_key: str = ""
     provider_setup_mpesa_consumer_secret: str = ""
     provider_setup_mpesa_passkey: str = ""
