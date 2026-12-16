@@ -47,3 +47,12 @@ def test_callback_payload_validation():
     import pytest
     with pytest.raises(ValueError):
         validate_callback({"Body": {"stkCallback": {"CheckoutRequestID": "x", "ResultCode": "bad"}}})
+
+
+def test_shop_payment_failure_restores_valid_previous_status():
+    from routes.callbacks import original_shop_status
+    assert original_shop_status({"mei_previous_shop_status": "approved"}) == "approved"
+    assert original_shop_status({"mei_previous_shop_status": "failed_payment"}) == "failed_payment"
+    assert original_shop_status({"mei_previous_shop_status": "pending"}) == "pending"
+    assert original_shop_status({"mei_previous_shop_status": "suspended"}) == "pending"
+    assert original_shop_status(None) == "pending"
