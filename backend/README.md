@@ -1,36 +1,53 @@
 # MEI One FastAPI backend
 
-This directory replaces the former Express backend.
+This is the Python FastAPI backend for MEI One. Render hosts the API; Supabase remains the authentication, database and storage platform.
 
-## Render
+## Render service
 - Runtime: Python 3
 - Root directory: backend
-- Build: pip install -r requirements.txt
-- Start: uvicorn main:app --host 0.0.0.0 --port $PORT
-- Health check: /health
+- Build command: `pip install -r requirements.txt`
+- Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Health check path: `/health`
 
-## Required existing Render environment variables
-Keep the current production values; do not rotate credentials:
-SUPABASE_URL
-SUPABASE_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY
-FRONTEND_ORIGINS
-MPESA_CONSUMER_KEY
-MPESA_CONSUMER_SECRET
-MPESA_PASSKEY
-MPESA_SHORTCODE=4095377
-MPESA_ENV=production
-MPESA_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/shop
+## Required Render environment variables
 
-Provider compatibility variables remain unchanged:
-PROVIDER_SETUP_MPESA_CONSUMER_KEY
-PROVIDER_SETUP_MPESA_CONSUMER_SECRET
-PROVIDER_SETUP_MPESA_PASSKEY
-PROVIDER_SETUP_MPESA_SHORTCODE
-PROVIDER_SETUP_MPESA_ENVIRONMENT
-PROVIDER_SETUP_MPESA_CALLBACK_URL
+Keep existing Supabase and Daraja secrets private. Do not paste secrets into chat or commit them.
 
-## Payment safety
-Shop setup STK initiation runs directly from FastAPI to Safaricom Daraja. Shop callbacks are processed directly in FastAPI and verified through STK Query before the existing atomic Supabase finalizer is called. Pending/processing attempts block duplicate prompts. Timeouts and uncertain results remain pending for reconciliation.
+Supabase:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `FRONTEND_ORIGINS=https://mei-one.com,https://www.mei-one.com`
 
-Provider and marketplace compatibility routes still call their existing Edge Functions. Do not delete those functions as part of this shop migration. Supabase remains the database, authentication and storage provider. No schema migration is required.
+Main Daraja account (PayBill 4095377, production):
+- `MPESA_CONSUMER_KEY`
+- `MPESA_CONSUMER_SECRET`
+- `MPESA_PASSKEY`
+- `MPESA_SHORTCODE=4095377`
+- `MPESA_ENV=production`
+- `MPESA_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/shop`
+- `MPESA_MARKETPLACE_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/marketplace`
+
+Provider setup Daraja account:
+- `PROVIDER_SETUP_MPESA_CONSUMER_KEY`
+- `PROVIDER_SETUP_MPESA_CONSUMER_SECRET`
+- `PROVIDER_SETUP_MPESA_PASSKEY`
+- `PROVIDER_SETUP_MPESA_SHORTCODE=4095377`
+- `PROVIDER_SETUP_MPESA_ENVIRONMENT=production`
+- `PROVIDER_SETUP_MPESA_TRANSACTION_TYPE=CustomerPayBillOnline`
+- `PROVIDER_SETUP_MPESA_CALLBACK_URL=https://mei-one-backend.onrender.com/api/callbacks/provider`
+
+The Safaricom callback URLs above must match the deployed Render service exactly. Do not switch off or delete the existing Supabase Edge Functions until the Render service is deployed, health-checked, and real callback tests have passed.
+
+## Payment processing
+- Shop setup payments: FastAPI initiates STK, validates callbacks with Safaricom STK Query, and invokes `finalize_marketplace_shop_setup_payment`.
+- Provider setup payments: FastAPI initiates STK, validates callbacks with STK Query, and invokes `finalize_provider_setup_payment`.
+- Marketplace order payments: FastAPI initiates STK and invokes `mei_finalize_marketplace_mpesa_payment` only after callback and STK Query validation.
+- Marketplace payment status is read-only and checks order/payment consistency.
+- Active payment attempts block duplicate prompts. Uncertain STK outcomes must be reconciled before retrying.
+- Supabase atomic finalizers remain in place; no production schema migration is required by this backend change.
+
+## API health
+- `GET /`
+- `GET /health`
+- Interactive API documentation: `/docs`
