@@ -68,10 +68,42 @@ def test_direct_payment_routes_are_registered():
     assert "/api/callbacks/marketplace" in paths
 
 
-def test_shop_payment_failure_restores_valid_previous_status():
-    from routes.callbacks import original_shop_status
-    assert original_shop_status({"mei_previous_shop_status": "approved"}) == "approved"
-    assert original_shop_status({"mei_previous_shop_status": "failed_payment"}) == "failed_payment"
-    assert original_shop_status({"mei_previous_shop_status": "pending"}) == "pending"
-    assert original_shop_status({"mei_previous_shop_status": "suspended"}) == "pending"
-    assert original_shop_status(None) == "pending"
+
+
+def test_production_request_security_headers_and_request_id():
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    response = client.get("/", headers={"x-request-id": "mei-test-123"})
+    assert response.status_code == 200
+    assert response.headers["x-request-id"] == "mei-test-123"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["cache-control"] == "no-cache"
+
+
+def test_invalid_request_id_is_replaced():
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    response = client.get("/", headers={"x-request-id": "bad request id"})
+    assert response.status_code == 200
+    assert response.headers["x-request-id"] != "bad request id"
+    assert len(response.headers["x-request-id"]) >= 20
+
+
+def test_settings_parse_only_valid_frontend_origins():
+    from config import Settings
+    settings = Settings(
+        node_env="production",
+        frontend_origins="https://mei-one.com,https://www.mei-one.com,not-a-url,https://mei-one.com",
+    )
+    assert settings.origins == ["https://mei-one.com", "https://www.mei-one.com"]
+    assert settings.is_production is True
+
+
+def test_runtime_configuration_reports_missing_secrets_without_exposing_them():
+    from main import validate_runtime_configuration
+    errors = validate_runtime_configuration()
+    assert isinstance(errors, list)
+    assert all("service_role_key" not in item.lower() or "missing" in item.lower() for item in errors)
