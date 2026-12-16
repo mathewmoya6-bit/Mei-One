@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import current_user
 from config import get_settings
-from services.mpesa import main_config, normalize_phone, validate_config, initiate_stk
+from services.mpesa import marketplace_config, normalize_phone, validate_config, initiate_stk
 from supabase import create_client
 
 router = APIRouter()
@@ -49,7 +49,7 @@ async def stk_push(body: OrderPaymentRequest, user: dict = Depends(current_user)
         active = client.table("payments").select("id").eq("marketplace_order_id", order_id).eq("user_id", user["id"]).eq("payment_method", "mpesa").in_("payment_status", ["pending","processing"]).limit(1).execute().data or []
         if active:
             raise HTTPException(status_code=409, detail="An M-Pesa payment is already active. Check its status before retrying.")
-        cfg = main_config()
+        cfg = marketplace_config()
         validate_config(cfg)
         if cfg["shortcode"] != "4095377":
             raise ValueError("Marketplace PayBill must be 4095377.")
