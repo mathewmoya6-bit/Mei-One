@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Request, HTTPException
 from config import get_settings
-from services.mpesa import main_config, provider_config, stk_query, normalize_phone
+from services.mpesa import main_config, marketplace_config, provider_config, stk_query, normalize_phone
 from supabase import create_client
 
 router = APIRouter()
@@ -48,7 +48,7 @@ async def process_shop_callback(payload: dict):
     payment = rows[0]
     if not payment.get("merchant_request_id") or merchant != payment["merchant_request_id"]:
         raise ValueError("Merchant request ID mismatch.")
-    verified = await stk_query(main_config(), checkout)
+    verified = await stk_query(marketplace_config(), checkout)
     if clean(verified.get("CheckoutRequestID")) != checkout or str(verified.get("ResponseCode")) != "0":
         raise ValueError("Safaricom STK Query has not confirmed this checkout.")
     if verified.get("MerchantRequestID") and clean(verified.get("MerchantRequestID")) != merchant:
