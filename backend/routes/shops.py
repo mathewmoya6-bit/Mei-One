@@ -45,8 +45,7 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
         if not phone:
             raise HTTPException(status_code=422, detail="The shop M-Pesa number and account phone are missing or invalid. Update the separate M-Pesa number in Marketplace Administration.")
         kind = f"{shop.get('shop_type') or ''} {shop.get('category') or ''}".lower()
-        # TEMPORARY: KES 1 test for mei press enterprises only; restore standard pricing after test.
-        amount = 1 if shop_id.lower() == "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6" else (2500 if re.search(r"business|supplier|wholesale", kind) else 1000)
+        amount = 2500 if re.search(r"business|supplier|wholesale", kind) else 1000
         active = client.table("marketplace_shop_setup_payments").select("id,payment_status,account_reference").eq("shop_id", shop_id).in_("payment_status", ["pending", "processing"]).order("created_at", desc=True).limit(1).execute().data or []
         if active:
             raise HTTPException(status_code=409, detail="An STK request is already active for this shop. Check the owner's phone or reconcile the existing request before retrying.")
