@@ -22,12 +22,21 @@ def main_config() -> dict:
 def marketplace_config() -> dict:
     cfg = main_config()
     s = get_settings()
-    cfg["callback_url"] = s.mpesa_marketplace_callback_url
+    cfg["callback_url"] = s.mpesa_marketplace_callback_url or cfg["callback_url"].rsplit("/api/callbacks/", 1)[0] + "/api/callbacks/marketplace"
     return cfg
 
 def provider_config() -> dict:
     s = get_settings()
-    return {"consumer_key": s.provider_setup_mpesa_consumer_key, "consumer_secret": s.provider_setup_mpesa_consumer_secret, "passkey": s.provider_setup_mpesa_passkey, "shortcode": s.provider_setup_mpesa_shortcode, "environment": s.provider_setup_mpesa_environment.lower(), "callback_url": s.provider_setup_mpesa_callback_url, "transaction_type": s.provider_setup_mpesa_transaction_type or "CustomerPayBillOnline"}
+    main = main_config()
+    return {
+        "consumer_key": s.provider_setup_mpesa_consumer_key or main["consumer_key"],
+        "consumer_secret": s.provider_setup_mpesa_consumer_secret or main["consumer_secret"],
+        "passkey": s.provider_setup_mpesa_passkey or main["passkey"],
+        "shortcode": s.provider_setup_mpesa_shortcode or main["shortcode"],
+        "environment": (s.provider_setup_mpesa_environment or main["environment"]).lower(),
+        "callback_url": s.provider_setup_mpesa_callback_url or main["callback_url"].rsplit("/api/callbacks/", 1)[0] + "/api/callbacks/provider",
+        "transaction_type": s.provider_setup_mpesa_transaction_type or "CustomerPayBillOnline",
+    }
 
 def validate_config(cfg: dict) -> None:
     for key in ("consumer_key", "consumer_secret", "passkey", "shortcode", "environment", "callback_url"):
