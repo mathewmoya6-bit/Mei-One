@@ -56,3 +56,22 @@ def test_shop_payment_failure_restores_valid_previous_status():
     assert original_shop_status({"mei_previous_shop_status": "pending"}) == "pending"
     assert original_shop_status({"mei_previous_shop_status": "suspended"}) == "pending"
     assert original_shop_status(None) == "pending"
+
+
+def test_direct_payment_routes_are_registered():
+    from main import app
+    paths = {route.path for route in app.routes}
+    assert "/api/providers/setup-payment" in paths
+    assert "/api/marketplace/stk-push" in paths
+    assert "/api/marketplace/payment-status" in paths
+    assert "/api/callbacks/provider" in paths
+    assert "/api/callbacks/marketplace" in paths
+
+
+def test_shop_payment_failure_restores_valid_previous_status():
+    from routes.callbacks import original_shop_status
+    assert original_shop_status({"mei_previous_shop_status": "approved"}) == "approved"
+    assert original_shop_status({"mei_previous_shop_status": "failed_payment"}) == "failed_payment"
+    assert original_shop_status({"mei_previous_shop_status": "pending"}) == "pending"
+    assert original_shop_status({"mei_previous_shop_status": "suspended"}) == "pending"
+    assert original_shop_status(None) == "pending"
