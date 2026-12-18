@@ -111,6 +111,33 @@ async def initiate_stk(cfg: dict, phone: str, amount: int, reference: str, descr
     token = await get_access_token(cfg)
     return await submit_stk(cfg, token, phone, amount, reference, description)
 
+async def confirmed_stk_failure(cfg: dict, checkout_id: str | None) -> dict | None:
+    """Return a definitive Daraja failure; never release a lock for 4999/unknown/success."""
+    checkout = str(checkout_id or "").strip()
+    if not checkout:
+        return None
+    try:
+        result = await stk_query(cfg, checkout)
+        if str(result.get("CheckoutRequestID") or "").strip() != checkout:
+            return None
+        if str(result.get("ResponseCode")) != "0":
+            return None
+        try:
+            result_code = int(result.get("ResultCode"))
+        except (TypeError, ValueError):
+            return None
+        if result_code in {0, 4999}:
+            return None
+        return {
+            "result_code": str(result_code),
+            "result_description": str(result.get("ResultDesc") or "Safaricom confirmed the STK attempt failed.")[:500],
+        }
+    except Exception as exc:
+        # A failed/ambiguous status query must leave the active attempt locked.
+        print("Daraja STK reconciliation deferred:", str(exc)[:300])
+        return None
+
+
 async def stk_query(cfg: dict, checkout_id: str) -> dict:
     token = await get_access_token(cfg)
     timestamp = daraja_timestamp()
