@@ -64,15 +64,41 @@ async def setup_payment(body: ProviderSetupRequest, user: dict = Depends(current
             result = await initiate_stk(cfg, phone, amount, reference, "MEI One provider setup " + str(app.get("provider_package_code") or ""))
             checkout = result["checkout_request_id"]
             merchant = result["merchant_request_id"]
-            updated = client.table("provider_setup_payments").update({
-                "payment_status": "processing", "checkout_request_id": checkout,
-                "merchant_request_id": merchant, "updated_at": datetime.now(timezone.utc).isoformat()
-            }).eq("id", payment_id).eq("payment_status", "pending").execute().data
-            if updated is None:
-                raise RuntimeError("STK accepted but payment reference could not be saved. Do not retry; contact support.")
-            client.table("partner_applications").update({
-                "provider_setup_payment_status": "pending", "updated_at": datetime.now(timezone.utc).isoformat()
-            }).eq("id", application_id).eq("user_id", user["id"]).execute()
+            # Safaricom has accepted the prompt. From this point onward, any
+            # persistence failure is uncertain and must never release the
+            # active-payment lock or tell the applicant to retry.
+            try:
+                client.table("provider_setup_payments").update({
+                    "payment_status": "processing", "checkout_request_id": checkout,
+                    "merchant_request_id": merchant, "updated_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", payment_id).eq("payment_status", "pending").execute()
+                linked = client.table("provider_setup_payments").select(
+                    "id,payment_status,checkout_request_id,merchant_request_id"
+                ).eq("id", payment_id).eq("payment_status", "processing").eq(
+                    "checkout_request_id", checkout
+                ).eq("merchant_request_id", merchant).limit(1).execute().data or []
+                if not linked:
+                    raise RuntimeError("STK accepted but its checkout reference could not be verified in the payment record.")
+                client.table("partner_applications").update({
+                    "provider_setup_payment_status": "pending", "updated_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", application_id).eq("user_id", user["id"]).execute()
+                app_status = client.table("partner_applications").select(
+                    "id,provider_setup_payment_status"
+                ).eq("id", application_id).eq("user_id", user["id"]).eq(
+                    "provider_setup_payment_status", "pending"
+                ).limit(1).execute().data or []
+                if not app_status:
+                    raise RuntimeError("STK accepted but application payment status could not be verified.")
+            except Exception as persist_error:
+                try:
+                    client.table("provider_setup_payments").update({
+                        "result_description": ("STK accepted; persistence requires reconciliation: " + str(persist_error))[:500],
+                        "updated_at": datetime.now(timezone.utc).isoformat()
+                    }).eq("id", payment_id).in_("payment_status", ["pending", "processing"]).execute()
+                except Exception:
+                    pass
+                persist_error.uncertain = True
+                raise
             return {"success": True, "message": "M-Pesa prompt sent. Enter your PIN, then refresh payment status.", "payment_id": payment_id, "amount": amount, "currency": "KES", "account_reference": reference, "checkout_request_id": checkout, "shortcode": cfg["shortcode"], "transaction_type": cfg["transaction_type"]}
         except Exception as exc:
             if getattr(exc, "stk_rejected", False) or (getattr(exc, "status_code", None) and 400 <= exc.status_code < 500):
