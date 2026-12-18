@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import current_user
 from config import get_settings
-from services.mpesa import marketplace_config, normalize_phone, validate_config, get_access_token, submit_stk
+from services.mpesa import marketplace_config, normalize_phone, validate_config, get_access_token, submit_stk, confirmed_stk_failure
 from supabase import create_client
 
 router = APIRouter()
@@ -46,9 +46,17 @@ async def stk_push(body: OrderPaymentRequest, user: dict = Depends(current_user)
         amount = float(order.get("total_amount") or 0)
         if order.get("currency") != "KES" or not amount.is_integer() or amount <= 0 or amount > 250000:
             raise HTTPException(status_code=409, detail="Order amount or currency is not eligible for M-Pesa.")
-        active = client.table("payments").select("id").eq("marketplace_order_id", order_id).eq("user_id", user["id"]).eq("payment_method", "mpesa").in_("payment_status", ["pending","processing"]).limit(1).execute().data or []
+        active = client.table("payments").select("id,external_reference").eq("marketplace_order_id", order_id).eq("user_id", user["id"]).eq("payment_method", "mpesa").in_("payment_status", ["pending","processing"]).limit(1).execute().data or []
         if active:
-            raise HTTPException(status_code=409, detail="An M-Pesa payment is already active. Check its status before retrying.")
+            existing = active[0]
+            failure = await confirmed_stk_failure(marketplace_config(), existing.get("external_reference"))
+            if failure:
+                client.table("payments").update({
+                    "payment_status": "failed", "updated_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", existing["id"]).in_("payment_status", ["pending","processing"]).execute()
+                active = client.table("payments").select("id").eq("marketplace_order_id", order_id).eq("user_id", user["id"]).eq("payment_method", "mpesa").in_("payment_status", ["pending","processing"]).limit(1).execute().data or []
+            if active:
+                raise HTTPException(status_code=409, detail="An earlier M-Pesa checkout is still active with Safaricom. No duplicate prompt was sent; wait for the final result or callback.")
         cfg = marketplace_config()
         validate_config(cfg)
         if cfg["shortcode"] != "4095377":
