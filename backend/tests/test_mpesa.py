@@ -236,7 +236,13 @@ def _shop_callback_test_harness(monkeypatch, *, payment_rows=None, verified_resu
 
         def rpc(self, name, args):
             self.rpc_calls.append((name, args))
-            return SimpleNamespace(data=finalized or {"success": True})
+            result = finalized if finalized is not None else {"success": True}
+
+            class FakeRpcResult:
+                def execute(self):
+                    return SimpleNamespace(data=result)
+
+            return FakeRpcResult()
 
     client = FakeClient()
     monkeypatch.setattr(callbacks, "db", lambda: client)
