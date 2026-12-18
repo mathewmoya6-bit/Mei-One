@@ -193,3 +193,205 @@ def test_marketplace_failed_stk_callback_releases_active_attempt(monkeypatch):
     assert result["payment_status"] == "failed"
     assert ("payments", {"payment_status": "failed", "updated_at": fake_client.updates[0][1]["updated_at"]}) in fake_client.updates
     assert any(table == "marketplace_mpesa_callback_inbox" and values["processed_at"] for table, values in fake_client.updates)
+
+
+def _shop_callback_test_harness(monkeypatch, *, payment_rows=None, verified_result=None, finalized=None):
+    import routes.callbacks as callbacks
+    from types import SimpleNamespace
+
+    class FakeQuery:
+        def __init__(self, client, table):
+            self.client, self.table = client, table
+            self.operation, self.values = "select", None
+
+        def select(self, *_args): return self
+        def eq(self, *_args): return self
+        def limit(self, *_args): return self
+        def in_(self, *_args): return self
+        def is_(self, *_args): return self
+
+        def update(self, values):
+            self.operation, self.values = "update", values
+            return self
+
+        def upsert(self, values, **_kwargs):
+            self.operation, self.values = "upsert", values
+            return self
+
+        def execute(self):
+            if self.operation in {"update", "upsert"}:
+                self.client.writes.append((self.table, self.operation, self.values))
+                return SimpleNamespace(data=[self.values])
+            if self.table == "marketplace_shop_setup_payments":
+                return SimpleNamespace(data=self.client.payment_rows)
+            return SimpleNamespace(data=[])
+
+    class FakeClient:
+        def __init__(self):
+            self.payment_rows = payment_rows or []
+            self.writes = []
+            self.rpc_calls = []
+
+        def table(self, name): return FakeQuery(self, name)
+
+        def rpc(self, name, args):
+            self.rpc_calls.append((name, args))
+            return SimpleNamespace(data=finalized or {"success": True})
+
+    client = FakeClient()
+    monkeypatch.setattr(callbacks, "db", lambda: client)
+
+    async def fake_stk_query(_config, checkout):
+        assert checkout == "ws_CO_SHOP_TEST123"
+        return verified_result or {
+            "CheckoutRequestID": checkout,
+            "MerchantRequestID": "merchant-shop-test",
+            "ResponseCode": "0",
+            "ResultCode": "0",
+            "ResultDesc": "The service request is processed successfully.",
+        }
+
+    monkeypatch.setattr(callbacks, "stk_query", fake_stk_query)
+    payload = {
+        "Body": {
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_SHOP_TEST123",
+                "MerchantRequestID": "merchant-shop-test",
+                "ResultCode": 0,
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 1000},
+                        {"Name": "MpesaReceiptNumber", "Value": "QWE123ABC"},
+                        {"Name": "PhoneNumber", "Value": 254703738707},
+                    ]
+                },
+            }
+        }
+    }
+    return callbacks, client, payload
+
+
+def _shop_payment_row():
+    return {
+        "id": "shop-payment-test",
+        "shop_id": "shop-test",
+        "owner_user_id": "owner-test",
+        "amount": 1000,
+        "currency": "KES",
+        "phone_number": "254703738707",
+        "payment_status": "processing",
+        "checkout_request_id": "ws_CO_SHOP_TEST123",
+        "merchant_request_id": "merchant-shop-test",
+        "callback_payload": {"mei_previous_shop_status": "approved"},
+    }
+
+
+def test_shop_callback_4999_keeps_payment_processing_and_does_not_fail_shop(monkeypatch):
+    import asyncio
+    import pytest
+
+    callbacks, client, payload = _shop_callback_test_harness(
+        monkeypatch,
+        payment_rows=[_shop_payment_row()],
+        verified_result={
+            "CheckoutRequestID": "ws_CO_SHOP_TEST123",
+            "MerchantRequestID": "merchant-shop-test",
+            "ResponseCode": "0",
+            "ResultCode": "4999",
+            "ResultDesc": "The transaction is still under processing",
+        },
+    )
+
+    with pytest.raises(ValueError, match="still processing"):
+        asyncio.run(callbacks.process_shop_callback(payload))
+
+    assert not any(table in {"marketplace_shop_setup_payments", "marketplace_shops"}
+                   for table, _operation, _values in client.writes)
+    assert not any(table == "marketplace_shop_mpesa_callback_inbox"
+                   and operation == "update"
+                   for table, operation, _values in client.writes)
+
+
+def test_shop_callback_cancelled_payment_restores_previous_shop_status(monkeypatch):
+    import asyncio
+
+    callbacks, client, payload = _shop_callback_test_harness(
+        monkeypatch,
+        payment_rows=[_shop_payment_row()],
+        verified_result={
+            "CheckoutRequestID": "ws_CO_SHOP_TEST123",
+            "MerchantRequestID": "merchant-shop-test",
+            "ResponseCode": "0",
+            "ResultCode": "1032",
+            "ResultDesc": "Request cancelled by customer",
+        },
+    )
+
+    result = asyncio.run(callbacks.process_shop_callback(payload))
+
+    assert result["acknowledged"] is True
+    payment_update = next(values for table, operation, values in client.writes
+                          if table == "marketplace_shop_setup_payments" and operation == "update")
+    shop_update = next(values for table, operation, values in client.writes
+                       if table == "marketplace_shops" and operation == "update")
+    assert payment_update["payment_status"] == "failed"
+    assert payment_update["result_code"] == "1032"
+    assert shop_update["status"] == "approved"
+
+
+def test_shop_callback_success_uses_atomic_finalizer_and_records_callback(monkeypatch):
+    import asyncio
+
+    callbacks, client, payload = _shop_callback_test_harness(
+        monkeypatch, payment_rows=[_shop_payment_row()]
+    )
+
+    result = asyncio.run(callbacks.process_shop_callback(payload))
+
+    assert result["acknowledged"] is True
+    assert client.rpc_calls == [(
+        "finalize_marketplace_shop_setup_payment",
+        {
+            "p_checkout_request_id": "ws_CO_SHOP_TEST123",
+            "p_receipt": "QWE123ABC",
+            "p_verified_amount": 1000,
+            "p_merchant_request_id": "merchant-shop-test",
+        },
+    )]
+    assert any(table == "marketplace_shop_setup_payments"
+               and values.get("callback_payload", {}).get("safaricom_callback") == payload
+               for table, _operation, values in client.writes)
+
+
+def test_shop_callback_duplicate_success_is_handled_by_atomic_finalizer(monkeypatch):
+    import asyncio
+
+    callbacks, client, payload = _shop_callback_test_harness(
+        monkeypatch, payment_rows=[_shop_payment_row()]
+    )
+
+    first = asyncio.run(callbacks.process_shop_callback(payload))
+    second = asyncio.run(callbacks.process_shop_callback(payload))
+
+    assert first["acknowledged"] is True
+    assert second["acknowledged"] is True
+    assert len(client.rpc_calls) == 2
+    assert all(name == "finalize_marketplace_shop_setup_payment"
+               for name, _args in client.rpc_calls)
+
+
+def test_shop_callback_arriving_before_payment_link_is_queued(monkeypatch):
+    import asyncio
+
+    callbacks, client, payload = _shop_callback_test_harness(monkeypatch, payment_rows=[])
+
+    result = asyncio.run(callbacks.process_shop_callback(payload))
+
+    assert result == {"queued": True}
+    assert ("marketplace_shop_mpesa_callback_inbox", "upsert", {
+        "checkout_request_id": "ws_CO_SHOP_TEST123",
+        "payload": payload,
+        "received_at": client.writes[0][2]["received_at"],
+        "last_error": "Waiting for STK request reference to be linked",
+    }) in client.writes
+    assert client.rpc_calls == []
