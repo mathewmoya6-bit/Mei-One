@@ -197,34 +197,99 @@ async def process_marketplace_callback(payload: dict):
     callback = payload["Body"]["stkCallback"]
     checkout = clean(callback.get("CheckoutRequestID"))
     merchant = clean(callback.get("MerchantRequestID"))
+    if not checkout or not merchant:
+        raise ValueError("Marketplace callback references are incomplete.")
+
     client = db()
-    rows = client.table("payments").select("id,marketplace_order_id,user_id,amount,currency,payment_method,payment_status,transaction_reference,external_reference,mpesa_merchant_request_id").eq("external_reference", checkout).eq("payment_method", "mpesa").limit(1).execute().data or []
-    if not rows: raise ValueError("No matching marketplace payment found for checkout.")
+    rows = client.table("payments").select(
+        "id,marketplace_order_id,user_id,amount,currency,payment_method,payment_status,"
+        "transaction_reference,external_reference,mpesa_merchant_request_id,mpesa_phone"
+    ).eq("external_reference", checkout).eq("payment_method", "mpesa").limit(1).execute().data or []
+
+    if not rows:
+        # Daraja can callback before the STK response has been linked to the
+        # reserved payment attempt. Persist the callback for replay after link.
+        client.table("marketplace_mpesa_callback_inbox").upsert({
+            "checkout_request_id": checkout,
+            "payload": payload,
+            "received_at": datetime.now(timezone.utc).isoformat(),
+            "last_error": "Waiting for STK checkout reference to be linked to payment",
+        }, on_conflict="checkout_request_id").execute()
+        return {"acknowledged": True, "queued": True}
+
     payment = rows[0]
-    if not payment.get("marketplace_order_id") or not merchant: raise ValueError("Marketplace payment references are incomplete.")
-    if payment.get("mpesa_merchant_request_id") and payment["mpesa_merchant_request_id"] != merchant: raise ValueError("Marketplace merchant request ID mismatch.")
-    verified = await stk_query(main_config(), checkout)
-    if clean(verified.get("CheckoutRequestID")) != checkout or str(verified.get("ResponseCode")) != "0" or str(verified.get("ResultCode")) != "0": raise ValueError("Safaricom STK Query has not confirmed successful payment.")
-    if verified.get("MerchantRequestID") and clean(verified.get("MerchantRequestID")) != merchant: raise ValueError("Safaricom STK Query merchant request ID mismatch.")
+    if not payment.get("marketplace_order_id"):
+        raise ValueError("Marketplace payment is not linked to an order.")
+    if payment.get("mpesa_merchant_request_id") != merchant:
+        raise ValueError("Marketplace merchant request ID mismatch.")
+
+    # Never trust the callback's ResultCode alone. Confirm the final result
+    # directly with Daraja before either failing or finalizing the payment.
+    verified = await stk_query(marketplace_config(), checkout)
+    if clean(verified.get("CheckoutRequestID")) != checkout or str(verified.get("ResponseCode")) != "0":
+        raise ValueError("Safaricom STK Query has not confirmed this checkout.")
+    if verified.get("MerchantRequestID") and clean(verified.get("MerchantRequestID")) != merchant:
+        raise ValueError("Safaricom STK Query merchant request ID mismatch.")
+
+    try:
+        result_code = int(verified.get("ResultCode"))
+    except (TypeError, ValueError):
+        raise ValueError("Safaricom has not returned a final marketplace payment result.")
+
+    now = datetime.now(timezone.utc).isoformat()
+    if result_code != 0:
+        # A declined/cancelled STK must release the active-attempt lock so the
+        # customer can safely retry. Never downgrade a payment already marked paid.
+        client.table("payments").update({
+            "payment_status": "failed",
+            "updated_at": now,
+        }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
+        client.table("marketplace_mpesa_callback_inbox").update({
+            "processed_at": now,
+            "processing_attempts": 1,
+            "last_error": None,
+        }).eq("checkout_request_id", checkout).execute()
+        return {"acknowledged": True, "payment_status": "failed"}
+
     items = callback.get("CallbackMetadata", {}).get("Item") if isinstance(callback.get("CallbackMetadata"), dict) else None
-    try: amount = int(float(metadata(items, "Amount")))
-    except (TypeError, ValueError): raise ValueError("Marketplace callback amount is invalid.")
+    try:
+        amount = int(float(metadata(items, "Amount")))
+    except (TypeError, ValueError):
+        raise ValueError("Marketplace callback amount is invalid.")
     receipt = clean(metadata(items, "MpesaReceiptNumber")).upper()
-    if amount != int(float(payment["amount"])) or payment.get("currency") != "KES": raise ValueError("Marketplace callback amount or currency mismatch.")
-    if not re.fullmatch(r"[A-Z0-9]{6,20}", receipt): raise ValueError("Marketplace M-Pesa receipt is invalid.")
-    result = client.rpc("mei_finalize_marketplace_mpesa_payment", {"p_payment_id":payment["id"],"p_checkout_request_id":checkout,"p_receipt":receipt,"p_verified_amount":amount,"p_verified_currency":"KES"}).execute().data
-    if not isinstance(result, dict) or result.get("success") is not True: raise RuntimeError("Atomic marketplace payment finalization failed.")
-    return {"acknowledged": True}
+    payer = normalize_phone(metadata(items, "PhoneNumber"))
+    expected_phone = normalize_phone(payment.get("mpesa_phone"))
+    if amount != int(float(payment["amount"])) or payment.get("currency") != "KES":
+        raise ValueError("Marketplace callback amount or currency mismatch.")
+    if not re.fullmatch(r"[A-Z0-9]{6,20}", receipt):
+        raise ValueError("Marketplace M-Pesa receipt is invalid.")
+    if not payer or (expected_phone and payer != expected_phone):
+        raise ValueError("Marketplace callback payer does not match the payment phone.")
+
+    result = client.rpc("mei_finalize_marketplace_mpesa_payment", {
+        "p_payment_id": payment["id"],
+        "p_checkout_request_id": checkout,
+        "p_receipt": receipt,
+        "p_verified_amount": amount,
+        "p_verified_currency": "KES",
+    }).execute().data
+    if not isinstance(result, dict) or result.get("success") is not True:
+        raise RuntimeError("Atomic marketplace payment finalization failed.")
+
+    client.table("marketplace_mpesa_callback_inbox").update({
+        "processed_at": now,
+        "processing_attempts": 1,
+        "last_error": None,
+    }).eq("checkout_request_id", checkout).execute()
+    return {"acknowledged": True, "payment_status": "paid"}
+
 
 @router.post("/marketplace")
 async def marketplace_callback(request: Request):
     payload = await read_callback(request)
     try:
-        callback = payload["Body"]["stkCallback"]
-        if int(callback.get("ResultCode")) != 0:
-            return {"ResultCode":0,"ResultDesc":"Acknowledged"}
         await process_marketplace_callback(payload)
-        return {"ResultCode":0,"ResultDesc":"Acknowledged"}
+        return {"ResultCode": 0, "ResultDesc": "Acknowledged"}
     except Exception as exc:
         print("Marketplace callback requires reconciliation:", str(exc))
         raise HTTPException(status_code=503, detail="Marketplace payment verification pending.")
