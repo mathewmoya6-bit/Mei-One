@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import current_user
 from config import get_settings
-from services.mpesa import provider_config, normalize_phone, validate_config, initiate_stk
+from services.mpesa import provider_config, normalize_phone, validate_config, initiate_stk, confirmed_stk_failure
 from supabase import create_client
 
 router = APIRouter()
@@ -42,9 +42,22 @@ async def setup_payment(body: ProviderSetupRequest, user: dict = Depends(current
         amount = int(app.get("provider_setup_fee_amount") or 0)
         if app.get("provider_setup_fee_currency") != "KES" or amount <= 0:
             raise HTTPException(status_code=409, detail="The server-side provider setup fee is invalid.")
-        active = client.table("provider_setup_payments").select("id").eq("application_id", application_id).in_("payment_status", ["pending", "processing"]).limit(1).execute().data or []
+        active = client.table("provider_setup_payments").select("id,checkout_request_id").eq("application_id", application_id).in_("payment_status", ["pending", "processing"]).limit(1).execute().data or []
         if active:
-            raise HTTPException(status_code=409, detail="A provider setup payment is already active. Check the phone or contact support before retrying.")
+            existing = active[0]
+            failure = await confirmed_stk_failure(provider_config(), existing.get("checkout_request_id"))
+            if failure:
+                client.table("provider_setup_payments").update({
+                    "payment_status": "failed", "result_code": failure["result_code"],
+                    "result_description": failure["result_description"],
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }).eq("id", existing["id"]).in_("payment_status", ["pending", "processing"]).execute()
+                client.table("partner_applications").update({
+                    "provider_setup_payment_status": "failed", "updated_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", application_id).eq("user_id", user["id"]).neq("provider_setup_payment_status", "paid").execute()
+                active = client.table("provider_setup_payments").select("id").eq("application_id", application_id).in_("payment_status", ["pending", "processing"]).limit(1).execute().data or []
+            if active:
+                raise HTTPException(status_code=409, detail="An earlier provider STK checkout is still active with Safaricom. No duplicate prompt was sent; wait for the final result or callback.")
         reference = "PSET" + secrets.token_hex(6).upper()
         now = datetime.now(timezone.utc).isoformat()
         inserted = client.table("provider_setup_payments").insert({
