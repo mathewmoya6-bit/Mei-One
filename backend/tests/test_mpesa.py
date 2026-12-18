@@ -456,3 +456,83 @@ def test_confirmed_stk_failure_keeps_success_for_callback_finalization(monkeypat
 
     monkeypatch.setattr(mpesa, "stk_query", fake_query)
     assert asyncio.run(mpesa.confirmed_stk_failure({}, "ws_CO_TEST123")) is None
+
+
+def test_marketplace_callback_4999_keeps_attempt_processing(monkeypatch):
+    import asyncio
+    import pytest
+    from types import SimpleNamespace
+    import routes.callbacks as callbacks
+
+    payment = {
+        "id": "payment-4999",
+        "marketplace_order_id": "order-4999",
+        "user_id": "user-4999",
+        "amount": 500,
+        "currency": "KES",
+        "payment_method": "mpesa",
+        "payment_status": "processing",
+        "external_reference": "ws_CO_4999TEST",
+        "mpesa_merchant_request_id": "merchant-4999",
+        "mpesa_phone": "254712345678",
+    }
+
+    class FakeQuery:
+        def __init__(self, client, table):
+            self.client, self.table = client, table
+            self.operation, self.values = "select", None
+
+        def select(self, *_args): return self
+        def eq(self, *_args): return self
+        def limit(self, *_args): return self
+        def in_(self, *_args): return self
+
+        def update(self, values):
+            self.operation, self.values = "update", values
+            return self
+
+        def upsert(self, values, **_kwargs):
+            self.operation, self.values = "upsert", values
+            return self
+
+        def execute(self):
+            if self.operation == "select" and self.table == "payments":
+                return SimpleNamespace(data=[payment])
+            self.client.writes.append((self.table, self.operation, self.values))
+            return SimpleNamespace(data=[self.values])
+
+    class FakeClient:
+        def __init__(self): self.writes = []
+        def table(self, name): return FakeQuery(self, name)
+
+    fake_client = FakeClient()
+    monkeypatch.setattr(callbacks, "db", lambda: fake_client)
+
+    async def fake_stk_query(_config, checkout):
+        assert checkout == "ws_CO_4999TEST"
+        return {
+            "CheckoutRequestID": checkout,
+            "MerchantRequestID": "merchant-4999",
+            "ResponseCode": "0",
+            "ResultCode": "4999",
+            "ResultDesc": "The transaction is still under processing",
+        }
+
+    monkeypatch.setattr(callbacks, "stk_query", fake_stk_query)
+    payload = {"Body": {"stkCallback": {
+        "CheckoutRequestID": "ws_CO_4999TEST",
+        "MerchantRequestID": "merchant-4999",
+        "ResultCode": 4999,
+    }}}
+
+    with pytest.raises(ValueError, match="still processing"):
+        asyncio.run(callbacks.process_marketplace_callback(payload))
+
+    payment_update = next(values for table, operation, values in fake_client.writes
+                          if table == "payments" and operation == "update")
+    inbox_upsert = next(values for table, operation, values in fake_client.writes
+                        if table == "marketplace_mpesa_callback_inbox" and operation == "upsert")
+    assert payment_update["payment_status"] == "processing"
+    assert inbox_upsert["checkout_request_id"] == "ws_CO_4999TEST"
+    assert inbox_upsert["payload"] == payload
+    assert inbox_upsert["last_error"] == "Safaricom STK transaction is still processing."
