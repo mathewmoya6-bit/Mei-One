@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import current_user
 from config import get_settings
-from services.mpesa import marketplace_config, normalize_phone, validate_config, initiate_stk
+from services.mpesa import marketplace_config, normalize_phone, validate_config, get_access_token, submit_stk
 from supabase import create_client
 
 router = APIRouter()
@@ -54,19 +54,72 @@ async def stk_push(body: OrderPaymentRequest, user: dict = Depends(current_user)
         if cfg["shortcode"] != "4095377":
             raise ValueError("Marketplace PayBill must be 4095377.")
         reference = str(order.get("order_number") or order_id)[:12]
-        result = await initiate_stk(cfg, phone, int(amount), reference, "MEI One Order " + reference)
-        checkout = result["checkout_request_id"]
-        merchant = result["merchant_request_id"]
         now = datetime.now(timezone.utc).isoformat()
-        inserted = client.table("payments").insert({
-            "marketplace_order_id": order_id, "user_id": user["id"], "amount": int(amount),
-            "currency": "KES", "payment_method": "mpesa", "payment_status": "processing",
-            "external_reference": checkout, "mpesa_merchant_request_id": merchant,
-            "mpesa_phone": phone, "stk_attempted_at": now, "updated_at": now
-        }).execute().data or []
+
+        # Reserve the one-active-attempt slot before contacting Daraja. The
+        # partial unique index on marketplace_order_id prevents concurrent
+        # requests from sending multiple STK prompts for the same order.
+        try:
+            inserted = client.table("payments").insert({
+                "marketplace_order_id": order_id, "user_id": user["id"], "amount": int(amount),
+                "currency": "KES", "payment_method": "mpesa", "payment_status": "pending",
+                "mpesa_phone": phone, "stk_attempted_at": now, "updated_at": now
+            }).execute().data or []
+        except Exception:
+            active_now = client.table("payments").select("id").eq("marketplace_order_id", order_id).eq("user_id", user["id"]).eq("payment_method", "mpesa").in_("payment_status", ["pending", "processing"]).limit(1).execute().data or []
+            if active_now:
+                raise HTTPException(status_code=409, detail="An M-Pesa payment is already active. Check its status before retrying.")
+            raise
         if not inserted:
-            raise RuntimeError("STK was sent but the payment record could not be saved. Do not retry; contact support.")
-        return {"success": True, "message": "M-Pesa payment prompt sent. Check your phone and enter your PIN.", "order_id": order_id, "order_number": order.get("order_number"), "payment_id": inserted[0]["id"], "checkout_request_id": checkout, "merchant_request_id": merchant, "phone_number": phone, "amount": int(amount), "currency": "KES", "transaction_type": "CustomerPayBillOnline"}
+            raise RuntimeError("Payment attempt could not be recorded before STK initiation.")
+        payment_id = inserted[0]["id"]
+
+        stk_submitted = False
+        stk_accepted = False
+        try:
+            # Obtain OAuth before marking the Daraja payment request as submitted.
+            token = await get_access_token(cfg)
+            stk_submitted = True
+            result = await submit_stk(cfg, token, phone, int(amount), reference, "MEI One Order " + reference)
+            stk_accepted = True
+            checkout = result["checkout_request_id"]
+            merchant = result["merchant_request_id"]
+            linked = client.table("payments").update({
+                "payment_status": "processing",
+                "external_reference": checkout,
+                "mpesa_merchant_request_id": merchant,
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", payment_id).eq("payment_status", "pending").execute().data or []
+            if not linked:
+                # Daraja accepted the prompt. Keep the reserved attempt active
+                # and require reconciliation rather than permitting a second STK.
+                raise RuntimeError("Daraja accepted STK but the checkout reference could not be linked.")
+
+            # Safaricom may callback before the checkout ID is saved. Process
+            # any callback that was safely queued by the callback endpoint.
+            queued = client.table("marketplace_mpesa_callback_inbox").select("payload").eq("checkout_request_id", checkout).is_("processed_at", "null").limit(1).execute().data or []
+            if queued and queued[0].get("payload"):
+                try:
+                    from routes.callbacks import process_marketplace_callback
+                    await process_marketplace_callback(queued[0]["payload"])
+                except Exception as callback_error:
+                    print("Queued marketplace callback remains pending reconciliation:", str(callback_error))
+
+            return {"success": True, "message": "M-Pesa payment prompt sent. Check your phone and enter your PIN.", "order_id": order_id, "order_number": order.get("order_number"), "payment_id": payment_id, "checkout_request_id": checkout, "merchant_request_id": merchant, "phone_number": phone, "amount": int(amount), "currency": "KES", "transaction_type": "CustomerPayBillOnline"}
+        except Exception as exc:
+            status_code = getattr(exc, "status_code", None)
+            definite_rejection = bool(getattr(exc, "stk_rejected", False) or (status_code and 400 <= status_code < 500))
+            if definite_rejection or not stk_submitted:
+                client.table("payments").update({
+                    "payment_status": "failed",
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", payment_id).eq("payment_status", "pending").execute()
+                if definite_rejection:
+                    raise HTTPException(status_code=502, detail="Safaricom rejected the STK request. The attempt was recorded as failed.")
+                raise HTTPException(status_code=503, detail="STK was not submitted. Check payment configuration before retrying.")
+            # A timeout, network failure, or post-acceptance database failure
+            # is ambiguous. Keep the attempt active to block duplicate prompts.
+            raise HTTPException(status_code=503, detail="The STK outcome is uncertain. Do not retry until the payment is reconciled.")
     except HTTPException:
         raise
     except Exception as exc:
