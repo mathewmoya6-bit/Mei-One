@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import current_user
 from config import get_settings
-from services.mpesa import marketplace_config, normalize_phone, validate_config, initiate_stk
+from services.mpesa import marketplace_config, normalize_phone, validate_config, get_access_token, submit_stk
 from supabase import create_client
 
 router = APIRouter()
@@ -74,9 +74,13 @@ async def stk_push(body: OrderPaymentRequest, user: dict = Depends(current_user)
             raise RuntimeError("Payment attempt could not be recorded before STK initiation.")
         payment_id = inserted[0]["id"]
 
+        stk_submitted = False
         stk_accepted = False
         try:
-            result = await initiate_stk(cfg, phone, int(amount), reference, "MEI One Order " + reference)
+            # Obtain OAuth before marking the Daraja payment request as submitted.
+            token = await get_access_token(cfg)
+            stk_submitted = True
+            result = await submit_stk(cfg, token, phone, int(amount), reference, "MEI One Order " + reference)
             stk_accepted = True
             checkout = result["checkout_request_id"]
             merchant = result["merchant_request_id"]
@@ -105,7 +109,7 @@ async def stk_push(body: OrderPaymentRequest, user: dict = Depends(current_user)
         except Exception as exc:
             status_code = getattr(exc, "status_code", None)
             definite_rejection = bool(getattr(exc, "stk_rejected", False) or (status_code and 400 <= status_code < 500))
-            if definite_rejection or (not stk_accepted and not getattr(exc, "uncertain", False)):
+            if definite_rejection or not stk_submitted:
                 client.table("payments").update({
                     "payment_status": "failed",
                     "updated_at": datetime.now(timezone.utc).isoformat()
