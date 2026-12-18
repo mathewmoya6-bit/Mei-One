@@ -90,6 +90,15 @@ async def process_shop_callback(payload: dict):
         raise ValueError("Callback amount, currency or receipt does not match payment.")
     if not payer or payer != normalize_phone(payment.get("phone_number")):
         raise ValueError("Callback payer does not match the registered M-Pesa phone.")
+    # Re-check the current fee against the shop classification before approval.
+    # This prevents an older/underpriced checkout from approving a higher-fee shop.
+    shop_rows = client.table("marketplace_shops").select("id,shop_type,category").eq("id", payment["shop_id"]).limit(1).execute().data or []
+    if not shop_rows:
+        raise ValueError("Shop record is missing; successful payment requires reconciliation.")
+    shop_kind = f"{shop_rows[0].get('shop_type') or ''} {shop_rows[0].get('category') or ''}".lower()
+    expected_amount = 2500 if re.search(r"business|supplier|wholesale|both", shop_kind) else 1000
+    if amount != expected_amount:
+        raise ValueError("Verified payment does not match the current shop setup fee; approval is held for reconciliation.")
     finalized = client.rpc("finalize_marketplace_shop_setup_payment", {
         "p_checkout_request_id": checkout,
         "p_receipt": receipt,
