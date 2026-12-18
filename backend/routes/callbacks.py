@@ -59,6 +59,11 @@ async def process_shop_callback(payload: dict):
     except (TypeError, ValueError):
         raise ValueError("Safaricom has not returned a final payment result.")
     now = datetime.now(timezone.utc).isoformat()
+    # Safaricom code 4999 means the STK transaction is still processing.
+    # It is not a final decline/cancellation: retain the active payment lock
+    # and keep the shop in awaiting_payment until a final Daraja result arrives.
+    if result_code == 4999:
+        raise ValueError("Safaricom STK transaction is still processing; retain payment as processing.")
     if result_code != 0:
         if payment.get("payment_status") in {"pending", "processing"}:
             previous = payment.get("callback_payload") if isinstance(payment.get("callback_payload"), dict) else {}
