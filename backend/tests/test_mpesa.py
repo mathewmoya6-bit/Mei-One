@@ -224,6 +224,8 @@ def _shop_callback_test_harness(monkeypatch, *, payment_rows=None, verified_resu
                 return SimpleNamespace(data=[self.values])
             if self.table == "marketplace_shop_setup_payments":
                 return SimpleNamespace(data=self.client.payment_rows)
+            if self.table == "marketplace_shops":
+                return SimpleNamespace(data=[{"id": "shop-test", "shop_type": "basic", "category": "general merchandise"}])
             return SimpleNamespace(data=[])
 
     class FakeClient:
