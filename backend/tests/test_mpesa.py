@@ -107,3 +107,89 @@ def test_runtime_configuration_reports_missing_secrets_without_exposing_them():
     errors = validate_runtime_configuration()
     assert isinstance(errors, list)
     assert all("service_role_key" not in item.lower() or "missing" in item.lower() for item in errors)
+
+
+def test_marketplace_failed_stk_callback_releases_active_attempt(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    import routes.callbacks as callbacks
+
+    payment = {
+        "id": "payment-1",
+        "marketplace_order_id": "order-1",
+        "user_id": "user-1",
+        "amount": 500,
+        "currency": "KES",
+        "payment_method": "mpesa",
+        "payment_status": "processing",
+        "external_reference": "ws_CO_123456",
+        "mpesa_merchant_request_id": "merchant-1",
+        "mpesa_phone": "254712345678",
+    }
+
+    class FakeQuery:
+        def __init__(self, client, table):
+            self.client = client
+            self.table = table
+            self.update_values = None
+
+        def select(self, *_args):
+            return self
+
+        def eq(self, *_args):
+            return self
+
+        def limit(self, *_args):
+            return self
+
+        def in_(self, *_args):
+            return self
+
+        def update(self, values):
+            self.update_values = values
+            return self
+
+        def execute(self):
+            if self.table == "payments" and self.update_values is None:
+                return SimpleNamespace(data=[payment])
+            if self.update_values is not None:
+                self.client.updates.append((self.table, self.update_values))
+            return SimpleNamespace(data=[{}])
+
+    class FakeClient:
+        def __init__(self):
+            self.updates = []
+
+        def table(self, name):
+            return FakeQuery(self, name)
+
+    fake_client = FakeClient()
+    monkeypatch.setattr(callbacks, "db", lambda: fake_client)
+
+    async def fake_stk_query(_config, checkout):
+        assert checkout == "ws_CO_123456"
+        return {
+            "CheckoutRequestID": checkout,
+            "MerchantRequestID": "merchant-1",
+            "ResponseCode": "0",
+            "ResultCode": "1032",
+            "ResultDesc": "Request cancelled by customer",
+        }
+
+    monkeypatch.setattr(callbacks, "stk_query", fake_stk_query)
+    payload = {
+        "Body": {
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_123456",
+                "MerchantRequestID": "merchant-1",
+                "ResultCode": 1032,
+                "ResultDesc": "Request cancelled by customer",
+            }
+        }
+    }
+
+    result = asyncio.run(callbacks.process_marketplace_callback(payload))
+
+    assert result["payment_status"] == "failed"
+    assert ("payments", {"payment_status": "failed", "updated_at": fake_client.updates[0][1]["updated_at"]}) in fake_client.updates
+    assert any(table == "marketplace_mpesa_callback_inbox" and values["processed_at"] for table, values in fake_client.updates)
