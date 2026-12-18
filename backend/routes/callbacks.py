@@ -177,7 +177,7 @@ async def process_provider_callback(payload: dict):
     payer = normalize_phone(metadata(items, "PhoneNumber"))
     if amount != int(float(payment["amount"])) or payment.get("currency") != "KES": raise ValueError("Provider amount or currency mismatch.")
     if not re.fullmatch(r"[A-Z0-9]{6,20}", receipt): raise ValueError("Invalid provider receipt.")
-    if payer and payer != normalize_phone(payment.get("phone_number")): raise ValueError("Provider payer mismatch.")
+    if not payer or payer != normalize_phone(payment.get("phone_number")): raise ValueError("Provider payer is missing or does not match the registered payment phone.")
     result = client.rpc("finalize_provider_setup_payment", {"p_checkout_request_id":checkout,"p_receipt":receipt,"p_verified_amount":amount,"p_merchant_request_id":merchant}).execute().data
     if not isinstance(result, dict) or result.get("success") is not True: raise RuntimeError("Atomic provider payment finalization failed.")
     client.table("provider_setup_payments").update({"callback_payload":payload,"updated_at":now}).eq("id",payment["id"]).execute()
