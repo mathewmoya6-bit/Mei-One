@@ -1386,15 +1386,24 @@
     try {
       if (!shop || !shop.id) throw new Error("The seller shop record is invalid.");
       var client = getSupabase();
-      if (!client || !client.functions) throw new Error("Supabase Functions are unavailable.");
-      var result = await client.functions.invoke("shop-registration-mpesa-stkpush", {
-        body: { shop_id: shop.id }
-      });
-      if (result.error) throw result.error;
-      if (!result.data || result.data.success !== true) {
-        throw new Error(result.data && result.data.error || "Could not send the M-Pesa prompt.");
+      if (!client || !client.auth) throw new Error("MEI One sign-in is unavailable.");
+      var sessionResult = await client.auth.getSession();
+      if (sessionResult.error || !sessionResult.data || !sessionResult.data.session || !sessionResult.data.session.access_token) {
+        throw new Error("Your administrator session has expired. Sign in again before initiating payment.");
       }
-      toast("STK prompt sent: " + kes(result.data.amount) + " to " + result.data.phone + ". Shop approval will follow verified payment.");
+      var response = await fetch("https://mei-one-backend.onrender.com/api/shops/setup-payment", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + sessionResult.data.session.access_token
+        },
+        body: JSON.stringify({ shop_id: shop.id })
+      });
+      var result = await response.json().catch(function () { return {}; });
+      if (!response.ok || !result || result.success !== true) {
+        throw new Error(result.detail || result.message || result.error || "Could not send the M-Pesa prompt.");
+      }
+      toast("STK prompt sent: " + kes(result.amount) + " to " + result.phone + ". Shop approval will follow verified payment.");
       return true;
     } catch (error) {
       console.error("MEI shop setup payment:", error);
