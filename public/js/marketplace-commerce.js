@@ -475,6 +475,9 @@
       const image = getProductImage(product.id);
       const hasPrice = product.retail_price !== null && product.retail_price !== undefined && Number(product.retail_price) > 0;
       const price = hasPrice ? Number(product.retail_price) : null;
+      const marketReference = Number(product.supplier_reference_price) > 0
+        ? `<div class="product-unit market-reference">Market reference: ${money(product.supplier_reference_price)} · ${escapeHTML(product.supplier_name || "supplier listing")} (not a confirmed selling price)</div>`
+        : "";
       const available = Number(product.stock_quantity || 0);
 
       const imageMarkup = image
@@ -507,6 +510,7 @@
             <div class="product-price">
               ${hasPrice ? money(price) : "Price on request"}
             </div>
+            ${marketReference}
 
             <div class="product-unit">
               Per ${escapeHTML(product.unit || "piece")}
@@ -555,6 +559,9 @@
 
     const shop = getShop(product.shop_id);
     const image = getProductImage(product.id);
+    const marketReference = Number(product.supplier_reference_price) > 0
+      ? `<p class="market-reference">Market reference: <strong>${money(product.supplier_reference_price)}</strong> from ${escapeHTML(product.supplier_name || "supplier listing")}. This is an indicative supplier listing, not MEI One's confirmed selling price. Confirm specification, availability, delivery and final price before ordering.</p>`
+      : "";
 
     container.innerHTML = `
       <div class="product-detail-layout">
@@ -581,6 +588,7 @@
           <div class="product-price">
             ${product.retail_price !== null && Number(product.retail_price) > 0 ? money(product.retail_price) : "Price on request"}
           </div>
+          ${marketReference}
 
           <p>
             ${escapeHTML(product.description || "Product details available on request.")}
