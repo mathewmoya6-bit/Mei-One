@@ -170,6 +170,22 @@ async def process_provider_callback(payload: dict):
     try: result_code = int(verified.get("ResultCode"))
     except (TypeError, ValueError): raise ValueError("Safaricom has not returned a final payment result.")
     now = datetime.now(timezone.utc).isoformat()
+    # Daraja 4999 means the checkout is still processing, not a final failure.
+    # Keep the payment lock and application pending so a later verified success
+    # can be finalized automatically without issuing a duplicate STK prompt.
+    if result_code == 4999:
+        client.table("provider_setup_payments").update({
+            "payment_status": "processing",
+            "result_code": "4999",
+            "result_description": clean(verified.get("ResultDesc") or callback.get("ResultDesc"))[:500],
+            "callback_payload": payload,
+            "updated_at": now,
+        }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
+        client.table("partner_applications").update({
+            "provider_setup_payment_status": "pending",
+            "updated_at": now,
+        }).eq("id", payment["application_id"]).eq("user_id", payment["user_id"]).neq("provider_setup_payment_status", "paid").execute()
+        raise ValueError("Safaricom STK transaction is still processing; keep payment pending for reconciliation.")
     if result_code != 0:
         if payment.get("payment_status") in {"pending", "processing"}:
             client.table("provider_setup_payments").update({"payment_status":"failed","result_code":str(result_code),"result_description":clean(verified.get("ResultDesc") or callback.get("ResultDesc")),"callback_payload":payload,"updated_at":now}).eq("id",payment["id"]).in_("payment_status",["pending","processing"]).execute()
