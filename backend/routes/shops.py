@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import current_admin
 from config import get_settings
-from services.mpesa import main_config, normalize_phone, get_access_token, submit_stk
+from services.mpesa import main_config, normalize_phone, get_access_token, submit_stk, confirmed_stk_failure
 from supabase import create_client
 from supabase import Client
 
@@ -46,9 +46,27 @@ async def setup_payment(body: SetupPaymentRequest, admin: dict = Depends(current
             raise HTTPException(status_code=422, detail="The shop M-Pesa number and account phone are missing or invalid. Update the separate M-Pesa number in Marketplace Administration.")
         kind = f"{shop.get('shop_type') or ''} {shop.get('category') or ''}".lower()
         amount = 2500 if re.search(r"business|supplier|wholesale|both", kind) else 1000
-        active = client.table("marketplace_shop_setup_payments").select("id,payment_status,account_reference").eq("shop_id", shop_id).in_("payment_status", ["pending", "processing"]).order("created_at", desc=True).limit(1).execute().data or []
+        active = client.table("marketplace_shop_setup_payments").select("id,payment_status,account_reference,checkout_request_id,callback_payload").eq("shop_id", shop_id).in_("payment_status", ["pending", "processing"]).order("created_at", desc=True).limit(1).execute().data or []
         if active:
-            raise HTTPException(status_code=409, detail="An STK request is already active for this shop. Check the owner's phone or reconcile the existing request before retrying.")
+            existing = active[0]
+            failure = await confirmed_stk_failure(main_config(), existing.get("checkout_request_id"))
+            if failure:
+                previous = existing.get("callback_payload") if isinstance(existing.get("callback_payload"), dict) else {}
+                prior_status = previous.get("mei_previous_shop_status")
+                if prior_status not in {"pending", "failed_payment", "approved"}:
+                    prior_status = "pending"
+                client.table("marketplace_shop_setup_payments").update({
+                    "payment_status": "failed",
+                    "result_code": failure["result_code"],
+                    "result_description": failure["result_description"],
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }).eq("id", existing["id"]).in_("payment_status", ["pending", "processing"]).execute()
+                client.table("marketplace_shops").update({
+                    "status": prior_status, "updated_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", shop_id).eq("status", "awaiting_payment").execute()
+                active = client.table("marketplace_shop_setup_payments").select("id").eq("shop_id", shop_id).in_("payment_status", ["pending", "processing"]).limit(1).execute().data or []
+            if active:
+                raise HTTPException(status_code=409, detail="An earlier STK checkout is still active with Safaricom. No duplicate prompt was sent; wait for the Safaricom result or callback.")
         reference = "MSHOP" + secrets.token_hex(4).upper()[:7]
         now = datetime.now(timezone.utc).isoformat()
         inserted = client.table("marketplace_shop_setup_payments").insert({
