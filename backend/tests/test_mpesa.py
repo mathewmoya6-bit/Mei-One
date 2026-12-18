@@ -401,3 +401,56 @@ def test_shop_callback_arriving_before_payment_link_is_queued(monkeypatch):
         "last_error": "Waiting for STK request reference to be linked",
     }) in client.writes
     assert client.rpc_calls == []
+
+
+def test_confirmed_stk_failure_only_releases_on_final_daraja_decline(monkeypatch):
+    import asyncio
+    import services.mpesa as mpesa
+
+    async def fake_query(_cfg, checkout):
+        assert checkout == "ws_CO_TEST123"
+        return {
+            "CheckoutRequestID": checkout,
+            "ResponseCode": "0",
+            "ResultCode": "1032",
+            "ResultDesc": "Request cancelled by customer",
+        }
+
+    monkeypatch.setattr(mpesa, "stk_query", fake_query)
+    result = asyncio.run(mpesa.confirmed_stk_failure({}, "ws_CO_TEST123"))
+    assert result == {
+        "result_code": "1032",
+        "result_description": "Request cancelled by customer",
+    }
+
+
+def test_confirmed_stk_failure_keeps_4999_locked(monkeypatch):
+    import asyncio
+    import services.mpesa as mpesa
+
+    async def fake_query(_cfg, checkout):
+        return {
+            "CheckoutRequestID": checkout,
+            "ResponseCode": "0",
+            "ResultCode": "4999",
+            "ResultDesc": "Still processing",
+        }
+
+    monkeypatch.setattr(mpesa, "stk_query", fake_query)
+    assert asyncio.run(mpesa.confirmed_stk_failure({}, "ws_CO_TEST123")) is None
+
+
+def test_confirmed_stk_failure_keeps_success_for_callback_finalization(monkeypatch):
+    import asyncio
+    import services.mpesa as mpesa
+
+    async def fake_query(_cfg, checkout):
+        return {
+            "CheckoutRequestID": checkout,
+            "ResponseCode": "0",
+            "ResultCode": "0",
+            "ResultDesc": "Success",
+        }
+
+    monkeypatch.setattr(mpesa, "stk_query", fake_query)
+    assert asyncio.run(mpesa.confirmed_stk_failure({}, "ws_CO_TEST123")) is None
