@@ -318,10 +318,28 @@
 
       // Start the selected one-off setup payment immediately after the
       // application and its required private evidence have been saved.
-      const {data:paymentData,error:paymentError} = await sb.functions.invoke(
-        "provider-setup-mpesa-stkpush",
-        {body:{application_id:applicationId,phone_number:phone}}
-      );
+      let paymentData = null;
+      let paymentError = null;
+      try {
+        const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+        if (sessionError || !sessionData?.session?.access_token) {
+          throw new Error("Your sign-in session expired. Reopen the application status page to retry payment.");
+        }
+        const response = await fetch("https://mei-one-backend.onrender.com/api/providers/setup-payment", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + sessionData.session.access_token
+          },
+          body: JSON.stringify({ application_id: applicationId, phone_number: phone })
+        });
+        paymentData = await response.json().catch(() => ({}));
+        if (!response.ok || paymentData.success !== true) {
+          throw new Error(paymentData.detail || paymentData.message || paymentData.error || "Could not initiate the provider setup payment.");
+        }
+      } catch (error) {
+        paymentError = error;
+      }
       const paymentStarted = !paymentError && paymentData && paymentData.success === true;
       const paymentMessage = paymentStarted
         ? " Your M-Pesa prompt has been sent. Enter your PIN to complete the one-off setup payment."
