@@ -35,6 +35,13 @@ Deno.serve(async req=>{
    if(clean(query.CheckoutRequestID)!==checkout||String(query.ResponseCode)!=="0")throw new Error("Safaricom STK Query has not confirmed the failed checkout");
    if(query.MerchantRequestID&&clean(query.MerchantRequestID)!==merchant)throw new Error("Safaricom STK Query merchant reference mismatch");
    const verifiedFailure=Number(query.ResultCode);
+   if(verifiedFailure===4999){
+    const {error:pendingError}=await admin.from("provider_setup_payments").update({payment_status:"processing",result_code:"4999",result_description:clean(query.ResultDesc)||"Safaricom transaction is still processing; awaiting final confirmation.",callback_payload:payload,updated_at:new Date().toISOString()}).eq("id",payment.id).in("payment_status",["pending","processing"]);
+    if(pendingError)throw pendingError;
+    const {error:appPendingError}=await admin.from("partner_applications").update({provider_setup_payment_status:"pending",updated_at:new Date().toISOString()}).eq("id",payment.application_id).neq("provider_setup_payment_status","paid");
+    if(appPendingError)throw appPendingError;
+    return json({ResultCode:1,ResultDesc:"Payment is still processing; keep it pending for reconciliation."},503);
+   }
    if(!Number.isInteger(verifiedFailure)||verifiedFailure===0)throw new Error("Safaricom STK Query has not confirmed a failed payment");
    let syncApplicationFailure=payment.payment_status==="failed";
    if(["pending","processing"].includes(payment.payment_status)){
