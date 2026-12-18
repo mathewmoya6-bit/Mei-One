@@ -267,6 +267,20 @@ async def process_marketplace_callback(payload: dict):
         raise ValueError("Safaricom has not returned a final marketplace payment result.")
 
     now = datetime.now(timezone.utc).isoformat()
+    if result_code == 4999:
+        # Daraja 4999 is still processing, not a final decline. Keep the attempt
+        # locked and persist the callback for reconciliation/replay.
+        client.table("payments").update({
+            "payment_status": "processing",
+            "updated_at": now,
+        }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
+        client.table("marketplace_mpesa_callback_inbox").upsert({
+            "checkout_request_id": checkout,
+            "payload": payload,
+            "received_at": now,
+            "last_error": "Safaricom STK transaction is still processing.",
+        }, on_conflict="checkout_request_id").execute()
+        raise ValueError("Safaricom STK transaction is still processing; retain the active payment lock.")
     if result_code != 0:
         # A declined/cancelled STK must release the active-attempt lock so the
         # customer can safely retry. Never downgrade a payment already marked paid.
