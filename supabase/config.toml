@@ -1,4 +1,3 @@
-
 project_id = "tsvejnzxrxrrecgquxbq"
 
 [functions.marketplace-mpesa-recovery-admin]
@@ -20,4 +19,13 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.provider-setup-mpesa-callback]
+verify_jwt = false
+
+[functions.marketplace-b2c-refund]
+verify_jwt = true
+
+[functions.marketplace-b2c-refund-result]
+verify_jwt = false
+
+[functions.marketplace-b2c-refund-timeout]
 verify_jwt = false
