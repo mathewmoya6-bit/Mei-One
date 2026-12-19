@@ -310,7 +310,7 @@ async def process_marketplace_callback(payload: dict):
     if not payer or (expected_phone and payer != expected_phone):
         raise ValueError("Marketplace callback payer does not match the payment phone.")
 
-    result = client.rpc("mei_finalize_marketplace_mpesa_payment", {
+    result = client.rpc("mei_finalize_marketplace_checkout_mpesa_payment", {
         "p_payment_id": payment["id"],
         "p_checkout_request_id": checkout,
         "p_receipt": receipt,
