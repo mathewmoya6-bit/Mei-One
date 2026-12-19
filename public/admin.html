@@ -545,7 +545,7 @@
               <div class="stat-note">Ongoing services</div>
             </article>
             <article class="stat-card">
-              <div class="stat-label">Service providers</div>
+              <div class="stat-label">Approved providers</div>
               <div class="stat-value" id="statDrivers">—</div>
               <div class="stat-note">Approved providers</div>
             </article>
@@ -698,7 +698,7 @@
     };
     var APP_STATUS = { "new": "Received", reviewing: "In review", approved: "Approved", rejected: "Not approved" };
     var PARTNER_TYPES = {
-      driver: "Ride and delivery driver", towing: "Towing operator", roadside: "Roadside responder",
+      towing: "Towing operator", roadside: "Roadside responder",
       accident_scene: "Accident scene responder", garage: "Garage or auto service",
       seller: "Marketplace seller", home: "Home service professional", learn: "MEI Learn instructor"
     };
@@ -761,7 +761,7 @@
       $("#viewDashboard").hidden = name !== "dashboard";
       $("#viewData").hidden = name !== "apps";
       $("#viewSection").hidden = !(name === "users" || name === "payments" || name === "activity" || name === "settings" ||
-        name === "delivery" || name === "towing" || name === "roadside" || name === "auto" ||
+        name === "towing" || name === "roadside" || name === "auto" ||
         name === "marketplace" || name === "home" || name === "learn" ||
         name === "accident" || name === "providers" || name === "services" || name === "catalogue" ||
         name === "customers" || name === "requests" || name === "complaints" || name === "reviews" || name === "reports");
@@ -1016,7 +1016,6 @@
         payments: "Payments",
         activity: "Activity",
         settings: "Settings",
-        delivery: "MEI Delivery",
         towing: "MEI Towing",
         roadside: "Roadside Assistance",
         accident: "Accident Scene Management",
