@@ -543,63 +543,81 @@
     hideNotice();
 
     try {
-      /*
-       * customer_user_id is the verified ownership column.
-       * The matching RLS policy independently restricts access
-       * to orders belonging to auth.uid().
-       */
-      const { data, error } = await state.client
-        .from(TABLES.orders)
-        .select(ORDER_COLUMNS)
-        .eq("customer_user_id", state.user.id)
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        throw new Error(`Could not load orders: ${error.message}`);
+      // Refresh the persisted auth token before querying. This prevents an
+      // expired/stale browser session from silently producing an empty list.
+      let activeUser = state.user;
+      const refreshed = await state.client.auth.refreshSession();
+      if (!refreshed.error && refreshed.data?.user) {
+        activeUser = refreshed.data.user;
+        state.user = activeUser;
+      } else {
+        const current = await state.client.auth.getUser();
+        if (current.error || !current.data?.user) {
+          throw new Error("Your sign-in session could not be verified. Please sign in again.");
+        }
+        activeUser = current.data.user;
+        state.user = activeUser;
       }
 
-      state.orders = data || [];
+      const fetchOrders = async (userId) => state.client
+        .from(TABLES.orders)
+        .select(ORDER_COLUMNS)
+        .eq("customer_user_id", userId)
+        .order("created_at", { ascending: false });
 
+      let result = await fetchOrders(activeUser.id);
+
+      if (result.error) {
+        throw new Error(`Could not load orders: ${result.error.message}`);
+      }
+
+      // If the first read is empty, re-read the authenticated identity and
+      // retry once. Never query another customer's records or bypass RLS.
+      if (!result.data?.length) {
+        const verified = await state.client.auth.getUser();
+        if (verified.error || !verified.data?.user) {
+          throw new Error("Your sign-in session expired. Please sign in again.");
+        }
+        state.user = verified.data.user;
+        if (verified.data.user.id !== activeUser.id) {
+          result = await fetchOrders(verified.data.user.id);
+          if (result.error) {
+            throw new Error(`Could not load orders: ${result.error.message}`);
+          }
+        }
+      }
+
+      state.orders = result.data || [];
       const orderIds = state.orders.map((order) => order.id);
+      const shopIds = [...new Set(state.orders.map((order) => order.shop_id).filter(Boolean))];
 
-      const shopIds = [
-        ...new Set(
-          state.orders
-            .map((order) => order.shop_id)
-            .filter(Boolean)
-        )
-      ];
-
-      // Order cards must remain visible even if supplementary item or
-      // seller lookups fail. A secondary lookup must never reset a
-      // successfully retrieved order list to zero.
       try {
         await loadOrderItems(orderIds);
       } catch (itemsError) {
         console.error("Marketplace order items unavailable:", itemsError);
-        showNotice(
-          "Your orders loaded, but some product details could not be retrieved.",
-          "warning"
-        );
+        showNotice("Your orders loaded, but some product details could not be retrieved.", "warning");
       }
 
       await loadShops(shopIds);
       renderOrders();
+
+      if (!state.orders.length) {
+        showNotice(
+          `No orders were returned for the signed-in account (${state.user.id}). If you have a payment receipt, contact support with this account reference.`,
+          "warning"
+        );
+      }
     } catch (error) {
       console.error("Marketplace order history error:", error);
-
-      state.orders = [];
-      state.itemsByOrder.clear();
-      state.shopsById.clear();
-
-      renderSummary();
-
-      showEmpty("We could not load your orders. Please try again.");
-
+      // Keep the last successfully loaded count; an API/auth error must not
+      // be presented as though the customer has zero orders.
       showNotice(
-        error.message || "An error occurred while loading your orders.",
+        `${error.message || "An error occurred while loading your orders."} Your order count has not been reset.`,
         "error"
       );
+      if (!state.orders.length) {
+        showEmpty("We could not retrieve your orders. Please use Refresh orders or sign in again.");
+      }
     } finally {
       setLoading(false);
     }
