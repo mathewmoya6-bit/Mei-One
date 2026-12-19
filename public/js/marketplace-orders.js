@@ -570,11 +570,20 @@
         )
       ];
 
-      await Promise.all([
-        loadOrderItems(orderIds),
-        loadShops(shopIds)
-      ]);
+      // Order cards must remain visible even if supplementary item or
+      // seller lookups fail. A secondary lookup must never reset a
+      // successfully retrieved order list to zero.
+      try {
+        await loadOrderItems(orderIds);
+      } catch (itemsError) {
+        console.error("Marketplace order items unavailable:", itemsError);
+        showNotice(
+          "Your orders loaded, but some product details could not be retrieved.",
+          "warning"
+        );
+      }
 
+      await loadShops(shopIds);
       renderOrders();
     } catch (error) {
       console.error("Marketplace order history error:", error);
