@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from auth import current_user
+from auth import current_user, admin_roles
 from config import get_settings
 from services.mpesa import marketplace_config, normalize_phone, validate_config, get_access_token, submit_stk, confirmed_stk_failure
 from supabase import create_client
@@ -232,6 +232,40 @@ async def payment_status(body: PaymentStatusRequest, user: dict = Depends(curren
     except Exception as exc:
         print("Marketplace checkout payment status error:", str(exc))
         raise HTTPException(status_code=500, detail="Unable to check marketplace checkout payment status.")
+
+@router.post("/test-checkout")
+async def create_kes1_test_checkout(
+    body: OrderPaymentRequest,
+    admin: dict = Depends(admin_roles("SUPER_ADMIN")),
+):
+    """Create a one-off KES 1 no-goods order and send its STK prompt to verify callbacks."""
+    phone = normalize_phone(body.phone_number or body.phone or body.customer_phone)
+    if not phone:
+        raise HTTPException(status_code=400, detail="Enter a valid Kenyan M-Pesa phone number.")
+    client = db()
+    try:
+        created = client.rpc("mei_create_marketplace_test_checkout", {
+            "p_customer_user_id": admin["user_id"],
+            "p_delivery_phone": phone,
+        }).execute().data
+        if not isinstance(created, dict) or created.get("success") is not True:
+            raise RuntimeError("Temporary test checkout could not be created.")
+        checkout_id = str(created["checkout_id"])
+        result = await stk_push(
+            OrderPaymentRequest(checkout_id=checkout_id, phone_number=phone),
+            {"id": admin["user_id"]},
+        )
+        return {
+            **result,
+            "test_only": True,
+            "order_number": created.get("order_number"),
+            "notice": "KES 1 test order only. No goods or delivery are included.",
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("Marketplace KES 1 test checkout error:", str(exc))
+        raise HTTPException(status_code=502, detail="Unable to create the temporary KES 1 test checkout.")
 
 @router.get("/status")
 async def marketplace_status():
