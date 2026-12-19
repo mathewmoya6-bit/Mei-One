@@ -1477,6 +1477,16 @@
       if (shopResult.error) throw shopResult.error;
 
       var shops = shopResult.data || [];
+      var adminOwnerIds = new Set();
+      var adminOwnersResult = await client
+        .from("admin_users")
+        .select("user_id,role,is_active")
+        .eq("is_active", true)
+        .in("role", ["SUPER_ADMIN", "ADMIN"]);
+      if (adminOwnersResult.error) throw adminOwnersResult.error;
+      (adminOwnersResult.data || []).forEach(function (adminOwner) {
+        adminOwnerIds.add(adminOwner.user_id);
+      });
 
       var optional = await Promise.all([
         client
@@ -1691,7 +1701,21 @@
                 })
               );
             }
-            if (shop.status === "awaiting_payment") {
+            if (shop.status === "awaiting_payment" && adminOwnerIds.has(shop.owner_user_id)) {
+              actions.appendChild(
+                btn("Approve admin shop — setup fee exempt", "", function (button) {
+                  if (!window.confirm("Approve this administrator-owned shop without a setup fee? This does not record or alter any M-Pesa payment.")) return;
+                  call(
+                    "admin_approve_marketplace_shop_fee_exempt",
+                    { p_shop_id: shop.id },
+                    "Administrator-owned shop approved. Setup fee exempt; payment records unchanged.",
+                    function () { renderMarketplace(body); },
+                    button
+                  );
+                })
+              );
+              actions.appendChild(h("div", "notes", "Administrator-owned shop: setup fee exempt. No payment will be recorded or required."));
+            } else if (shop.status === "awaiting_payment") {
               actions.appendChild(h("div", "notes", "Awaiting owner M-Pesa payment. The shop remains unpublished until the callback verifies payment."));
             }
 
