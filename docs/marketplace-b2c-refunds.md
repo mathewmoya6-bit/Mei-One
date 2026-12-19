@@ -33,10 +33,10 @@ The callbacks accept Safaricom POST payloads without Supabase JWT but require th
 
 ## Refund rules
 
-1. An administrator records a refund only when the marketplace supplier dispatch is `rejected` and the matching M-Pesa payment is confirmed `paid`.
-2. The request uses the original M-Pesa payer number and the full paid amount in KES.
+1. When a supplier dispatch changes to `rejected`, a database trigger automatically queues one refund request if the order is paid in KES and the original M-Pesa payment amount and phone are valid.
+2. The queued request uses the original M-Pesa payer number and full paid amount in KES. If payment details do not match, the dispatch is flagged for manual review instead of creating a payout request.
 3. One refund request is allowed per payment.
-4. The request is stored as `pending`; no Safaricom call occurs unless both live-enable flags are true and the administrator explicitly calls the initiate action.
+4. The request is stored as `pending`. No Safaricom call occurs while either live-enable flag is false. After Safaricom production approval, an authorized administrator explicitly initiates the queued refund.
 5. Only a successful, matching B2C ResultURL callback updates the payment, checkout, and order to `refunded`.
 6. Failed, mismatched, or ambiguous outcomes never mark a payment refunded. They remain failed or require manual review.
 
