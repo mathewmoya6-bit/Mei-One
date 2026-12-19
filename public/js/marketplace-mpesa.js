@@ -292,8 +292,8 @@
           setMessage(el.status, payment.message || "Payment requires verification. Do not pay again.", "warning");
           return;
         }
-        if (["pending", "processing"].includes(String(payment.status || "").toLowerCase()) &&
-            payment.latest_attempt_status !== "failed") {
+        if (String(payment.status || "").toLowerCase() === "processing" ||
+            (String(payment.status || "").toLowerCase() === "pending" && payment.can_retry === false)) {
           setMessage(el.status, "An M-Pesa request is already active. Checking its result; no duplicate prompt will be sent.", "pending");
           await pollStatus(orderId, session.access_token);
           return;
