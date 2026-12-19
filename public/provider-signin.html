@@ -567,7 +567,7 @@
             .maybeSingle();
 
           if (!applicationError && application &&
-              ["new", "reviewing", "docs_requested"].includes(String(application.status || "").toLowerCase())) {
+              ["new", "reviewing", "docs_requested", "awaiting_setup_payment"].includes(String(application.status || "").toLowerCase())) {
             showMessage(
               "Your provider application is " + String(application.status).replace(/_/g, " ") +
               ". Open your application status to see review notes and submit requested documents.",
