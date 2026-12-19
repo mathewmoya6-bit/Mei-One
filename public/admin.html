@@ -1308,20 +1308,6 @@
       });
       actions.appendChild(save);
 
-      if (a.partner_type === "driver") {
-        var make = el("button", "btn btn-outline btn-small", "Make driver");
-        make.type = "button";
-        make.addEventListener("click", function () {
-          setTab("drivers");
-          var f = $("#addDriverForm");
-          f.email.value = a.email;
-          f.name.value = a.full_name;
-          f.vehicle.focus();
-          $("#addDriver").scrollIntoView({ behavior: "smooth", block: "start" });
-          formMessage($("#addDriverMessage"), "Add the vehicle and plate from their application, then add the driver.", "info");
-        });
-        actions.appendChild(make);
-      }
       card.appendChild(actions);
       return card;
     }
@@ -1346,37 +1332,25 @@
     }
 
     function render() {
-      if (!state.rides) return;
-      $("#count-rides").textContent = ridesByFilter("open").length;
-      $("#count-drivers").textContent = state.drivers.filter(function (d) { return d.active; }).length;
-      $("#count-apps").textContent = state.apps.filter(function (a) { return a.status === "new"; }).length;
+      var count = $("#count-apps");
+      if (count) count.textContent = state.apps.filter(function (a) { return a.status === "new"; }).length;
+      var addDriver = $("#addDriver");
+      if (addDriver) addDriver.hidden = true;
 
-      $("#addDriver").hidden = state.tab !== "drivers";
-
-      var rows, build, empty;
-      if (state.tab === "rides") {
-        rows = ridesByFilter(state.filter.rides); build = rideCard;
-        empty = ["No rides here", "Rides in this group show up as riders request them."];
-      } else if (state.tab === "drivers") {
-        rows = driversByFilter(state.filter.drivers); build = driverCard;
-        empty = ["No drivers here", "Add a driver with the form above."];
-      } else {
-        rows = appsByFilter(state.filter.apps); build = appCard;
-        empty = ["No applications here", "Partner applications show up here as people apply."];
-      }
-
+      var rows = appsByFilter(state.filter.apps || "new");
       var list = $("#list");
+      if (!list) return;
       list.replaceChildren();
-      list.setAttribute("aria-labelledby", "tab-" + state.tab);
+      list.setAttribute("aria-labelledby", "tab-apps");
 
       if (!rows.length) {
-        var e = el("div", "empty");
-        e.appendChild(el("h3", "", empty[0]));
-        e.appendChild(el("p", "", empty[1]));
-        list.appendChild(e);
+        var empty = el("div", "empty");
+        empty.appendChild(el("h3", "", "No applications here"));
+        empty.appendChild(el("p", "", "Partner applications show up here as people apply."));
+        list.appendChild(empty);
         return;
       }
-      rows.forEach(function (row) { list.appendChild(build(row)); });
+      rows.forEach(function (row) { list.appendChild(appCard(row)); });
     }
 
     function setTab(name) {
