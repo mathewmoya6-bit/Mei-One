@@ -46,6 +46,7 @@ const KEYS = [
 
 const sKey = (c) => {
   c = String(c || "").toLowerCase();
+  if (/^(plumbing|electrical|cleaning|laundry|carpentry|painting|masonry|roofing|appliance_repair|hvac|solar|pest_control|gardening|home_security|glass_aluminium|water_services|handyman|home_water_tank_cleaning|home_gate_grill_fabrication|home_cctv_installation|cooking|interior_design|upholstery|pool_maintenance|waste_management|pet_care)$/.test(c)) return "home";
   if (c === "service_provider") return "service_provider";
   for (const [k, r] of KEYS) if (r.test(c)) return k;
   return "";
