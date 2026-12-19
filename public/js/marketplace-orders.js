@@ -66,6 +66,16 @@
   function getElement(id) {
     return document.getElementById(id);
   }
+  // Prevent stalled auth/network requests from leaving the page loading forever.
+  function withTimeout(promise, label, milliseconds = 12000) {
+    let timer;
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error(label + " timed out. Check your connection and refresh.")), milliseconds);
+      })
+    ]).finally(() => window.clearTimeout(timer));
+  }
 
   function cacheElements() {
     [
@@ -543,27 +553,23 @@
     hideNotice();
 
     try {
-      // Refresh the persisted auth token before querying. This prevents an
-      // expired/stale browser session from silently producing an empty list.
-      let activeUser = state.user;
-      const refreshed = await state.client.auth.refreshSession();
-      if (!refreshed.error && refreshed.data?.user) {
-        activeUser = refreshed.data.user;
-        state.user = activeUser;
-      } else {
-        const current = await state.client.auth.getUser();
-        if (current.error || !current.data?.user) {
-          throw new Error("Your sign-in session could not be verified. Please sign in again.");
-        }
-        activeUser = current.data.user;
-        state.user = activeUser;
+      // Use the persisted session identity. A forced token refresh can stall
+      // in some browsers and leave this page waiting indefinitely.
+      const current = await withTimeout(state.client.auth.getUser(), "Account verification");
+      if (current.error || !current.data?.user) {
+        throw new Error("Your sign-in session could not be verified. Please sign in again.");
       }
+      const activeUser = current.data.user;
+      state.user = activeUser;
 
-      const fetchOrders = async (userId) => state.client
-        .from(TABLES.orders)
-        .select(ORDER_COLUMNS)
-        .eq("customer_user_id", userId)
-        .order("created_at", { ascending: false });
+      const fetchOrders = async (userId) => withTimeout(
+        state.client
+          .from(TABLES.orders)
+          .select(ORDER_COLUMNS)
+          .eq("customer_user_id", userId)
+          .order("created_at", { ascending: false }),
+        "Loading orders"
+      );
 
       let result = await fetchOrders(activeUser.id);
 
@@ -574,7 +580,7 @@
       // If the first read is empty, re-read the authenticated identity and
       // retry once. Never query another customer's records or bypass RLS.
       if (!result.data?.length) {
-        const verified = await state.client.auth.getUser();
+        const verified = await withTimeout(state.client.auth.getUser(), "Verifying account");
         if (verified.error || !verified.data?.user) {
           throw new Error("Your sign-in session expired. Please sign in again.");
         }
@@ -672,7 +678,7 @@
     state.client = client;
 
     try {
-      const { data, error } = await client.auth.getUser();
+      const { data, error } = await withTimeout(client.auth.getUser(), "Signing in");
 
       if (error || !data?.user) {
         showNotice(
