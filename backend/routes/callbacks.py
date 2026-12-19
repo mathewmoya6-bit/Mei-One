@@ -232,7 +232,7 @@ async def process_marketplace_callback(payload: dict):
 
     client = db()
     rows = client.table("payments").select(
-        "id,marketplace_order_id,user_id,amount,currency,payment_method,payment_status,"
+        "id,marketplace_order_id,checkout_id,user_id,amount,currency,payment_method,payment_status,"
         "transaction_reference,external_reference,mpesa_merchant_request_id,mpesa_phone"
     ).eq("external_reference", checkout).eq("payment_method", "mpesa").limit(1).execute().data or []
 
@@ -248,8 +248,8 @@ async def process_marketplace_callback(payload: dict):
         return {"acknowledged": True, "queued": True}
 
     payment = rows[0]
-    if not payment.get("marketplace_order_id"):
-        raise ValueError("Marketplace payment is not linked to an order.")
+    if not payment.get("checkout_id"):
+        raise ValueError("Marketplace payment is not linked to a parent checkout.")
     if payment.get("mpesa_merchant_request_id") != merchant:
         raise ValueError("Marketplace merchant request ID mismatch.")
 
