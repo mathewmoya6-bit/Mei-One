@@ -94,7 +94,7 @@ Deno.serve(async(req:Request)=>{
     if(!Number.isSafeInteger(Number(refund.amount))) return reply({success:false,error:"B2C only supports whole-shilling amounts; manual review required"},409,origin);
     let accessToken:string;
     try { accessToken=await token(); } catch(e) { return reply({success:false,error:"Daraja authentication failed; no refund request was submitted"},503,origin); }
-    const {data:locked,error:lockError}=await admin.from("marketplace_b2c_refunds").update({status:"submitting",request_payload:{command_id:command,shortcode,recipient:refund.recipient_phone,amount:refund.amount,result_url:RESULT_URL,timeout_url:TIMEOUT_URL},updated_at:new Date().toISOString()}).eq("id",refundId).eq("status","pending").select("id,originator_conversation_id,amount,recipient_phone,order_id").maybeSingle();
+    const {data:locked,error:lockError}=await admin.from("marketplace_b2c_refunds").update({status:"submitting",request_payload:{command_id:command,shortcode,recipient:refund.recipient_phone,amount:refund.amount,result_url:RESULT_URL.split("?")[0],timeout_url:TIMEOUT_URL.split("?")[0]},updated_at:new Date().toISOString()}).eq("id",refundId).eq("status","pending").select("id,originator_conversation_id,amount,recipient_phone,order_id").maybeSingle();
     if(lockError||!locked) return reply({success:false,error:"Refund is no longer pending; check its status before retrying"},409,origin);
     let response:Response;
     let data:Record<string,unknown>;
