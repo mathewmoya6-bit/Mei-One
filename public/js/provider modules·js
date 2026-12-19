@@ -3,6 +3,7 @@
 "use strict";
 const flow = (a, b, c, d) => ({ accepted: { to: "en_route", label: a }, en_route: { to: "arrived", label: b }, arrived: { to: "in_progress", label: c }, in_progress: { to: "completed", label: d } });
 const M = {
+  service_provider: { name: "MEI One Service Provider", icon: "🧰", color: "#00d68f", tip: "Manage verified MEI One service requests. Confirm the job scope and price with the customer before starting work.", checklist: ["Confirm the agreed scope and price", "Complete the work safely", "Confirm completion with the customer"], steps: flow("Head to customer", "I have arrived", "Start work", "Complete job"), fields: [] },
   driver: { name: "Driver (Rides & Delivery)", icon: "🚗", color: "#00d68f", tip: "You receive both ride and delivery requests.", checklist: [], steps: flow("Head to pickup", "I've arrived", "Start job", "Complete job"), fields: [] },
   rides: { name: "MEI Rides", icon: "🚗", color: "#00d68f", tip: "Confirm the passenger's name before starting the trip.",
     checklist: ["Passenger dropped at destination", "Fare confirmed with customer"], steps: flow("Head to pickup", "I've arrived", "Start trip", "Complete trip"),
