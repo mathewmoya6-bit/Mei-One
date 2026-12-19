@@ -126,7 +126,7 @@ function render(){
   if(app.provider_setup_payment_status==="paid"){
    feeCard.appendChild(el("p","note","Payment has been confirmed and your provider application is automatically approved. Any required service-category verification may continue separately."));
   }else if(app.status!=="awaiting_setup_payment"){
-   feeCard.appendChild(el("p","note","Payment is due when you submit your application. If the STK prompt did not arrive, use the payment button above to retry."));
+   feeCard.appendChild(el("p","note","Payment is requested only after preliminary review. When your application moves to Awaiting setup payment, the Pay button will appear here."));
   }
   root.appendChild(feeCard);
  }
