@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.marketplace-b2c-refund-timeout]
 verify_jwt = false
+
+[functions.marketplace-supplier-engine]
+verify_jwt = false
