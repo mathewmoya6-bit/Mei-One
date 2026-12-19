@@ -6,8 +6,9 @@ const CONSUMER_KEY = Deno.env.get("MPESA_CONSUMER_KEY") ?? "";
 const CONSUMER_SECRET = Deno.env.get("MPESA_CONSUMER_SECRET") ?? "";
 const ENV = (Deno.env.get("MPESA_ENVIRONMENT") ?? Deno.env.get("MPESA_ENV") ?? "production").toLowerCase();
 const BASE = ENV === "production" ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
-const RESULT_URL = URL.replace(/\/+$/, "") + "/functions/v1/marketplace-b2c-refund-result";
-const TIMEOUT_URL = URL.replace(/\/+$/, "") + "/functions/v1/marketplace-b2c-refund-timeout";
+const CALLBACK_TOKEN = Deno.env.get("MPESA_B2C_CALLBACK_TOKEN") ?? "";
+const RESULT_URL = URL.replace(/\/+$/, "") + "/functions/v1/marketplace-b2c-refund-result?token=" + encodeURIComponent(CALLBACK_TOKEN);
+const TIMEOUT_URL = URL.replace(/\/+$/, "") + "/functions/v1/marketplace-b2c-refund-timeout?token=" + encodeURIComponent(CALLBACK_TOKEN);
 const ALLOWED = new Set(["https://mei-one.com", "https://www.mei-one.com"]);
 
 function reply(body: unknown, status = 200, origin = "") {
@@ -86,7 +87,7 @@ Deno.serve(async(req:Request)=>{
     const credential=Deno.env.get("MPESA_B2C_SECURITY_CREDENTIAL")??"";
     const shortcode=Deno.env.get("MPESA_B2C_SHORTCODE")??"";
     const command=Deno.env.get("MPESA_B2C_COMMAND_ID")??"BusinessPayment";
-    if(!initiator||!credential||!/^\d{5,7}$/.test(shortcode)||!["BusinessPayment","SalaryPayment","PromotionPayment"].includes(command)) return reply({success:false,error:"B2C production secrets are incomplete"},503,origin);
+    if(!initiator||!credential||CALLBACK_TOKEN.length<32||!/^\d{5,7}$/.test(shortcode)||!["BusinessPayment","SalaryPayment","PromotionPayment"].includes(command)) return reply({success:false,error:"B2C production secrets are incomplete"},503,origin);
     const {data:refund,error:refundError}=await admin.from("marketplace_b2c_refunds").select("*").eq("id",refundId).maybeSingle();
     if(refundError||!refund) return reply({success:false,error:"Refund request not found"},404,origin);
     if(refund.status!=="pending") return reply({success:false,error:"Refund is not pending; do not resubmit an existing B2C request",status:refund.status},409,origin);
