@@ -448,8 +448,6 @@
       <div class="admin-nav-title">Overview</div>
       <nav class="admin-nav">
         <button type="button" class="active" data-admin-section="dashboard"><span class="admin-nav-icon" aria-hidden="true">▦</span>Dashboard</button>
-        <button type="button" data-admin-section="rides"><span class="admin-nav-icon" aria-hidden="true">🚗</span>MEI Rides</button>
-        <button type="button" data-admin-section="delivery"><span class="admin-nav-icon" aria-hidden="true">📦</span>MEI Delivery</button>
         <button type="button" data-admin-section="towing"><span class="admin-nav-icon" aria-hidden="true">🚙</span>MEI Towing</button>
         <button type="button" data-admin-section="roadside"><span class="admin-nav-icon" aria-hidden="true">🛠️</span>Roadside Assistance</button>
         <button type="button" data-admin-section="accident"><span class="admin-nav-icon" aria-hidden="true">🚧</span>Accident Scene</button>
@@ -467,7 +465,6 @@
         <button type="button" data-admin-section="providers"><span class="admin-nav-icon" aria-hidden="true">🤝</span>Providers</button>
         <button type="button" data-admin-section="services"><span class="admin-nav-icon" aria-hidden="true">💲</span>Services &amp; prices</button>
         <button type="button" data-admin-section="catalogue"><span class="admin-nav-icon" aria-hidden="true">▤</span>Service catalogue</button>
-        <button type="button" data-admin-section="drivers"><span class="admin-nav-icon" aria-hidden="true">👤</span>Drivers</button>
         <button type="button" data-admin-section="apps"><span class="admin-nav-icon" aria-hidden="true">📋</span>Applications</button>
         <button type="button" data-admin-section="users"><span class="admin-nav-icon" aria-hidden="true">◉</span>Users</button>
         <button type="button" data-admin-section="payments"><span class="admin-nav-icon" aria-hidden="true">▣</span>Payments</button>
@@ -593,16 +590,6 @@
               </div>
               <div class="panel-body">
                 <div class="quick-grid">
-                  <button type="button" class="quick-action" data-admin-section="rides">
-                    <div class="quick-action-icon" aria-hidden="true">🚗</div>
-                    <strong>MEI Rides</strong>
-                    <span>View and assign rides</span>
-                  </button>
-                  <button type="button" class="quick-action" data-admin-section="drivers">
-                    <div class="quick-action-icon" aria-hidden="true">👤</div>
-                    <strong>Drivers</strong>
-                    <span>Add or manage drivers</span>
-                  </button>
                   <button type="button" class="quick-action" data-admin-section="apps">
                     <div class="quick-action-icon" aria-hidden="true">📋</div>
                     <strong>Applications</strong>
@@ -628,9 +615,7 @@
           <div class="panel-body" style="padding:20px;">
 
             <div class="tabs" role="tablist" aria-label="Admin sections">
-              <button type="button" class="tab" role="tab" id="tab-rides" data-tab="rides" aria-selected="true">Rides<span class="count" id="count-rides">0</span></button>
-              <button type="button" class="tab" role="tab" id="tab-drivers" data-tab="drivers" aria-selected="false">Drivers<span class="count" id="count-drivers">0</span></button>
-              <button type="button" class="tab" role="tab" id="tab-apps" data-tab="apps" aria-selected="false">Applications<span class="count" id="count-apps">0</span></button>
+              <button type="button" class="tab" role="tab" id="tab-apps" data-tab="apps" aria-selected="true">Applications<span class="count" id="count-apps">0</span></button>
             </div>
 
             <div class="toolbar">
@@ -725,8 +710,8 @@
     };
 
     var state = {
-      user: null, tab: "rides", section: "dashboard",
-      filter: { rides: "open", drivers: "all", apps: "new" },
+      user: null, tab: "apps", section: "dashboard",
+      filter: { apps: "new" },
       rides: [], drivers: [], apps: []
     };
     var pollTimer = null, reloadTimer = null, channel = null, toastTimer = null;
@@ -774,7 +759,7 @@
     function showSection(name) {
       state.section = name;
       $("#viewDashboard").hidden = name !== "dashboard";
-      $("#viewData").hidden = !(name === "rides" || name === "drivers" || name === "apps");
+      $("#viewData").hidden = name !== "apps";
       $("#viewSection").hidden = !(name === "users" || name === "payments" || name === "activity" || name === "settings" ||
         name === "delivery" || name === "towing" || name === "roadside" || name === "auto" ||
         name === "marketplace" || name === "home" || name === "learn" ||
@@ -787,7 +772,8 @@
         if (sec) btn.classList.toggle("active", sec === name);
       });
 
-      if (name === "rides" || name === "drivers" || name === "apps") {
+      if (name === "rides" || name === "drivers" || name === "delivery") name = "dashboard";
+      if (name === "apps") {
         setTab(name);
         $("#dataTitle").textContent = name === "rides" ? "MEI Rides" : name === "drivers" ? "Drivers" : "Partner applications";
       } else if (name !== "dashboard") {
@@ -903,18 +889,11 @@
     async function loadAll() {
       if (!state.user) return;
       try {
-        var results = await Promise.all([
-          supabase.from("ride_requests").select("*").order("created_at", { ascending: false }).limit(200),
-          supabase.from("drivers").select("id, name, vehicle_description, plate, active, created_at").order("name", { ascending: true }),
-          supabase.from("partner_applications").select("*").order("created_at", { ascending: false }).limit(200)
-        ]);
-        if (results[0].error) throw results[0].error;
-        if (results[1].error) throw results[1].error;
-        if (results[2].error) throw results[2].error;
-
-        state.rides = results[0].data || [];
-        state.drivers = results[1].data || [];
-        state.apps = results[2].data || [];
+        var result = await supabase.from("partner_applications").select("*").order("created_at", { ascending: false }).limit(200);
+        if (result.error) throw result.error;
+        state.rides = [];
+        state.drivers = [];
+        state.apps = result.data || [];
         $("#updated").textContent = "Updated " + timeFormat.format(new Date()) + " ";
         render();
         updateStats();
@@ -1084,7 +1063,6 @@
       stopLive();
       try {
         channel = supabase.channel("admin-feed")
-          .on("postgres_changes", { event: "*", schema: "public", table: "ride_requests" }, scheduleReload)
           .on("postgres_changes", { event: "*", schema: "public", table: "partner_applications" }, scheduleReload)
           .subscribe();
       } catch (e) {
