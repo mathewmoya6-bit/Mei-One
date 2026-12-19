@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 const URL=Deno.env.get("SUPABASE_URL")??"";
 const KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
+const CALLBACK_TOKEN=Deno.env.get("MPESA_B2C_CALLBACK_TOKEN")??"";
+function tokenMatches(req:Request){const supplied=new URL(req.url).searchParams.get("token")??"";if(!CALLBACK_TOKEN||supplied.length!==CALLBACK_TOKEN.length)return false;let diff=0;for(let i=0;i<supplied.length;i++)diff|=supplied.charCodeAt(i)^CALLBACK_TOKEN.charCodeAt(i);return diff===0;}
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 function findParam(items:unknown,name:string):unknown {
  if(!Array.isArray(items)) return undefined;
@@ -9,6 +11,7 @@ function findParam(items:unknown,name:string):unknown {
 }
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST") return json({ResultCode:1,ResultDesc:"Method not allowed"},405);
+ if(!tokenMatches(req)) return json({ResultCode:1,ResultDesc:"Unauthorized callback"},401);
  if(!URL||!KEY) return json({ResultCode:1,ResultDesc:"Callback unavailable"},503);
  let payload:Record<string,unknown>;
  try { const raw=await req.text(); if(raw.length>30000) return json({ResultCode:1,ResultDesc:"Payload too large"},413); const p=JSON.parse(raw); if(!p||typeof p!=="object"||Array.isArray(p)) throw new Error(); payload=p; }
