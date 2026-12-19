@@ -1799,6 +1799,41 @@
             ].join(" ").toLowerCase().includes(query);
           });
 
+          var meiOneStore = shops.find(function (shop) {
+            return shop.id === "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6";
+          });
+
+          if (meiOneStore && meiOneStore.status === "approved") {
+            var supplierPricingPanel = h("article", "item");
+            supplierPricingPanel.appendChild(
+              h("div", "title", "MEI One Store — supplier fulfilment pricing")
+            );
+            supplierPricingPanel.appendChild(
+              h("div", "meta", "Apply the 10% retail markup to active products with a supplier reference price. Supplier fulfilment is enabled; delivery is handled by the supplier and no MEI delivery fee is added. Products without a supplier price remain unavailable.")
+            );
+            supplierPricingPanel.appendChild(
+              btn("Apply 10% markup and enable ordinary checkout", "", function (button) {
+                if (!window.confirm(
+                  "Apply a 10% markup to every active MEI One Store product with a supplier reference price, enable supplier fulfilment/backorders, and leave unpriced products unavailable?"
+                )) return;
+
+                call(
+                  "admin_apply_supplier_markup",
+                  {
+                    p_shop_id: meiOneStore.id,
+                    p_markup_percent: 10
+                  },
+                  "10% supplier markup applied. Supplier delivery remains the supplier's responsibility.",
+                  function () {
+                    renderMarketplace(body);
+                  },
+                  button
+                );
+              })
+            );
+            content.appendChild(supplierPricingPanel);
+          }
+
           productRows.forEach(function (product) {
             var shop = shops.find(function (item) {
               return item.id === product.shop_id;
