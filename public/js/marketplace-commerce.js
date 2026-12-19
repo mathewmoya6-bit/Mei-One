@@ -867,9 +867,9 @@
     const notice = $("checkoutNotice");
 
     if (notice) {
-      notice.className = "notice error";
+      notice.className = "notice";
       notice.textContent =
-        "Online order placement is not enabled yet. The secure checkout database function and payment gateway must be configured before orders can be submitted.";
+        "Enter your delivery details and M-Pesa number to place your order securely.";
     }
 
     renderCart();
