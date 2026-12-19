@@ -441,7 +441,7 @@
 
     <div class="card-header">
       <h2>Create your account</h2>
-      <p>Join MEI One to request rides and other services.</p>
+      <p>Join MEI One to access services, shop and connect with businesses.</p>
     </div>
 
     <div id="message" class="message" role="alert" aria-live="polite"></div>
@@ -451,9 +451,7 @@
       <span class="roles-label">I want to</span>
       <div class="roles" role="radiogroup" aria-label="Account type">
         <label class="role"><input type="radio" name="role" value="customer" checked>
-          <span><strong>Use MEI One</strong><small>Request rides and other services as a customer.</small></span></label>
-        <label class="role"><input type="radio" name="role" value="driver">
-          <span><strong>Drive with MEI</strong><small>Apply to become a driver. We review every application.</small></span></label>
+          <span><strong>Use MEI One</strong><small>Shop, request available services and manage your account.</small></span></label>
         <label class="role"><input type="radio" name="role" value="partner">
           <span><strong>Offer a service</strong><small>Towing, roadside, garage, marketplace or home services.</small></span></label>
       </div>
@@ -518,7 +516,7 @@
   var params = new URLSearchParams(window.location.search);
   var service = params.get("service");
   var requestedRole = params.get("role");
-  if (["customer", "driver", "partner"].includes(requestedRole)) {
+  if (["customer", "partner"].includes(requestedRole)) {
     var requestedRoleInput = form.querySelector('input[name="role"][value="' + requestedRole + '"]');
     if (requestedRoleInput) requestedRoleInput.checked = true;
   }
@@ -527,9 +525,8 @@
 
   function show(text, type) { message.textContent = text; message.className = "message show " + (type || "error"); }
 
-  // Keep the ride intent when the person came from Rides.
-  var suffix = service ? "?service=" + encodeURIComponent(service) : "";
-  var customerHome = service === "rides" || service === "ride" ? "customer-dashboard.html?service=rides" : "customer-dashboard.html";
+  var suffix = "";
+  var customerHome = "customer-dashboard.html";
 
   function chosenRole() {
     var r = form.querySelector('input[name="role"]:checked');
@@ -538,7 +535,6 @@
   // Where each role goes next. Driver/partner roles are NOT granted here:
   // they apply, and an admin approves.
   function nextPage(role) {
-    if (role === "driver") return "partner-apply.html?type=driver";
     if (role === "partner") return "partner-apply.html";
     return customerHome;
   }
