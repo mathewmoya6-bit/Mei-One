@@ -281,26 +281,57 @@
       let orderId = pending && pending.orderId;
 
       // Reuse an existing unpaid order after a page refresh or a declined STK.
+      // If the saved browser reference is stale, verify ownership through the
+      // signed-in customer's Supabase session before creating a replacement.
       if (orderId) {
-        const current = await getPaymentStatus(orderId, session.access_token);
-        const payment = current && current.payment ? current.payment : {};
-        if (String(payment.status || "").toLowerCase() === "paid") {
-          await markPaid(orderId, current);
-          return;
+        let current = null;
+        try {
+          current = await getPaymentStatus(orderId, session.access_token);
+        } catch (statusError) {
+          if (statusError.status !== 404) throw statusError;
+
+          const owned = await supabase
+            .from("marketplace_orders")
+            .select("id,order_number,customer_user_id")
+            .eq("id", orderId)
+            .eq("customer_user_id", session.user.id)
+            .maybeSingle();
+
+          if (owned.error) {
+            throw new Error("We could not verify the saved order. Please refresh My Orders or contact support; no replacement order was created.");
+          }
+          if (owned.data) {
+            throw new Error("Your order exists, but the payment service cannot find it. Please contact MEI One support; no duplicate order was created.");
+          }
+
+          // The pending browser reference is stale or belongs to a different
+          // signed-in account. No matching order exists for this customer.
+          clearPending();
+          pending = null;
+          orderId = null;
         }
-        if (payment.reconciliation_required) {
-          setMessage(el.status, payment.message || "Payment requires verification. Do not pay again.", "warning");
-          return;
+
+        if (orderId && current) {
+          const payment = current && current.payment ? current.payment : {};
+          if (String(payment.status || "").toLowerCase() === "paid") {
+            await markPaid(orderId, current);
+            return;
+          }
+          if (payment.reconciliation_required) {
+            setMessage(el.status, payment.message || "Payment requires verification. Do not pay again.", "warning");
+            return;
+          }
+          if (String(payment.status || "").toLowerCase() === "processing" ||
+              (String(payment.status || "").toLowerCase() === "pending" && payment.can_retry === false)) {
+            setMessage(el.status, "An M-Pesa request is already active. Checking its result; no duplicate prompt will be sent.", "pending");
+            await pollStatus(orderId, session.access_token);
+            return;
+          }
         }
-        if (String(payment.status || "").toLowerCase() === "processing" ||
-            (String(payment.status || "").toLowerCase() === "pending" && payment.can_retry === false)) {
-          setMessage(el.status, "An M-Pesa request is already active. Checking its result; no duplicate prompt will be sent.", "pending");
-          await pollStatus(orderId, session.access_token);
-          return;
-        }
-      } else {
+      }
+
+      if (!orderId) {
         const items = readCart();
-        const shopIds = new Set();
         // Product-to-shop ownership is enforced by the database RPC. The
         // database currently supports one seller per order.
         const order = await createOrder(items, {
