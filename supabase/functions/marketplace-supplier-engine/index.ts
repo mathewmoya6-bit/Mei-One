@@ -299,23 +299,27 @@ Deno.serve(async (req: Request) => {
         business_email: email, contact_phone: phone, website_url: website, catalogue_feed_url: feedUrl,
         business_registration_ref: registration, product_categories: categories,
         estimated_sku_count: skuEstimate, notes,
-      }).select("id,supplier_kind,business_name,country_code,currency_code,integration_type,application_status,created_at").single();
+        application_status: "awaiting_payment",
+        setup_fee_amount: 2500,
+        setup_fee_currency: "KES",
+        setup_payment_status: "awaiting_payment",
+      }).select("id,supplier_kind,business_name,country_code,currency_code,integration_type,application_status,setup_fee_amount,setup_fee_currency,setup_payment_status,created_at").single();
       if (error) throw error;
-      const stkUrl = SUPABASE_URL + "/functions/v1/supplier-setup-mpesa-stkpush";
-      const stkResponse = await fetch(stkUrl, {
+      const stkResponse = await fetch("https://mei-one-backend.onrender.com/api/suppliers/setup-payment", {
         method: "POST",
-        headers: { "Authorization": "Bearer " + token, "apikey": ANON_KEY, "Content-Type": "application/json" },
+        headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ application_id: data.id, phone_number: phone }),
         signal: AbortSignal.timeout(25000),
       });
       const stkPayload = await stkResponse.json().catch(() => ({}));
       if (!stkResponse.ok || stkPayload.success !== true) {
-        console.error("Supplier application saved but setup STK was not confirmed as sent", data.id, safeText(stkPayload.error, 300));
+        const paymentError = safeText(stkPayload.detail ?? stkPayload.error, 300);
+        console.error("Supplier application saved but Python backend setup STK was not confirmed as sent", data.id, paymentError);
         return reply({ success: false, application: data, application_id: data.id, payment_required: true,
-          error: safeText(stkPayload.error, 300) ?? "Application saved, but M-Pesa setup payment could not be started.", retry_required: true }, 502);
+          error: paymentError ?? "Application saved, but M-Pesa setup payment could not be started.", retry_required: true }, 502);
       }
       return reply({ success: true, application: data, application_id: data.id, payment: stkPayload,
-        message: "Supplier application received. M-Pesa STK prompt sent; automatic approval follows verified successful payment." }, 201);
+        message: "Supplier application received. Python backend sent the M-Pesa STK prompt; automatic approval follows verified successful payment." }, 201);
     }
 
     if (action === "retry_supplier_payment") {
@@ -346,20 +350,21 @@ Deno.serve(async (req: Request) => {
       if (!/^(?:254[17]\d{8}|0[17]\d{8}|[17]\d{8})$/.test(normalizedPhone)) {
       }
       console.log("Supplier payment retry accepted", { application_id: app.id, phone_suffix: phone.replace(/\\D/g, "").slice(-3) });
-      const stkResponse = await fetch(SUPABASE_URL + "/functions/v1/supplier-setup-mpesa-stkpush", {
+      const stkResponse = await fetch("https://mei-one-backend.onrender.com/api/suppliers/setup-payment", {
         method: "POST",
-        headers: { "Authorization": "Bearer " + token, "apikey": ANON_KEY, "Content-Type": "application/json" },
+        headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ application_id: app.id, phone_number: normalizedPhone }),
         signal: AbortSignal.timeout(25000),
       });
       const stkPayload = await stkResponse.json().catch(() => ({}));
       if (!stkResponse.ok || stkPayload.success !== true) {
-        console.error("Supplier payment retry STK failed", { application_id: app.id, status: stkResponse.status, error: safeText(stkPayload.error, 300) });
+        const paymentError = safeText(stkPayload.detail ?? stkPayload.error, 300);
+        console.error("Supplier payment retry via Python backend failed", { application_id: app.id, status: stkResponse.status, error: paymentError });
         return reply({ success: false, application_id: app.id, retry_required: true,
-          error: safeText(stkPayload.error, 300) ?? "Supplier setup payment could not be started." }, 502);
+          error: paymentError ?? "Supplier setup payment could not be started." }, 502);
       }
       return reply({ success: true, application_id: app.id, payment: stkPayload,
-        message: "Supplier setup M-Pesa prompt sent. Automatic approval follows verified payment." });
+        message: "Supplier setup M-Pesa prompt sent by the Python backend. Automatic approval follows verified payment." });
     }
 
     if (internalCron && action !== "run_due" && action !== "health") {
