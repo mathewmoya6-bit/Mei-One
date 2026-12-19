@@ -46,6 +46,7 @@ const KEYS = [
 
 const sKey = (c) => {
   c = String(c || "").toLowerCase();
+  if (c === "service_provider") return "service_provider";
   for (const [k, r] of KEYS) if (r.test(c)) return k;
   return "";
 };
