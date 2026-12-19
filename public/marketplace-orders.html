@@ -246,13 +246,12 @@
 
     </section>
 
-    <!-- Notifications -->
+    <!-- Visible before JavaScript starts; avoids silent static zero counters. -->
     <div
       id="ordersNotice"
       role="status"
       aria-live="polite"
-      hidden
-    ></div>
+    >Connecting to your MEI One account…</div>
 
     <!-- Loading -->
     <div
@@ -297,7 +296,20 @@
   </footer>
 
   <!-- Marketplace order history logic -->
-  <script src="js/marketplace-orders.js?v=202612191900"></script>
+  <script>
+    window.addEventListener("error", function () {
+      var notice = document.getElementById("ordersNotice");
+      if (notice) {
+        notice.hidden = false;
+        notice.textContent = "The order-history page script encountered an error. Refresh the page; if it continues, contact MEI One support.";
+        notice.dataset.type = "error";
+      }
+    });
+  </script>
+  <script
+    src="js/marketplace-orders.js?v=202612192000"
+    onerror="var n=document.getElementById('ordersNotice');if(n){n.hidden=false;n.textContent='Order-history script could not be downloaded. Check your connection and refresh.';n.dataset.type='error';}"
+  ></script>
 
 </body>
 </html>
