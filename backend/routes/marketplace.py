@@ -156,6 +156,7 @@ async def stk_push(body: OrderPaymentRequest, user: dict = Depends(current_user)
             if definite_rejection or not submitted:
                 client.table("payments").update({
                     "payment_status": "failed",
+                    "external_reference": None,
                     "updated_at": datetime.now(timezone.utc).isoformat()
                 }).eq("id", payment["id"]).eq("external_reference", "STK_INIT:" + payment["id"]).execute()
                 if definite_rejection:
@@ -187,7 +188,7 @@ async def payment_status(body: PaymentStatusRequest, user: dict = Depends(curren
         reconcile = mismatch or (status == "paid" and (checkout_status != "paid" or not paid_orders))
         public_status = "unknown" if reconcile else ("paid" if status == "paid" and checkout_status == "paid" and paid_orders else status)
         active = public_status in {"pending", "processing"} and bool(payment.get("stk_attempted_at")) and bool(payment.get("external_reference"))
-        can_retry = not reconcile and checkout_status != "paid" and status in {"pending", "failed", "cancelled"} and not active and (not payment.get("external_reference") or str(payment.get("external_reference")).startswith("STK_INIT:") is False and status in {"failed", "cancelled"})
+        can_retry = not reconcile and checkout_status != "paid" and not active and (status in {"failed", "cancelled"} or (status == "pending" and not payment.get("stk_attempted_at") and not payment.get("external_reference")))
         message = (
             "Payment requires verification. Contact MEI One support and do not pay again." if reconcile
             else "Payment confirmed." if public_status == "paid"
