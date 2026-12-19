@@ -1,9 +1,6 @@
 
 -- A unified provider account needs a matching location/availability row for the
 -- provider dashboard. Keep that row synchronised without exposing a public insert.
-create unique index if not exists provider_profiles_user_id_uidx
-  on public.provider_profiles(user_id);
-
 create or replace function public.sync_provider_location_profile()
 returns trigger
 language plpgsql
