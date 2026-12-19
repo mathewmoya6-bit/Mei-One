@@ -190,12 +190,12 @@
   }
 
   async function getPaymentStatus(orderId, token) {
-    return apiPost("/api/marketplace/payment-status", { order_id: orderId }, token);
+    return apiPost("/api/marketplace/payment-status", { checkout_id: orderId }, token);
   }
 
   async function startStk(orderId, phone, token) {
     return apiPost("/api/marketplace/stk-push", {
-      order_id: orderId,
+      checkout_id: orderId,
       phone_number: phone
     }, token);
   }
@@ -278,7 +278,7 @@
       if (notes.length > 1000) throw new Error("Order notes cannot exceed 1,000 characters.");
 
       let pending = readPending();
-      let orderId = pending && pending.orderId;
+      let orderId = pending && (pending.checkoutId || pending.orderId);
 
       // Reuse an existing unpaid order after a page refresh or a declined STK.
       // If the saved browser reference is stale, verify ownership through the
@@ -340,7 +340,7 @@
           notes
         });
         orderId = order.id;
-        pending = { orderId, orderNumber: order.order_number, createdAt: new Date().toISOString() };
+        pending = { checkoutId: orderId, orderId, orderNumber: order.order_number, createdAt: new Date().toISOString() };
         savePending(pending);
       }
 
