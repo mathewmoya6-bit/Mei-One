@@ -109,9 +109,13 @@
   const fQ=$("fQ"),fLocation=$("fLocation"),fCategory=$("fCategory"),results=$("results"),count=$("resultCount"),moreBtn=$("moreBtn"),clearBtn=$("clearBtn"),chips=$("filterChips");
   function el(tag,attrs={},value){const n=document.createElement(tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(value!==undefined&&value!==null)n.textContent=String(value);return n;}
   function norm(v){return String(v??"").toLowerCase().trim().replace(/[_-]+/g," ").replace(/\s+/g," ");}
+  const HOME_SERVICE_CODES=new Set(["plumbing","electrical","cleaning","laundry","carpentry","painting","masonry","roofing","appliance_repair","hvac","solar","pest_control","gardening","home_security","glass_aluminium","water_services","handyman","waste_management","home_nursing","elderly_care","maternal_care","physiotherapy","childcare","cooking","housekeeping","pet_care","pool_maintenance","interior_design","upholstery"]);
+  const HOME_SERVICE_GROUPS=new Set(["Domestic & Everyday Services","Health, Care & Family","Home, Repairs & Installations","Outdoor, Animal & Farm Care"]);
   function categoryFor(p){
     const raw=norm(p.category||p.partner_type||p.service_type||p.type||"");
     const services=Array.isArray(p.service_names)?p.service_names:(Array.isArray(p.services)?p.services:[p.services||""]);
+    const codes=Array.isArray(p.service_codes)?p.service_codes:(p.service_code?[String(p.service_code)]:[]);
+    if(codes.some(code=>HOME_SERVICE_CODES.has(String(code).toLowerCase())))return "home";
     const hay=[raw,...services].map(norm).join(" ");
     for(const c of CATEGORIES){if(c[0]===raw||norm(c[1])===raw||c[2].some(k=>hay.includes(norm(k))))return c[0];}
     return raw||"other";
@@ -156,7 +160,8 @@
     const rows=await response.json();return Array.isArray(rows)?rows.map(normalise):[];
   }
   function matches(p){
-    if(state.category&&p.category!==state.category&&!(p.serviceCodes||[]).includes(state.category))return false;
+    if(state.category==="home"&&!((p.serviceCodes||[]).some(code=>HOME_SERVICE_CODES.has(String(code).toLowerCase()))))return false;
+    if(state.category&&state.category!=="home"&&p.category!==state.category&&!(p.serviceCodes||[]).includes(state.category))return false;
     if(state.location&&norm(p.location)!==norm(state.location))return false;
     if(state.q){const hay=[p.name,p.description,p.location,labels[p.category]||p.category,...(p.serviceCodes||[]),...p.services].map(norm).join(" ");return norm(state.q).split(" ").filter(Boolean).every(w=>hay.includes(w));}
     return true;
@@ -209,7 +214,8 @@
   function renderPlaceholders(){
     const q=norm(state.q);
     const categories=state.catalogue.filter(item=>{
-      if(state.category&&item.subservice_code!==state.category)return false;
+      if(state.category==="home"&&!HOME_SERVICE_GROUPS.has(item.category_group))return false;
+      if(state.category&&state.category!=="home"&&item.subservice_code!==state.category)return false;
       if(q&&!norm([item.subservice_name,item.description,item.category_group,item.subservice_code].join(" ")).includes(q))return false;
       return true;
     });
