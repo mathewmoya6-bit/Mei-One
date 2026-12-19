@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071a2f">
+<title>KES 1 Checkout Test | MEI One Admin</title>
+<style>
+:root{color-scheme:dark;--navy:#071a2f;--panel:#102640;--green:#00d68f;--text:#edf4fb;--muted:#9bb0c5;--border:rgba(255,255,255,.13);--amber:#ffc766;--red:#ff8585}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--navy);color:var(--text);font:15px Inter,Arial,sans-serif}
+header{padding:20px clamp(16px,4vw,48px);border-bottom:1px solid var(--border);font-weight:800}header span{color:var(--green)}
+main{width:min(760px,calc(100% - 32px));margin:38px auto 64px}h1{font-size:clamp(26px,4vw,36px);margin:0 0 10px}.muted{color:var(--muted);line-height:1.65}
+.panel{margin-top:22px;padding:clamp(18px,3vw,28px);border:1px solid var(--border);border-radius:16px;background:var(--panel)}
+.warning{padding:15px;border:1px solid rgba(255,199,102,.35);border-radius:10px;background:rgba(255,199,102,.07);color:#ffe0a5;line-height:1.65;font-size:13px}
+label{display:block;margin:18px 0 8px;font-size:13px;color:var(--muted);font-weight:700}
+input{width:100%;min-height:48px;padding:12px;border:1px solid var(--border);border-radius:9px;background:#0b2038;color:var(--text);font:inherit}
+.check{display:flex;gap:10px;align-items:flex-start;margin:18px 0;color:var(--text);font-size:13px;line-height:1.55}.check input{width:18px;min-height:18px;margin:0;flex:0 0 auto}
+button{width:100%;min-height:48px;border:0;border-radius:9px;background:var(--green);color:#032319;font-weight:800;font-size:15px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
+.message{display:none;margin-top:16px;padding:14px;border-radius:9px;background:rgba(0,214,143,.08);border:1px solid rgba(0,214,143,.3);line-height:1.6;overflow-wrap:anywhere}.message.show{display:block}.message.error{background:rgba(255,133,133,.08);border-color:rgba(255,133,133,.35);color:#ffc0c0}
+a{color:var(--green)}.meta{font-size:12px;color:var(--muted);margin-top:12px}
+</style>
+</head>
+<body>
+<header>MEI <span>ONE</span> / ADMIN</header>
+<main>
+<h1>Temporary KES 1 checkout test</h1>
+<p class="muted">Verify the live Python backend → Safaricom STK → callback → paid order → My Orders flow without changing any product prices.</p>
+<section class="panel">
+<div class="warning"><strong>Important:</strong> This sends a real KES 1 M-Pesa request to the phone number entered below. It creates a clearly labelled test order with no goods and no delivery. Only an active SUPER_ADMIN can run it. Do not fulfil this test order.</div>
+<label for="phone">M-Pesa phone number</label>
+<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XXXXXXXX" maxlength="16">
+<label class="check"><input id="confirm" type="checkbox"><span>I authorise one KES 1 test STK prompt. I understand this is a real charge and the test order is not for fulfilment.</span></label>
+<button id="send" type="button" disabled>Send KES 1 test prompt</button>
+<div id="message" class="message" role="status" aria-live="polite"></div>
+<div class="meta" id="session">Checking administrator session…</div>
+</section>
+<section class="panel">
+<strong>After payment</strong>
+<p class="muted">The Safaricom callback must confirm the payment before the test order changes to Paid. Then check <a href="/marketplace-orders.html">My Orders</a>. If the callback is delayed or cancelled, do not send another prompt; check the order status first.</p>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/config.js"></script>
+<script>
+(() => {
+"use strict";
+const API="https://mei-one-backend.onrender.com";
+const client=window.MEI_SUPABASE||window.supabaseClient||null;
+const phone=document.getElementById("phone"), confirmBox=document.getElementById("confirm");
+const send=document.getElementById("send"), message=document.getElementById("message"), sessionText=document.getElementById("session");
+let session=null,busy=false;
+function show(text,error){message.textContent=text;message.className="message show"+(error?" error":"");}
+function update(){send.disabled=!session||!phone.value.trim()||!confirmBox.checked||busy;}
+async function init(){
+ if(!client){sessionText.textContent="Supabase client unavailable. Reload the page.";return;}
+ try{
+  const {data,error}=await client.auth.getSession();if(error)throw error;
+  session=data?.session||null;
+  sessionText.textContent=session?"Signed in as "+(session.user.email||"MEI One user")+". Server will verify SUPER_ADMIN permission.":"Please sign in to the MEI One administrator portal, then reload this page.";
+ }catch(e){session=null;sessionText.textContent=e.message||"Could not verify your session.";}
+ update();
+}
+phone.addEventListener("input",update);confirmBox.addEventListener("change",update);
+client?.auth?.onAuthStateChange((_event,next)=>{session=next||null;update();});
+send.addEventListener("click",async()=>{
+ if(busy||!session)return;
+ busy=true;update();send.textContent="Sending request…";message.className="message";
+ try{
+  const response=await fetch(API+"/api/marketplace/test-checkout",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({phone_number:phone.value.trim()})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||data.message||"The test request failed.");
+  show("STK request accepted for KES 1. Check your phone. Test order: "+(data.order_number||"created")+". Do not retry. After entering your M-Pesa PIN, open My Orders and wait for callback confirmation.");
+  send.textContent="Test prompt requested";
+ }catch(e){show(e.message||"Unable to send the test request.",true);send.textContent="Send KES 1 test prompt";busy=false;update();}
+});
+init();
+})();
+</script>
+</body>
+</html>
