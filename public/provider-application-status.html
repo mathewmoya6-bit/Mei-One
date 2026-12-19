@@ -130,7 +130,7 @@ function render(){
   }
   root.appendChild(feeCard);
  }
- const canUpload=["new","docs_requested"].includes(app.status);
+ const canUpload=["new","docs_requested"].includes(app.status)||docs.some(d=>d.review_status==="rejected");
  if(canUpload){
   const uploadCard=el("div","card");uploadCard.append(el("h3","","Upload or replace requested evidence"),el("p","note","PDF, JPG or PNG only. Maximum 10 MB per file. Documents are private and visible only to you and authorised reviewers."));
   const form=el("form");form.id="evidenceForm";
