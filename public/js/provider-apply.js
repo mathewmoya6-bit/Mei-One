@@ -196,7 +196,7 @@
     busy = value;
     submitBtn.disabled = value;
     submitBtn.classList.toggle("loading",value);
-    submitText.textContent = value ? "Submitting and requesting M-Pesa payment…" : "Submit Application";
+    submitText.textContent = value ? "Submitting application and evidence…" : "Submit Application";
   }
 
   function experienceYears(value) {
@@ -316,46 +316,15 @@
 
       await uploadEvidence(user,applicationId);
 
-      // Start the selected one-off setup payment immediately after the
-      // application and its required private evidence have been saved.
-      let paymentData = null;
-      let paymentError = null;
-      try {
-        const { data: sessionData, error: sessionError } = await sb.auth.getSession();
-        if (sessionError || !sessionData?.session?.access_token) {
-          throw new Error("Your sign-in session expired. Reopen the application status page to retry payment.");
-        }
-        const response = await fetch("https://mei-one-backend.onrender.com/api/providers/setup-payment", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + sessionData.session.access_token
-          },
-          body: JSON.stringify({ application_id: applicationId, phone_number: phone })
-        });
-        paymentData = await response.json().catch(() => ({}));
-        if (!response.ok || paymentData.success !== true) {
-          throw new Error(paymentData.detail || paymentData.message || paymentData.error || "Could not initiate the provider setup payment.");
-        }
-      } catch (error) {
-        paymentError = error;
-      }
-      const paymentStarted = !paymentError && paymentData && paymentData.success === true;
-      const paymentMessage = paymentStarted
-        ? " Your M-Pesa prompt has been sent. Enter your PIN to complete the one-off setup payment."
-        : " Your application is saved, but the M-Pesa prompt could not be started. Open the application status page to retry the setup payment.";
+      // Payment is deliberately deferred until an administrator completes preliminary review.
+      const paymentMessage = " Your one-off setup payment will become available after preliminary review. Check your application status page for the M-Pesa payment prompt.";
 
-      form.hidden = true;
+form.hidden = true;
       document.querySelector(".steps").hidden = true;
       $("successPanel").classList.add("visible");
       $("successPanel").querySelector("p").textContent =
-        "Your application and private evidence have been received." + paymentMessage + " Your selected setup package is a one-off fee; no commission is deducted from completed service earnings. Final profile activation follows verified payment.";
-      if (paymentStarted) {
-        notify("Application submitted. M-Pesa STK push sent successfully.","success");
-      } else {
-        const reason = paymentError?.message || paymentData?.error || "Payment service unavailable.";
-        notify("Application saved. " + reason + " You can retry from the application status page.","error");
-      }
+        "Your application and private evidence have been received." + paymentMessage + " Your selected setup package is a one-off fee; no commission is deducted from completed service earnings. Final profile activation follows verified payment and required category checks.";
+      notify("Application submitted successfully. Your application is awaiting preliminary review; no payment prompt is sent until it is approved for setup payment.","success");
     } catch(error) {
       console.error("MEI One provider application:",error);
       const ref = applicationId ? " Application reference: " + applicationId + "." : "";
