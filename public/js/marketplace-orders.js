@@ -655,6 +655,7 @@
 
   async function initialise() {
     cacheElements();
+    showNotice("Connecting to your MEI One account…", "info");
 
     if (el.ordersYear) {
       el.ordersYear.textContent = String(new Date().getFullYear());
@@ -694,6 +695,7 @@
       }
 
       state.user = data.user;
+      showNotice(`Signed in. Loading orders for account ${data.user.id}…`, "info");
 
       if (el.refreshOrders) {
         el.refreshOrders.addEventListener("click", loadOrders);
