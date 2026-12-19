@@ -16,6 +16,7 @@ Required for the B2C initiation action:
 - `MPESA_B2C_INITIATOR_NAME`: production API operator username.
 - `MPESA_B2C_SECURITY_CREDENTIAL`: Base64-encrypted initiator credential generated with Safaricom's production certificate. Store only the encrypted value; do not store the plaintext initiator password.
 - `MPESA_B2C_COMMAND_ID=BusinessPayment` unless Safaricom specifies another approved command.
+- `MPESA_B2C_CALLBACK_TOKEN`: a randomly generated secret of at least 32 characters, used to authenticate Safaricom callbacks through an unguessable query token.
 - `MPESA_B2C_ENABLED=false`
 - `MPESA_B2C_ACCOUNT_CONFIRMED=false`
 
@@ -25,10 +26,10 @@ The two enablement flags must remain false until Safaricom's written confirmatio
 
 Register/configure these exact public HTTPS URLs in the Daraja B2C application if Safaricom requires callback registration:
 
-- ResultURL: `https://tsvejnzxrxrrecgquxbq.supabase.co/functions/v1/marketplace-b2c-refund-result`
-- QueueTimeOutURL: `https://tsvejnzxrxrrecgquxbq.supabase.co/functions/v1/marketplace-b2c-refund-timeout`
+- ResultURL: `https://tsvejnzxrxrrecgquxbq.supabase.co/functions/v1/marketplace-b2c-refund-result?token=<MPESA_B2C_CALLBACK_TOKEN>`
+- QueueTimeOutURL: `https://tsvejnzxrxrrecgquxbq.supabase.co/functions/v1/marketplace-b2c-refund-timeout?token=<MPESA_B2C_CALLBACK_TOKEN>`
 
-The callbacks accept Safaricom POST payloads without Supabase JWT, correlate only by the generated OriginatorConversationID, and are idempotent. A timeout is recorded as `timeout_unknown`; it does not mark the payment refunded and must be reconciled before any retry.
+The callbacks accept Safaricom POST payloads without Supabase JWT but require the high-entropy callback token in the URL. They then correlate by the generated OriginatorConversationID and are idempotent. A timeout is recorded as `timeout_unknown`; it does not mark the payment refunded and must be reconciled before any retry.
 
 ## Refund rules
 
