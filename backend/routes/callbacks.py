@@ -223,6 +223,127 @@ async def provider_callback(request: Request):
         print("Provider callback requires reconciliation:", str(exc))
         raise HTTPException(status_code=503, detail="Provider payment verification pending.")
 
+async def process_supplier_callback(payload: dict):
+    callback = payload["Body"]["stkCallback"]
+    checkout = clean(callback.get("CheckoutRequestID"))
+    merchant = clean(callback.get("MerchantRequestID"))
+    if not checkout or not merchant:
+        raise ValueError("Supplier callback references are incomplete.")
+
+    client = db()
+    rows = client.table("marketplace_supplier_setup_payments").select(
+        "id,application_id,applicant_user_id,amount,currency,payment_status,phone_number,merchant_request_id"
+    ).eq("checkout_request_id", checkout).limit(1).execute().data or []
+    if not rows:
+        client.table("marketplace_supplier_mpesa_callback_inbox").upsert({
+            "checkout_request_id": checkout,
+            "payload": payload,
+            "received_at": datetime.now(timezone.utc).isoformat(),
+            "last_error": "Waiting for supplier STK checkout reference to be linked to payment",
+        }, on_conflict="checkout_request_id").execute()
+        return {"acknowledged": True, "queued": True}
+
+    payment = rows[0]
+    if payment.get("merchant_request_id") != merchant:
+        raise ValueError("Supplier merchant request ID mismatch.")
+    if payment.get("payment_status") == "paid":
+        return {"acknowledged": True, "payment_status": "paid"}
+    if payment.get("payment_status") not in {"pending", "processing"}:
+        return {"acknowledged": True, "payment_status": payment.get("payment_status")}
+
+    verified = await stk_query(main_config(), checkout)
+    if clean(verified.get("CheckoutRequestID")) != checkout or str(verified.get("ResponseCode")) != "0":
+        raise ValueError("Safaricom has not confirmed the supplier checkout.")
+    if verified.get("MerchantRequestID") and clean(verified.get("MerchantRequestID")) != merchant:
+        raise ValueError("Safaricom supplier merchant request ID mismatch.")
+    try:
+        result_code = int(verified.get("ResultCode"))
+    except (TypeError, ValueError):
+        raise ValueError("Safaricom has not returned a final supplier payment result.")
+
+    now = datetime.now(timezone.utc).isoformat()
+    if result_code == 4999:
+        client.table("marketplace_supplier_setup_payments").update({
+            "payment_status": "processing",
+            "result_code": "4999",
+            "result_description": clean(verified.get("ResultDesc") or callback.get("ResultDesc"))[:500],
+            "callback_payload": payload,
+            "updated_at": now,
+        }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
+        client.table("marketplace_supplier_applications").update({
+            "application_status": "awaiting_payment",
+            "setup_payment_status": "pending",
+            "updated_at": now,
+        }).eq("id", payment["application_id"]).eq(
+            "applicant_user_id", payment["applicant_user_id"]
+        ).neq("setup_payment_status", "paid").execute()
+        raise ValueError("Safaricom supplier STK transaction is still processing; retain the payment lock.")
+
+    if result_code != 0:
+        client.table("marketplace_supplier_setup_payments").update({
+            "payment_status": "failed",
+            "result_code": str(result_code),
+            "result_description": clean(verified.get("ResultDesc") or callback.get("ResultDesc"))[:500],
+            "callback_payload": payload,
+            "updated_at": now,
+        }).eq("id", payment["id"]).in_("payment_status", ["pending", "processing"]).execute()
+        client.table("marketplace_supplier_applications").update({
+            "application_status": "failed_payment",
+            "setup_payment_status": "failed",
+            "updated_at": now,
+        }).eq("id", payment["application_id"]).eq(
+            "applicant_user_id", payment["applicant_user_id"]
+        ).neq("setup_payment_status", "paid").execute()
+        client.table("marketplace_supplier_mpesa_callback_inbox").update({
+            "processed_at": now,
+            "last_error": None,
+        }).eq("checkout_request_id", checkout).execute()
+        return {"acknowledged": True, "payment_status": "failed"}
+
+    items = callback.get("CallbackMetadata", {}).get("Item") if isinstance(callback.get("CallbackMetadata"), dict) else None
+    try:
+        amount = int(float(metadata(items, "Amount")))
+    except (TypeError, ValueError):
+        raise ValueError("Supplier callback amount is invalid.")
+    receipt = clean(metadata(items, "MpesaReceiptNumber")).upper()
+    payer = normalize_phone(metadata(items, "PhoneNumber"))
+    if amount != int(float(payment["amount"])) or payment.get("currency") != "KES":
+        raise ValueError("Supplier callback amount or currency mismatch.")
+    if not re.fullmatch(r"[A-Z0-9]{6,20}", receipt):
+        raise ValueError("Supplier M-Pesa receipt is invalid.")
+    if not payer or payer != normalize_phone(payment.get("phone_number")):
+        raise ValueError("Supplier callback payer does not match the registered M-Pesa phone.")
+
+    finalized = client.rpc("finalize_marketplace_supplier_setup_payment", {
+        "p_checkout_request_id": checkout,
+        "p_receipt": receipt,
+        "p_verified_amount": amount,
+        "p_merchant_request_id": merchant,
+    }).execute().data
+    if not isinstance(finalized, dict) or finalized.get("success") is not True:
+        raise RuntimeError("Atomic supplier setup payment finalization failed.")
+    client.table("marketplace_supplier_setup_payments").update({
+        "callback_payload": payload,
+        "updated_at": now,
+    }).eq("id", payment["id"]).execute()
+    client.table("marketplace_supplier_mpesa_callback_inbox").update({
+        "processed_at": now,
+        "last_error": None,
+    }).eq("checkout_request_id", checkout).execute()
+    return {"acknowledged": True, "payment_status": "paid"}
+
+
+@router.post("/supplier")
+async def supplier_callback(request: Request):
+    payload = await read_callback(request)
+    try:
+        await process_supplier_callback(payload)
+        return {"ResultCode": 0, "ResultDesc": "Acknowledged"}
+    except Exception as exc:
+        print("Supplier callback requires reconciliation:", str(exc))
+        raise HTTPException(status_code=503, detail="Supplier setup payment verification pending.")
+
+
 async def process_marketplace_callback(payload: dict):
     callback = payload["Body"]["stkCallback"]
     checkout = clean(callback.get("CheckoutRequestID"))
@@ -339,4 +460,4 @@ async def marketplace_callback(request: Request):
         raise HTTPException(status_code=503, detail="Marketplace payment verification pending.")
 @router.get("/status")
 async def callback_status():
-    return {"success": True, "service": "MEI One M-Pesa callbacks", "status": "ready", "callbacks": {"shop": "/api/callbacks/shop", "provider": "/api/callbacks/provider", "marketplace": "/api/callbacks/marketplace"}, "shopCallbackRuntime": "FastAPI direct"}
+    return {"success": True, "service": "MEI One M-Pesa callbacks", "status": "ready", "callbacks": {"shop": "/api/callbacks/shop", "provider": "/api/callbacks/provider", "supplier": "/api/callbacks/supplier", "marketplace": "/api/callbacks/marketplace"}, "shopCallbackRuntime": "FastAPI direct"}
