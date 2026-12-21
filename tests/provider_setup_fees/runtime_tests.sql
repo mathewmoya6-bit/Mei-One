@@ -102,14 +102,38 @@ BEGIN
   v_result := public.finalize_provider_setup_payment(
     'ws_CO_CI0000000001','CI12345678',100,'MRQ_CI0000000001'
   );
-  IF v_result->>'code' <> 'ALREADY_FINALIZED' THEN
-    RAISE EXCEPTION 'Duplicate callback was not idempotent: %',v_result;
+  IF v_result->>'code' <> 'ALREADY_APPROVED' THEN
+    RAISE EXCEPTION 'Duplicate callback did not remain idempotent after automatic approval: %',v_result;
   END IF;
+  IF (SELECT count(*) FROM public.partners WHERE user_id=v_user AND type='service_provider') <> 1
+     OR (SELECT count(*) FROM public.partner_subservices WHERE application_id=v_basic_app) <> 1 THEN
+    RAISE EXCEPTION 'Duplicate callback created duplicate provider or category records';
+  END IF;;
 
-  -- Final profile approval is allowed only after verified payment.
-  INSERT INTO public.partners(user_id,type,status)
-  VALUES (v_user,'service_provider','approved');
-  UPDATE public.partner_applications SET status='approved' WHERE id=v_basic_app;
+  -- A Safaricom-verified payment automatically approves the provider account
+  -- and provisions a provider profile. Service categories remain pending.
+  IF (SELECT status FROM public.partner_applications WHERE id=v_basic_app) <> 'approved'
+     OR (SELECT provider_setup_payment_status FROM public.partner_applications WHERE id=v_basic_app) <> 'paid' THEN
+    RAISE EXCEPTION 'Verified setup payment did not automatically approve the application';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.partners
+    WHERE user_id=v_user AND type='service_provider' AND status='approved' AND is_verified=false
+  ) THEN
+    RAISE EXCEPTION 'Automatic provider profile was not created in the approved, unverified state';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.provider_profiles
+    WHERE user_id=v_user AND is_active=true AND is_online=false AND service_codes='{}'::text[]
+  ) THEN
+    RAISE EXCEPTION 'Automatic provider location profile is missing or incorrectly activated';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.partner_subservices
+    WHERE application_id=v_basic_app AND status='pending'
+  ) THEN
+    RAISE EXCEPTION 'Requested service category was not held pending separate verification';
+  END IF;
 
   -- A different applicant cannot be activated without a paid setup ledger row.
   INSERT INTO auth.users(id) VALUES ('30000000-0000-4000-8000-000000000002');
