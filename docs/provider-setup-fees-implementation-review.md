@@ -9,7 +9,7 @@ This branch stages implementation code only. It has not been merged, deployed, o
 - 0% service commission. Admin service pricing no longer offers a commission editor; database triggers force service commission to zero.
 - Applicant selects package at submission. Server-side trigger snapshots the authoritative package amount.
 - Payment is requested only after an administrator's preliminary review.
-- Verified payment does not itself activate a provider. Final profile approval and per-category verification/approval remain separate.
+- A Safaricom-verified successful setup payment automatically approves and provisions the provider account. Each selected service category remains pending until its required evidence is reviewed and the category is separately approved.
 
 ## Changed files
 - `supabase/migrations/20261202080000_provider_setup_fees_zero_commission.sql`
@@ -112,3 +112,16 @@ Still not verified: execution against a full disposable Supabase schema, Deno li
 - The first Deno lint run (#35) exposed explicit `any` types in both payment handlers. These were replaced with guarded `unknown`/record types and a typed Supabase client reference.
 - The corrected lint has not yet been verified by a passing workflow run.
 - No provider secrets were configured or inspected, and no functions were deployed. Set dedicated provider secrets in Supabase before deployment; use sandbox credentials for sandbox tests. Keep marketplace secrets untouched.
+
+
+## Automatic provider approval after verified setup payment — 21 December 2026
+
+- Production migration `20261221124442_auto_approve_provider_after_verified_setup_payment` is applied.
+- `finalize_provider_setup_payment` now atomically finalizes the verified payment, creates or updates the applicant's `service_provider` partner profile, inserts selected `partner_subservices` as pending, and marks the application approved.
+- The function remains executable only by `service_role`; ordinary authenticated users cannot call the payment finaliser.
+- Duplicate successful callbacks are idempotent and confirm the same provider profile and category links without duplicating them.
+- An account that already has a different partner type is held for manual support review. A rejected or otherwise ineligible application is not automatically approved.
+- The provider profile is created with `is_verified=false` and offline. Requested service categories remain pending and are not added to dispatch service codes until separately approved.
+- The applicant-facing form now explains that verified payment automatically approves the provider account, while service-category verification remains separate. The admin console no longer offers a manual final-approval button.
+- Production database migration and function privilege checks passed. No live Safaricom payment was initiated as part of this change; the Daraja callback and automatic approval path still require a controlled end-to-end payment test before the payment flow can be certified.
+- Vercel deployment of the latest frontend commits is currently blocked by the Vercel API deployment quota (HTTP 402, `api-deployments-free-per-day`, retry after 24 hours). The GitHub commits are on `main`; the last confirmed production Vercel deployment predates these UI copy/admin-console updates.
