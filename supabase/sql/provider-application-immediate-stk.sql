@@ -108,3 +108,41 @@ with check (
       and a.status in ('new','docs_requested','awaiting_setup_payment')
   )
 );
+
+-- The insert trigger moves provider applications directly to
+-- awaiting_setup_payment, so applicant RLS must allow that trigger-produced
+-- state while still preventing applicants from inserting arbitrary approvals.
+drop policy if exists "partner_applications: signed-in applicant insert" on public.partner_applications;
+create policy "partner_applications: signed-in applicant insert"
+on public.partner_applications
+for insert
+to authenticated
+with check (
+  user_id = (select auth.uid())
+  and (
+    status = 'new'
+    or (partner_type = 'service_provider' and status = 'awaiting_setup_payment')
+  )
+);
+
+-- Applicants may attach their selected categories to the newly submitted
+-- application while it is awaiting its immediate STK payment.
+drop policy if exists "provider application categories insert own" on public.partner_application_subservices;
+create policy "provider application categories insert own"
+on public.partner_application_subservices
+for insert
+to authenticated
+with check (
+  exists (
+    select 1 from public.partner_applications a
+    where a.id = partner_application_subservices.application_id
+      and a.user_id = (select auth.uid())
+      and a.status in ('new','awaiting_setup_payment')
+  )
+  and exists (
+    select 1 from public.service_subservices ss
+    where ss.id = partner_application_subservices.subservice_id
+      and ss.provider_registration_enabled = true
+      and ss.is_active = true
+  )
+);
