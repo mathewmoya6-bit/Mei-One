@@ -343,8 +343,21 @@
       notify("Application submitted. M-Pesa STK Push sent — complete the payment on your phone.","success");
     } catch(error) {
       console.error("MEI One provider application:",error);
-      const ref = applicationId ? " Application reference: " + applicationId + "." : "";
-      notify((error.message||"Your application could not be completed.")+ref,"error");
+      if(applicationId){
+        // The application and evidence are already saved. Do not let the user
+        // submit a duplicate application when Daraja is temporarily unavailable.
+        form.hidden=true;
+        document.querySelector(".steps").hidden=true;
+        $("successPanel").classList.add("visible");
+        $("successPanel").querySelector("h2").textContent="Application saved — payment pending";
+        $("successPanel").querySelector("p").textContent=
+          "Your provider application and private evidence have been saved. The M-Pesa prompt could not be confirmed: "+
+          (error.message||"payment initiation is temporarily unavailable.")+
+          " Open the application status page to check the payment state and safely retry if the previous attempt was not accepted.";
+        notify("Application saved. Use the status page to retry or check the M-Pesa payment.","error");
+      }else{
+        notify(error.message||"Your application could not be completed.","error");
+      }
     } finally {
       setLoading(false);
     }
