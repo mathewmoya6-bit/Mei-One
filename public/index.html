@@ -1024,7 +1024,7 @@
     (function loadApprovedProvidersOnHome() {
       "use strict";
       const cfg = window.MEI_CONFIG || window.MEI_SUPABASE_CONFIG || {};
-      const base = String(cfg.SUPABASE_URL || cfg.url || cfg.supabaseUrl || "").replace(/\\/$/, "");
+      const base = String(cfg.SUPABASE_URL || cfg.url || cfg.supabaseUrl || "").replace(/\/$/, "");
       const key = cfg.SUPABASE_ANON_KEY || cfg.SUPABASE_PUBLISHABLE_KEY || cfg.anonKey || cfg.supabaseKey || "";
       const target = document.getElementById("homeProviderList");
       if (!target) return;
