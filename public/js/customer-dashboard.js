@@ -297,7 +297,9 @@
       const requestId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():null;let uploaded=[];
       if(matter.files.length){btn.textContent="Uploading documents…";uploaded=await uploadMatterFiles(authenticatedUser.id,requestId,matter.files);}
       const customerName=currentProfile?.full_name||authenticatedUser.user_metadata?.full_name||authenticatedUser.user_metadata?.name||"Customer";
-      const payload={...(requestId?{id:requestId}:{}),user_id:authenticatedUser.id,service_id:service.builtin?null:service.id,request_type:code,service:code,status:"pending",provider_id:null,title,details:details||null,notes:notes||null,pickup,dropoff:dropoff||null,pickup_address:pickup,destination_address:dropoff||null,customer_name:customerName,latitude:from?.lat??null,longitude:from?.lng??null,dropoff_latitude:to?.lat??null,dropoff_longitude:to?.lng??null};
+      const selectedCategory=subservices.find(row=>String(row.id)===String($("selectedSubservice").value));
+      const requestType=code==="home"&&selectedCategory?.subservice_code?selectedCategory.subservice_code:code;
+      const payload={...(requestId?{id:requestId}:{}),user_id:authenticatedUser.id,service_id:service.builtin?null:service.id,request_type:requestType,service:code,status:"pending",provider_id:null,title,details:details||null,notes:notes||null,pickup,dropoff:dropoff||null,pickup_address:pickup,destination_address:dropoff||null,customer_name:customerName,latitude:from?.lat??null,longitude:from?.lng??null,dropoff_latitude:to?.lat??null,dropoff_longitude:to?.lng??null};
       btn.textContent="Submitting request…";const {data,error}=await sb.from("service_requests").insert(payload).select("id").single();
       if(error&&uploaded.length){try{await sb.storage.from(DOC_BUCKET).remove(uploaded);}catch{}}
       if(error){console.error("Customer request INSERT rejected:",{code:error.code,message:error.message,details:error.details,hint:error.hint,userId:authenticatedUser.id,payload});throw error;}
