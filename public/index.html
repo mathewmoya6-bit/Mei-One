@@ -112,6 +112,15 @@
     .nav-dropdown-menu .menu-divider { height:1px; margin:5px 8px; background:var(--line); }
     .nav-links a:hover,
     .footer-links a:hover { color:var(--green-dark); }
+    .nav-links a { white-space:nowrap; }
+    .nav-links .nav-primary-link { color:var(--navy); font-weight:850; }
+    .nav-links .nav-primary-link:after { content:" ↗"; color:var(--green-dark); }
+    .hero-actions .btn { min-height:48px; }
+    .hero-actions .btn-primary { border-color:var(--green); }
+    @media (min-width:761px) {
+      .nav-links { gap:17px; font-size:12px; }
+      .nav-actions [data-account-modal] { min-width:132px; }
+    }
 
     .nav-actions {
       display:flex;
@@ -595,28 +604,11 @@
 
       <nav class="nav-links" id="navLinks" aria-label="Main navigation">
         <a href="#home">Home</a>
-        <details class="nav-dropdown">
-          <summary>Explore</summary>
-          <div class="nav-dropdown-menu">
-            <a href="#services"><strong>Service Categories</strong><span>Browse services across MEI One</span></a>
-            <a href="#discover"><strong>Explore all provider categories</strong><span>Search the full service catalogue</span></a>
-            <a href="providers.html"><strong>Hire a Service Provider</strong><span>Find approved professionals</span></a>
-            <a href="marketplace.html"><strong>Marketplace</strong><span>Shop retail and wholesale products</span></a>
-          </div>
-        </details>
-        <details class="nav-dropdown">
-          <summary>For Professionals</summary>
-          <div class="nav-dropdown-menu">
-            <a href="partner-apply.html"><strong>Find a job</strong><span>Join the MEI One provider network</span></a>
-            <a href="#how"><strong>How to hire a Pro</strong><span>Understand the customer journey</span></a>
-            <a href="providers.html"><strong>Find your project and hire a Pro</strong><span>Browse approved service providers</span></a>
-            <div class="menu-divider" aria-hidden="true"></div>
-            <a href="partner-apply.html"><strong>Sign Up as a Service Provider</strong><span>Apply, submit documents and get reviewed</span></a>
-            <a href="providers.html"><strong>Service Providers (Pros)</strong><span>View the public provider directory</span></a>
-          </div>
-        </details>
-        <a href="#network">MEI Network</a>
-        <a href="#business">For Business</a>
+        <a class="nav-primary-link" href="marketplace.html">Shop</a>
+        <a class="nav-primary-link" href="providers.html">Find a provider</a>
+        <a href="#services">Services</a>
+        <a href="#network">How it works</a>
+        <a href="#business">For business</a>
       </nav>
 
       <div class="nav-actions">
@@ -637,11 +629,13 @@
           <div class="eyebrow">One platform. Everyday solutions.</div>
           <h1>Everyday life, <span>connected.</span></h1>
           <p class="hero-copy">
-            Shop through MEI One Marketplace and access specialist vehicle valuation
-            and driver-training services through the wider MEI network.
+            Shop products, find trusted service providers and access specialist vehicle
+            and driver-training services through one simple MEI network.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-outline" href="marketplace.html">Shop the marketplace</a>
+            <a class="btn btn-primary" href="marketplace.html">Shop products <span aria-hidden="true">→</span></a>
+            <a class="btn btn-outline" href="providers.html">Find a provider <span aria-hidden="true">→</span></a>
+            <button class="btn btn-outline" type="button" data-account-modal>My account</button>
           </div>
           <p class="hero-note">
             One connected experience for customers, businesses and service providers.
