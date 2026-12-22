@@ -44,6 +44,8 @@ async def current_admin(user: dict[str, Any] = Depends(current_user)) -> dict[st
         if role not in allowed:
             raise HTTPException(status_code=403, detail="Your administrator role does not have access.")
         admin["role"] = role
+        # Preserve the verified caller JWT for SECURITY DEFINER RPCs that enforce auth.uid().
+        admin["_access_token"] = user.get("_access_token")
         return admin
     except HTTPException:
         raise
