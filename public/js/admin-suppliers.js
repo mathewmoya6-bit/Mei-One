@@ -3,7 +3,7 @@
  * File: public/js/admin-suppliers.js
  *
  * Loads inside the existing central admin Marketplace section.
- * Uses the marketplace-supplier-engine Edge Function.
+ * Uses the authenticated Python supplier API.
  * Does not access private supplier tables directly.
  */
 (function (window, document) {
@@ -102,16 +102,7 @@
       if (!mutationResponse.ok || mutationData.success === false) throw new Error(mutationData.detail || mutationData.error || "Supplier action failed.");
       return mutationData;
     }
-    if (!sb || !sb.functions || !sb.functions.invoke) throw new Error("Supabase client is unavailable. Check the existing admin configuration.");
-    var result = await sb.functions.invoke("marketplace-supplier-engine", { body: Object.assign({ action: action }, payload || {}) });
-    if (result.error) {
-      var message = result.error.message || "Supplier service request failed.";
-      if (result.data && result.data.error) message = result.data.error;
-      throw new Error(message);
-    }
-    var legacyData = result.data || {};
-    if (legacyData.success === false) throw new Error(legacyData.error || legacyData.message || "The supplier request was not successful.");
-    return legacyData;
+    throw new Error("Unsupported supplier operation. This page is configured to use the Python supplier API only.");
   }
 
   function button(label, action, id, style) {
