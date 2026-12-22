@@ -605,7 +605,7 @@
   }
 
   function requireClient() {
-    if (!sb || !sb.auth || !sb.from || !sb.functions) {
+    if (!sb || !sb.auth || !sb.from) {
       throw new Error(
         "Supabase client unavailable. Check js/config.js and js/supabase.js."
       );
@@ -613,31 +613,34 @@
   }
 
   async function engine(body) {
-    const { data, error } = await sb.functions.invoke(
-      "marketplace-supplier-engine",
-      { body }
-    );
+    const sessionResult = await sb.auth.getSession();
+    const token = sessionResult?.data?.session?.access_token;
+    if (!token) throw new Error("Administrator session expired. Please sign in again.");
 
-    if (error) {
-      throw new Error(error.message || "Supplier engine request failed.");
+    const mutationActions = ["review_supplier_application"];
+    const endpoint = mutationActions.includes(body.action)
+      ? "/api/suppliers/admin/mutate"
+      : "/api/suppliers/admin/action";
+
+    const response = await fetch("https://mei-one-backend.onrender.com" + endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      body: JSON.stringify(body)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data?.success === false) {
+      throw new Error(data?.detail || data?.error || data?.message || "Supplier operation failed.");
     }
-
-    if (!data?.success) {
-      throw new Error(
-        data?.error ||
-        data?.message ||
-        "The supplier operation did not complete."
-      );
-    }
-
     return data;
   }
 
   /*
    * Authentication and administrator verification.
    * This page does not trust a browser-side role alone.
-   * Supabase RLS and the supplier Edge Function remain responsible
-   * for enforcing server-side permissions.
+   * The Python API independently verifies the administrator JWT and role.
    */
   async function secure() {
     requireClient();
