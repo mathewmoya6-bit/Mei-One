@@ -57,3 +57,34 @@ begin
   return new;
 end;
 $function$;
+
+-- Allow the applicant to complete or replace evidence while the immediate
+-- setup payment is pending; category verification remains a separate review.
+create or replace function public.provider_document_replacement_allowed(
+  p_application_id uuid,
+  p_subservice_id uuid,
+  p_document_type text
+) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select exists (
+    select 1
+    from public.partner_applications a
+    where a.id = p_application_id
+      and a.user_id = auth.uid()
+      and (
+        a.status in ('new','docs_requested','awaiting_setup_payment')
+        or exists (
+          select 1
+          from public.provider_application_documents d
+          where d.application_id = p_application_id
+            and d.subservice_id is not distinct from p_subservice_id
+            and d.document_type = p_document_type
+            and d.review_status = 'rejected'
+        )
+      )
+  );
+$function$;
