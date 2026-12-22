@@ -368,7 +368,7 @@
         if(!target)throw new Error("This provider is no longer approved or listed.");
         const {data:links,error:linksError}=await sb.from("partner_subservices")
           .select("subservice_id,service_subservices(id,service_id,subservice_code,subservice_name,is_active,provider_registration_enabled)")
-          .eq("partner_id",providerId).eq("status","approved");
+          .eq("partner_id",target.id).eq("status","approved");
         if(linksError)throw linksError;
         const valid=(links||[]).map(row=>row.service_subservices).filter(row=>row&&row.is_active===true&&row.provider_registration_enabled===true&&findService(row.service_id));
         if(!valid.length)throw new Error("This provider currently has no active, bookable service categories.");
