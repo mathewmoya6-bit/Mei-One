@@ -12,6 +12,24 @@ router = APIRouter()
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 
 
+
+
+class SupplierApplicationRequest(BaseModel):
+    supplier_kind: str
+    business_name: str
+    country_code: str
+    currency_code: str
+    integration_type: str
+    business_email: str | None = None
+    contact_phone: str
+    website_url: str | None = None
+    catalogue_feed_url: str | None = None
+    business_registration_ref: str | None = None
+    product_categories: list[str] = []
+    estimated_sku_count: int | None = None
+    notes: str | None = None
+
+
 class SupplierSetupRequest(BaseModel):
     application_id: str
     phone_number: str
@@ -33,6 +51,93 @@ def supplier_config() -> dict:
         base = callback.rsplit("/", 1)[0]
     cfg["callback_url"] = base.rstrip("/") + "/api/callbacks/supplier"
     return cfg
+
+
+
+
+@router.post("/apply")
+async def apply_supplier(body: SupplierApplicationRequest, user: dict = Depends(current_user)):
+    supplier_kind = (body.supplier_kind or "").strip()
+    business_name = (body.business_name or "").strip()[:160]
+    country_code = (body.country_code or "").strip().upper()
+    currency_code = (body.currency_code or "").strip().upper()
+    integration_type = (body.integration_type or "").strip()
+    email = (body.business_email or "").strip()[:254] or None
+    phone_raw = (body.contact_phone or "").strip()
+    phone = normalize_phone(phone_raw)
+    website = (body.website_url or "").strip()[:2048] or None
+    feed_url = (body.catalogue_feed_url or "").strip()[:2048] or None
+    registration = (body.business_registration_ref or "").strip()[:160] or None
+    notes = (body.notes or "").strip()[:2000] or None
+    categories = [str(x).strip()[:80] for x in (body.product_categories or [])[:20] if str(x).strip()]
+    sku_estimate = body.estimated_sku_count
+
+    if (supplier_kind not in {"kenyan_supplier", "international_supplier"} or len(business_name) < 2
+        or not re.fullmatch(r"[A-Z]{2}", country_code) or not re.fullmatch(r"[A-Z]{3}", currency_code)
+        or integration_type not in {"manual", "json_feed", "aliexpress", "custom_api"}
+        or (supplier_kind == "kenyan_supplier" and country_code != "KE")
+        or (supplier_kind == "international_supplier" and country_code == "KE")
+        or (integration_type == "aliexpress" and supplier_kind != "international_supplier")
+        or (email and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email))
+        or not phone or (sku_estimate is not None and (sku_estimate < 0 or sku_estimate > 100000000))):
+        raise HTTPException(status_code=400, detail="Supplier application details are invalid.")
+
+    def valid_https(value: str | None) -> bool:
+        if not value:
+            return True
+        from urllib.parse import urlparse
+        parsed = urlparse(value)
+        return parsed.scheme == "https" and bool(parsed.hostname) and not parsed.username and not parsed.password and parsed.port in (None, 443)
+
+    if not valid_https(website) or not valid_https(feed_url) or (integration_type == "json_feed" and not feed_url):
+        raise HTTPException(status_code=400, detail="Website and catalogue feed URLs must be valid HTTPS URLs; JSON feed applications must include a feed URL.")
+
+    client = db()
+    try:
+        pending = client.table("marketplace_supplier_applications").select("id").eq(
+            "applicant_user_id", user["id"]
+        ).in_("application_status", ["pending", "under_review", "awaiting_payment", "failed_payment"]).limit(1).execute().data or []
+        if pending:
+            raise HTTPException(status_code=409, detail="You already have a supplier application awaiting review. Reference: " + str(pending[0]["id"]))
+        inserted = client.table("marketplace_supplier_applications").insert({
+            "applicant_user_id": user["id"],
+            "supplier_kind": supplier_kind,
+            "business_name": business_name,
+            "country_code": country_code,
+            "currency_code": currency_code,
+            "integration_type": integration_type,
+            "business_email": email,
+            "contact_phone": phone_raw,
+            "website_url": website,
+            "catalogue_feed_url": feed_url,
+            "business_registration_ref": registration,
+            "product_categories": categories,
+            "estimated_sku_count": sku_estimate,
+            "notes": notes,
+            "application_status": "awaiting_payment",
+            "setup_fee_amount": 2500,
+            "setup_fee_currency": "KES",
+            "setup_payment_status": "awaiting_payment",
+        }).select("id,supplier_kind,business_name,country_code,currency_code,integration_type,application_status,setup_fee_amount,setup_fee_currency,setup_payment_status,created_at").single().execute()
+        application = inserted.data
+        if not application:
+            raise RuntimeError("Supplier application was not saved.")
+        try:
+            payment = await setup_payment(SupplierSetupRequest(application_id=application["id"], phone_number=phone_raw), user)
+        except HTTPException as payment_error:
+            raise HTTPException(status_code=502, detail={
+                "message": payment_error.detail,
+                "application_id": application["id"],
+                "payment_required": True,
+                "retry_required": True,
+            })
+        return {"success": True, "application": application, "application_id": application["id"], "payment": payment,
+                "message": "Supplier application received. M-Pesa prompt sent by the Python backend; automatic approval follows verified payment."}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("Supplier application error:", str(exc))
+        raise HTTPException(status_code=500, detail="Unable to submit supplier application.")
 
 
 @router.post("/setup-payment")
