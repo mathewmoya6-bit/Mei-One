@@ -301,3 +301,102 @@ async def setup_payment(body: SupplierSetupRequest, user: dict = Depends(current
     except Exception as exc:
         print("Supplier setup payment error:", str(exc))
         raise HTTPException(status_code=500, detail="Unable to initiate supplier setup payment.")
+
+
+# Administrator read APIs are served by the Python backend. Mutations are migrated
+# separately so each operation can retain its existing approval and audit rules.
+from auth import current_admin
+
+@router.post("/admin/action")
+async def supplier_admin_read_action(body: dict, admin: dict = Depends(current_admin)):
+    action = str(body.get("action") or "").strip()
+    client = db()
+    try:
+        if action == "health":
+            accounts = client.table("marketplace_supplier_accounts").select("id", count="exact", head=True).execute()
+            due = client.table("marketplace_supplier_accounts").select("id", count="exact", head=True).eq("auto_sync_enabled", True).eq("connection_status", "active").eq("approval_status", "approved").execute()
+            mappings = client.table("marketplace_supplier_product_mappings").select("id", count="exact", head=True).execute()
+            dispatches = client.table("marketplace_supplier_order_dispatches").select("id", count="exact", head=True).eq("dispatch_status", "awaiting_approval").execute()
+            pending = client.table("marketplace_supplier_applications").select("id", count="exact", head=True).in_("application_status", ["pending", "under_review", "awaiting_payment", "failed_payment"]).execute()
+            approved = client.table("marketplace_supplier_accounts").select("id", count="exact", head=True).eq("approval_status", "approved").execute()
+            return {"success": True, "engine": "python-supplier-engine", "version": "1.0.0",
+                    "total_accounts": accounts.count or 0, "approved_accounts": approved.count or 0,
+                    "pending_applications": pending.count or 0, "awaiting_approval_dispatches": dispatches.count or 0,
+                    "total_mappings": mappings.count or 0, "sync_enabled_accounts": due.count or 0,
+                    "accounts": accounts.count or 0, "mapped_products": mappings.count or 0,
+                    "dispatches_awaiting_approval": dispatches.count or 0}
+        if action == "list_supplier_applications":
+            query = client.table("marketplace_supplier_applications").select(
+                "id,applicant_user_id,supplier_kind,business_name,country_code,currency_code,business_email,contact_phone,website_url,integration_type,catalogue_feed_url,business_registration_ref,product_categories,estimated_sku_count,notes,application_status,reviewed_at,review_notes,created_supplier_account_id,created_at"
+            ).order("created_at", desc=True).limit(200)
+            status_filter = str(body.get("application_status") or "")
+            if status_filter in {"pending", "under_review", "approved", "rejected"}:
+                query = query.eq("application_status", status_filter)
+            return {"success": True, "applications": query.execute().data or []}
+        if action == "list_accounts":
+            rows = client.table("marketplace_supplier_accounts").select(
+                "id,supplier_kind,provider_code,display_name,marketplace_shop_id,country_code,currency_code,connection_mode,connection_status,approval_status,sync_interval_minutes,auto_sync_enabled,order_requires_approval,last_synced_at,next_sync_at,last_error,created_at"
+            ).order("created_at", desc=True).limit(100).execute().data or []
+            return {"success": True, "accounts": rows}
+        if action == "list_local_shops":
+            shops = client.table("marketplace_shops").select(
+                "id,shop_name,shop_type,category,county,town,phone,mpesa_phone,email,status,created_at"
+            ).order("created_at", desc=True).limit(250).execute().data or []
+            ids = [str(x["id"]) for x in shops if x.get("id")]
+            linked = client.table("marketplace_supplier_accounts").select(
+                "id,marketplace_shop_id,connection_status,approval_status,auto_sync_enabled,last_synced_at"
+            ).in_("marketplace_shop_id", ids).eq("supplier_kind", "local_shop").execute().data or [] if ids else []
+            by_shop = {str(x.get("marketplace_shop_id")): x for x in linked}
+            return {"success": True, "shops": [{**x, "supplier_account": by_shop.get(str(x.get("id")))} for x in shops]}
+        if action == "list_product_mappings":
+            mappings = client.table("marketplace_supplier_product_mappings").select(
+                "id,supplier_account_id,marketplace_product_id,external_product_id,external_variant_id,supplier_sku,source_url,source_title,source_description,source_category,source_currency,source_unit_price,source_stock_quantity,source_stock_status,mapping_status,source_updated_at,last_synced_at,last_error,created_at"
+            ).order("created_at", desc=True).limit(500).execute().data or []
+            account_ids = list({str(x["supplier_account_id"]) for x in mappings if x.get("supplier_account_id")})
+            product_ids = list({str(x["marketplace_product_id"]) for x in mappings if x.get("marketplace_product_id")})
+            accounts = client.table("marketplace_supplier_accounts").select(
+                "id,display_name,supplier_kind,provider_code,approval_status,connection_status,currency_code"
+            ).in_("id", account_ids).execute().data or [] if account_ids else []
+            products = client.table("marketplace_products").select(
+                "id,product_name,product_status,retail_price,shop_id"
+            ).in_("id", product_ids).execute().data or [] if product_ids else []
+            account_map = {str(x["id"]): x for x in accounts}
+            product_map = {str(x["id"]): x for x in products}
+            return {"success": True, "mappings": [{**x, "supplier_account": account_map.get(str(x.get("supplier_account_id"))),
+                    "marketplace_product": product_map.get(str(x.get("marketplace_product_id")))} for x in mappings]}
+        if action == "list_dispatches":
+            allowed = {"awaiting_approval", "approved", "rejected", "accepted", "submitted", "failed", "cancelled"}
+            status_filter = str(body.get("dispatch_status") or "")
+            if status_filter and status_filter not in allowed:
+                raise HTTPException(status_code=400, detail="Invalid dispatch status filter.")
+            query = client.table("marketplace_supplier_order_dispatches").select(
+                "id,order_id,supplier_account_id,dispatch_status,approval_required,request_snapshot,response_snapshot,external_order_ref,idempotency_key,approved_by,approved_at,submitted_at,last_error,created_at,updated_at"
+            ).order("created_at", desc=True).limit(200)
+            if status_filter:
+                query = query.eq("dispatch_status", status_filter)
+            rows = query.execute().data or []
+            order_ids = list({str(x["order_id"]) for x in rows if x.get("order_id")})
+            account_ids = list({str(x["supplier_account_id"]) for x in rows if x.get("supplier_account_id")})
+            orders = client.table("marketplace_orders").select(
+                "id,order_number,order_status,payment_status,total_amount,currency,delivery_address,delivery_phone,created_at"
+            ).in_("id", order_ids).execute().data or [] if order_ids else []
+            accounts = client.table("marketplace_supplier_accounts").select(
+                "id,display_name,supplier_kind,provider_code,country_code,currency_code,approval_status,connection_status"
+            ).in_("id", account_ids).execute().data or [] if account_ids else []
+            dispatch_ids = [str(x["id"]) for x in rows if x.get("id")]
+            items = client.table("marketplace_supplier_order_items").select("dispatch_id,id,quantity,source_currency,source_unit_price").in_("dispatch_id", dispatch_ids).execute().data or [] if dispatch_ids else []
+            order_map = {str(x["id"]): x for x in orders}
+            account_map = {str(x["id"]): x for x in accounts}
+            counts = {}
+            for item in items:
+                key = str(item.get("dispatch_id"))
+                counts[key] = counts.get(key, 0) + 1
+            return {"success": True, "dispatches": [{**x, "order": order_map.get(str(x.get("order_id"))),
+                    "supplier_account": account_map.get(str(x.get("supplier_account_id"))),
+                    "item_count": counts.get(str(x.get("id")), 0)} for x in rows]}
+        raise HTTPException(status_code=400, detail="Unsupported Python supplier read action.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("Supplier administrator read error:", action, str(exc))
+        raise HTTPException(status_code=503, detail="Unable to load supplier management data.")
