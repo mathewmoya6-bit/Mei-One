@@ -98,7 +98,7 @@ function render(){
   const refreshButton=el("button","","Refresh payment status");
   refreshButton.style.marginLeft="8px";
   refreshButton.addEventListener("click",async()=>{refreshButton.disabled=true;try{await load();show("Application and payment status refreshed.","ok");}catch(e){show(e.message,"error");}finally{refreshButton.disabled=false;}});
-  if(app.status==="awaiting_setup_payment" && ["awaiting_payment","failed"].includes(app.provider_setup_payment_status)){
+  if(["new","awaiting_setup_payment"].includes(app.status) && ["awaiting_payment","failed"].includes(app.provider_setup_payment_status)){
    const phoneLabel=el("label","","M-Pesa phone number");
    const phoneInput=el("input");phoneInput.type="tel";phoneInput.placeholder="07XXXXXXXX";phoneInput.autocomplete="tel";phoneInput.required=true;
    phoneLabel.appendChild(phoneInput);feeCard.appendChild(phoneLabel);
