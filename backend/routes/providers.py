@@ -37,7 +37,7 @@ async def setup_payment(body: ProviderSetupRequest, user: dict = Depends(current
         if not rows:
             raise HTTPException(status_code=404, detail="Provider application not found.")
         app = rows[0]
-        if app.get("status") != "awaiting_setup_payment" or app.get("provider_setup_payment_status") not in {"awaiting_payment", "failed"}:
+        if app.get("status") not in {"new", "awaiting_setup_payment"} or app.get("provider_setup_payment_status") not in {"awaiting_payment", "failed"}:
             raise HTTPException(status_code=409, detail="Application is not awaiting setup payment.")
         amount = int(app.get("provider_setup_fee_amount") or 0)
         if app.get("provider_setup_fee_currency") != "KES" or amount <= 0:
