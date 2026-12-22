@@ -403,6 +403,257 @@ async def supplier_admin_read_action(body: dict, admin: dict = Depends(current_a
         raise HTTPException(status_code=503, detail="Unable to load supplier management data.")
 
 
+
+def _supplier_safe_text(value, limit=500):
+    if value is None:
+        return None
+    text_value = str(value).strip()
+    return text_value[:limit] if text_value else None
+
+
+def _supplier_path_value(value, path):
+    current = value
+    for part in str(path or "").split("."):
+        if not part:
+            continue
+        if isinstance(current, dict):
+            current = current.get(part)
+        elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
+            current = current[int(part)]
+        else:
+            return None
+    return current
+
+
+def _supplier_safe_images(value):
+    if not isinstance(value, list):
+        value = [value] if value else []
+    result = []
+    for item in value[:12]:
+        candidate = _supplier_safe_text(item, 2048)
+        if candidate and candidate.startswith("https://"):
+            result.append(candidate)
+    return result
+
+
+async def _supplier_sync_account(client, account):
+    account_id = str(account["id"])
+    provider = str(account.get("provider_code") or "")
+    started = datetime.now(timezone.utc).isoformat()
+    run_result = client.table("marketplace_supplier_sync_runs").insert({
+        "supplier_account_id": account_id, "run_type": "catalogue",
+        "status": "running", "started_at": started
+    }).execute()
+    run = (run_result.data or [None])[0]
+    if not run:
+        return {"success": False, "account_id": account_id, "error": "Could not create sync audit record."}
+    run_id = run["id"]
+    seen = created = updated = skipped = errors = 0
+    try:
+        if account.get("approval_status") != "approved" or account.get("connection_status") != "active":
+            raise ValueError("Supplier account must be approved and active before synchronisation.")
+        if provider in {"local_shop", "manual"}:
+            client.table("marketplace_supplier_sync_runs").update({
+                "status": "skipped", "finished_at": datetime.now(timezone.utc).isoformat(),
+                "error_summary": "Native MEI One seller portal; no external feed is configured."
+            }).eq("id", run_id).execute()
+            return {"success": True, "skipped": True, "account_id": account_id, "reason": "native_seller_portal"}
+        if provider == "aliexpress":
+            client.table("marketplace_supplier_sync_runs").update({
+                "status": "skipped", "finished_at": datetime.now(timezone.utc).isoformat(),
+                "error_summary": "AliExpress adapter is not configured."
+            }).eq("id", run_id).execute()
+            return {"success": True, "skipped": True, "account_id": account_id, "reason": "aliexpress_adapter_not_configured"}
+        if provider not in {"json_feed", "custom_api"}:
+            raise ValueError("Unsupported supplier adapter.")
+        config = account.get("config") if isinstance(account.get("config"), dict) else {}
+        endpoint = _supplier_safe_text(config.get("products_endpoint"), 2048)
+        allowed_host = (_supplier_safe_text(config.get("allowed_host"), 253) or "").lower()
+        from urllib.parse import urlparse
+        parsed = urlparse(endpoint or "")
+        if parsed.scheme != "https" or not parsed.hostname or parsed.hostname.lower() != allowed_host or parsed.username or parsed.password or parsed.port not in (None, 443):
+            raise ValueError("Supplier endpoint must use HTTPS and match the exact approved allowed_host.")
+        headers = {"Accept": "application/json"}
+        if account.get("credential_secret_name"):
+            secret = client.rpc("marketplace_supplier_read_secret", {"p_secret_name": str(account["credential_secret_name"])}).execute().data
+            if not isinstance(secret, str) or not secret:
+                raise ValueError("Supplier credential is missing from Supabase Vault.")
+            header_name = _supplier_safe_text(config.get("auth_header_name"), 80) or "Authorization"
+            if not re.fullmatch(r"[A-Za-z0-9-]+", header_name):
+                raise ValueError("Invalid configured authentication header.")
+            scheme = _supplier_safe_text(config.get("auth_scheme"), 30) or "Bearer"
+            headers[header_name] = secret if scheme.lower() == "raw" else scheme + " " + secret
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False) as http:
+            response = await http.get(endpoint, headers=headers)
+        if 300 <= response.status_code < 400:
+            raise ValueError("Supplier feed redirects are blocked. Configure the final HTTPS feed URL directly.")
+        if response.status_code in (401, 403):
+            client.table("marketplace_supplier_accounts").update({
+                "connection_status": "reauth_required", "last_error": "Supplier rejected the configured credentials.",
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", account_id).execute()
+            raise ValueError("Supplier authentication failed; reconnect credentials.")
+        response.raise_for_status()
+        if len(response.content) > 2_000_000:
+            raise ValueError("Supplier feed exceeds the 2 MB safety limit.")
+        payload = response.json()
+        items_key = _supplier_safe_text(config.get("items_key"), 160)
+        items = _supplier_path_value(payload, items_key) if items_key else payload
+        if not isinstance(items, list):
+            raise ValueError("Supplier feed must resolve to a JSON array.")
+        field_map = config.get("field_map") if isinstance(config.get("field_map"), dict) else {}
+        def field(item, key, fallback):
+            return _supplier_path_value(item, _supplier_safe_text(field_map.get(key), 160) or fallback)
+        for item in items[:5000]:
+            seen += 1
+            external_id = _supplier_safe_text(field(item, "id", "id"), 250)
+            title = _supplier_safe_text(field(item, "title", "title"), 500)
+            if not external_id or not title:
+                skipped += 1; errors += 1; continue
+            raw_price, raw_stock = field(item, "price", "price"), field(item, "stock", "stock")
+            try:
+                price = None if raw_price in (None, "") else float(raw_price)
+                stock_num = None if raw_stock in (None, "") else int(raw_stock)
+                if price is not None and (price < 0 or not __import__("math").isfinite(price)): raise ValueError()
+                if stock_num is not None and stock_num < 0: raise ValueError()
+            except (ValueError, TypeError, OverflowError):
+                skipped += 1; errors += 1; continue
+            currency = (_supplier_safe_text(field(item, "currency", "currency"), 3) or str(account.get("currency_code") or "")).upper()
+            if not re.fullmatch(r"[A-Z]{3}", currency):
+                skipped += 1; errors += 1; continue
+            variant = _supplier_safe_text(field(item, "variant_id", "variant_id"), 250) or ""
+            found = client.table("marketplace_supplier_product_mappings").select(
+                "id,mapping_status,source_unit_price,source_stock_quantity"
+            ).eq("supplier_account_id", account_id).eq("external_product_id", external_id).eq("external_variant_id", variant).maybe_single().execute().data
+            changed = bool(found and (
+                float(found.get("source_unit_price") if found.get("source_unit_price") is not None else -1) != (price if price is not None else -1) or
+                int(found.get("source_stock_quantity") if found.get("source_stock_quantity") is not None else -1) != (stock_num if stock_num is not None else -1)
+            ))
+            status = found.get("mapping_status", "new") if found else "new"
+            if found and changed and status == "linked":
+                status = "review_required"
+            now = datetime.now(timezone.utc).isoformat()
+            record = {
+                "supplier_account_id": account_id, "external_product_id": external_id, "external_variant_id": variant,
+                "supplier_sku": _supplier_safe_text(field(item, "sku", "sku"), 160),
+                "source_url": _supplier_safe_text(field(item, "url", "url"), 2048),
+                "source_title": title, "source_description": _supplier_safe_text(field(item, "description", "description"), 5000),
+                "source_category": _supplier_safe_text(field(item, "category", "category"), 200),
+                "source_image_urls": _supplier_safe_images(field(item, "images", "images")),
+                "source_currency": currency, "source_unit_price": price, "source_stock_quantity": stock_num,
+                "source_stock_status": _supplier_safe_text(field(item, "stock_status", "stock_status"), 80),
+                "source_payload": {"source": "json_feed", "imported_at": now}, "mapping_status": status,
+                "source_updated_at": now, "last_synced_at": now,
+                "last_error": "Supplier price or stock changed; review before updating the live listing." if changed and status == "review_required" else None,
+                "updated_at": now
+            }
+            try:
+                client.table("marketplace_supplier_product_mappings").upsert(
+                    record, on_conflict="supplier_account_id,external_product_id,external_variant_id"
+                ).execute()
+                if found: updated += 1
+                else: created += 1
+            except Exception:
+                errors += 1; skipped += 1
+        finished = datetime.now(timezone.utc).isoformat()
+        status = "partial" if errors and (created + updated) else ("failed" if errors else "succeeded")
+        client.table("marketplace_supplier_sync_runs").update({
+            "status": status, "records_seen": seen, "records_created": created, "records_updated": updated,
+            "records_skipped": skipped, "error_count": errors, "finished_at": finished,
+            "error_summary": "Some supplier records were invalid or could not be saved." if errors else None
+        }).eq("id", run_id).execute()
+        client.table("marketplace_supplier_accounts").update({
+            "connection_status": "active", "last_synced_at": finished,
+            "last_error": "Some supplier records need review." if errors else None,
+            "next_sync_at": (datetime.now(timezone.utc) + __import__("datetime").timedelta(minutes=int(account.get("sync_interval_minutes") or 15))).isoformat(),
+            "updated_at": finished
+        }).eq("id", account_id).execute()
+        return {"success": errors == 0, "account_id": account_id, "status": status,
+                "records_seen": seen, "records_created": created, "records_updated": updated,
+                "records_skipped": skipped, "errors": errors}
+    except Exception as exc:
+        message = str(exc)[:1000]
+        now = datetime.now(timezone.utc).isoformat()
+        client.table("marketplace_supplier_sync_runs").update({
+            "status": "failed", "finished_at": now, "error_count": max(errors, 1), "error_summary": message
+        }).eq("id", run_id).execute()
+        client.table("marketplace_supplier_accounts").update({"last_error": message, "updated_at": now}).eq("id", account_id).execute()
+        return {"success": False, "account_id": account_id, "error": message}
+
+
+async def _supplier_submit_dispatch(client, dispatch_id):
+    dispatch = client.table("marketplace_supplier_order_dispatches").select(
+        "id,order_id,supplier_account_id,dispatch_status,idempotency_key,request_snapshot"
+    ).eq("id", dispatch_id).maybe_single().execute().data
+    if not dispatch or dispatch.get("dispatch_status") != "approved":
+        raise HTTPException(status_code=409, detail="Only explicitly approved supplier dispatches can be submitted.")
+    order = client.table("marketplace_orders").select("payment_status").eq("id", dispatch["order_id"]).single().execute().data
+    if not order or order.get("payment_status") != "paid":
+        raise HTTPException(status_code=409, detail="Marketplace payment must remain verified before supplier submission.")
+    account = client.table("marketplace_supplier_accounts").select(
+        "id,supplier_kind,provider_code,connection_status,approval_status,credential_secret_name,config"
+    ).eq("id", dispatch["supplier_account_id"]).single().execute().data
+    if account.get("approval_status") != "approved" or account.get("connection_status") != "active":
+        raise HTTPException(status_code=409, detail="Supplier account is not active and approved.")
+    now = datetime.now(timezone.utc).isoformat()
+    if account.get("supplier_kind") == "local_shop":
+        changed = client.table("marketplace_supplier_order_dispatches").update({
+            "dispatch_status": "accepted", "submitted_at": now,
+            "response_snapshot": {"route": "native_mei_seller_portal", "accepted_at": now}, "updated_at": now
+        }).eq("id", dispatch_id).eq("dispatch_status", "approved").execute().data
+        if not changed:
+            raise HTTPException(status_code=409, detail="Dispatch state changed; refresh and retry.")
+        return {"success": True, "dispatch": changed[0], "message": "Order handed to the connected local MEI One shop. No external payment was made."}
+    if account.get("provider_code") == "aliexpress":
+        raise HTTPException(status_code=409, detail="AliExpress order adapter is not configured.")
+    config = account.get("config") if isinstance(account.get("config"), dict) else {}
+    endpoint = _supplier_safe_text(config.get("orders_endpoint"), 2048)
+    allowed_host = (_supplier_safe_text(config.get("allowed_host"), 253) or "").lower()
+    if not endpoint or not allowed_host or not account.get("credential_secret_name"):
+        raise HTTPException(status_code=409, detail="Supplier order endpoint, allowed host and Vault credential must be configured.")
+    from urllib.parse import urlparse
+    parsed = urlparse(endpoint)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.hostname.lower() != allowed_host or parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise HTTPException(status_code=400, detail="Supplier order endpoint must use HTTPS and match the exact approved allowed_host.")
+    credential = client.rpc("marketplace_supplier_read_secret", {"p_secret_name": str(account["credential_secret_name"])}).execute().data
+    if not isinstance(credential, str) or not credential:
+        raise HTTPException(status_code=409, detail="Supplier credential is unavailable in Vault.")
+    header_name = _supplier_safe_text(config.get("auth_header_name"), 80) or "Authorization"
+    if not re.fullmatch(r"[A-Za-z0-9-]+", header_name):
+        raise HTTPException(status_code=400, detail="Invalid supplier authentication header.")
+    scheme = _supplier_safe_text(config.get("auth_scheme"), 30) or "Bearer"
+    headers = {"Content-Type": "application/json", "Accept": "application/json",
+               "Idempotency-Key": str(dispatch.get("idempotency_key") or "")}
+    headers[header_name] = credential if scheme.lower() == "raw" else scheme + " " + credential
+    async with httpx.AsyncClient(timeout=20, follow_redirects=False) as http:
+        response = await http.post(endpoint, headers=headers, json=dispatch.get("request_snapshot") or {})
+    if 300 <= response.status_code < 400:
+        raise HTTPException(status_code=502, detail="Supplier order redirects are blocked. Configure the final HTTPS endpoint directly.")
+    if len(response.content) > 200_000:
+        raise HTTPException(status_code=502, detail="Supplier order response exceeds the 200 KB safety limit.")
+    if not response.is_success:
+        message = "Supplier order endpoint returned HTTP " + str(response.status_code) + "."
+        client.table("marketplace_supplier_order_dispatches").update({
+            "dispatch_status": "failed", "last_error": message,
+            "response_snapshot": {"http_status": response.status_code}, "updated_at": now
+        }).eq("id", dispatch_id).eq("dispatch_status", "approved").execute()
+        raise HTTPException(status_code=502, detail=message)
+    try:
+        payload = response.json() if response.content else {}
+    except ValueError:
+        payload = {"response_text": response.text[:1000]}
+    response_path = _supplier_safe_text(config.get("response_order_id_path"), 160) or "id"
+    external_ref = _supplier_safe_text(_supplier_path_value(payload, response_path), 250)
+    changed = client.table("marketplace_supplier_order_dispatches").update({
+        "dispatch_status": "submitted", "external_order_ref": external_ref, "submitted_at": now,
+        "response_snapshot": {"http_status": response.status_code, "external_order_ref": external_ref},
+        "last_error": None, "updated_at": now
+    }).eq("id", dispatch_id).eq("dispatch_status", "approved").execute().data
+    if not changed:
+        raise HTTPException(status_code=409, detail="Supplier responded, but dispatch state changed. Check the supplier before retrying.")
+    return {"success": True, "dispatch": changed[0], "message": "Approved order submitted to supplier; API response recorded."}
+
+
 @router.post("/admin/mutate")
 async def supplier_admin_mutation(body: dict, admin: dict = Depends(current_admin)):
     action = str(body.get("action") or "").strip()
@@ -571,6 +822,19 @@ async def supplier_admin_mutation(body: dict, admin: dict = Depends(current_admi
             }).eq("id", dispatch_id).eq("dispatch_status", "awaiting_approval").execute().data
             if not changed: raise HTTPException(status_code=409, detail="Dispatch state changed; refresh and retry.")
             return {"success": True, "dispatch": changed[0], "message": "Dispatch approved; submission remains separate." if approved else "Dispatch rejected."}
+        if action == "sync_account":
+            account_id = str(body.get("supplier_account_id") or "").strip()
+            if not UUID_RE.fullmatch(account_id):
+                raise HTTPException(status_code=400, detail="A valid supplier account ID is required.")
+            account = client.table("marketplace_supplier_accounts").select("*").eq("id", account_id).maybe_single().execute().data
+            if not account:
+                raise HTTPException(status_code=404, detail="Supplier account not found.")
+            return await _supplier_sync_account(client, account)
+        if action == "submit_approved_dispatch":
+            dispatch_id = str(body.get("dispatch_id") or "").strip()
+            if not UUID_RE.fullmatch(dispatch_id):
+                raise HTTPException(status_code=400, detail="A valid dispatch ID is required.")
+            return await _supplier_submit_dispatch(client, dispatch_id)
         if action == "save_credential":
             if role != "SUPER_ADMIN": raise HTTPException(status_code=403, detail="Only a SUPER_ADMIN can store supplier credentials.")
             secret_name = str(body.get("secret_name") or "").strip()
