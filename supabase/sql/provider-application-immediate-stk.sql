@@ -88,3 +88,23 @@ as $function$
       )
   );
 $function$;
+
+-- The private Storage bucket must also permit the initial evidence upload while
+-- the application is awaiting its immediate setup payment.
+drop policy if exists "provider evidence upload own application" on storage.objects;
+create policy "provider evidence upload own application"
+on storage.objects
+for insert
+to authenticated
+with check (
+  bucket_id = 'provider-verification'
+  and cardinality(storage.foldername(name)) = 3
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and exists (
+    select 1
+    from public.partner_applications a
+    where a.id::text = (storage.foldername(objects.name))[2]
+      and a.user_id = (select auth.uid())
+      and a.status in ('new','docs_requested','awaiting_setup_payment')
+  )
+);
