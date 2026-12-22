@@ -110,6 +110,19 @@
     .nav-dropdown-menu a strong { display:block; color:var(--navy); font-size:11px; }
     .nav-dropdown-menu a span { display:block; margin-top:3px; color:var(--muted); font-size:9px; font-weight:450; }
     .nav-dropdown-menu .menu-divider { height:1px; margin:5px 8px; background:var(--line); }
+    .nav-services-dropdown { position:relative; }
+    .nav-services-menu { left:50%; right:auto; width:min(820px,calc(100vw - 40px)); max-height:min(78vh,760px); overflow:auto; padding:22px; transform:translateX(-38%); }
+    .nav-services-heading { max-width:680px; padding:2px 4px 17px; }
+    .nav-services-heading h2 { margin:8px 0; font-size:25px; }
+    .nav-services-heading p { margin:0; color:var(--muted); font-size:11px; line-height:1.7; }
+    .nav-services-menu .services-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .nav-services-menu .service-card { display:block; min-height:145px; padding:15px; border:1px solid var(--line); white-space:normal; }
+    .nav-services-menu .service-card h3 { margin:0 0 7px; font-size:12px; }
+    .nav-services-menu .service-card p { max-width:none; margin:0 0 6px; font-size:10px; white-space:normal; }
+    .nav-services-menu .service-icon { width:36px; height:36px; margin-bottom:10px; font-size:18px; }
+    .nav-services-menu .service-status { margin-top:7px; }
+    .nav-services-menu .service-arrow { bottom:12px; }
+
     .nav-links a:hover,
     .footer-links a:hover { color:var(--green-dark); }
     .nav-links a { white-space:nowrap; }
@@ -521,6 +534,12 @@
       .nav-dropdown { width:100%; border-bottom:1px solid #f0f3f6; }
       .nav-dropdown summary { padding:12px 4px; justify-content:space-between; }
       .nav-dropdown-menu { position:static; width:100%; padding:4px 8px 10px; border:0; border-radius:0; box-shadow:none; background:#f8fbfd; }
+      .nav-services-menu { width:100%; max-height:62vh; transform:none; padding:12px 8px; overflow:auto; }
+      .nav-services-heading { padding:3px 4px 12px; }
+      .nav-services-heading h2 { font-size:20px; }
+      .nav-services-menu .services-grid { grid-template-columns:1fr; }
+      .nav-services-menu .service-card { min-height:0; padding:13px; }
+
       .nav-dropdown-menu a { padding:10px 9px; }
       .nav-actions .btn { min-height:40px; padding:0 12px; font-size:10px; }
       .hero-grid { grid-template-columns:1fr; padding:48px 0 35px; gap:28px; }
@@ -618,65 +637,54 @@
         <a href="#home">Home</a>
         <a class="nav-primary-link" href="marketplace.html">Shop</a>
         <a class="nav-primary-link" href="providers.html">Find a provider</a>
-        <a href="#services">Services</a>
-        <a href="#network">How it works</a>
-        <a href="#business">For business</a>
-      </nav>
+        <details class="nav-dropdown nav-services-dropdown">
+          <summary>Services</summary>
+          <div class="nav-dropdown-menu nav-services-menu" id="services">
+            <div class="nav-services-heading">
+              <div class="kicker">MEI One services</div>
+              <h2 id="servicesTitle">Explore services across the MEI network.</h2>
+              <p>Start with services currently available, or explore categories planned for future rollout. Availability depends on operational readiness and approved providers in your area.</p>
+            </div>
+            <div class="services-grid">
+          <a class="service-card featured" href="marketplace.html">
+            <span class="service-icon" aria-hidden="true">🛒</span>
+            <h3>MEI One Marketplace</h3>
+            <p>Browse products and shop from retail and wholesale businesses.</p>
+            <span class="service-status available">Available</span>
+            <span class="service-arrow" aria-hidden="true">↗</span>
+          </a>
 
-      <div class="nav-actions">
-        <button class="btn btn-primary" type="button" data-account-modal>
-          Account options <span aria-hidden="true">↗</span>
-        </button>
-        <button class="menu-toggle" id="menuToggle" type="button"
-          aria-label="Open navigation" aria-expanded="false"
-          aria-controls="navLinks">☰</button>
-      </div>
-    </div>
-  </header>
+          <a class="service-card" href="https://auto-d.meipressgroup.com/" target="_blank" rel="noopener noreferrer">
+            <span class="service-icon" aria-hidden="true">🚗</span>
+            <h3>Vehicle Valuation &amp; Inspection</h3>
+            <p>Access specialist vehicle valuation and inspection through Auto-D.</p>
+            <span class="service-status available">Available through Auto-D</span>
+            <span class="service-arrow" aria-hidden="true">↗</span>
+          </a>
 
-  <main id="home">
-    <section class="hero">
-      <div class="container hero-grid">
-        <div>
-          <div class="eyebrow">One platform. Everyday solutions.</div>
-          <h1>Everyday life, <span>connected.</span></h1>
-          <p class="hero-copy">
-            Shop products, find trusted service providers and access specialist vehicle
-            and driver-training services through one simple MEI network.
-          </p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="marketplace.html">Shop products <span aria-hidden="true">→</span></a>
-            <a class="btn btn-outline" href="providers.html">Find a provider <span aria-hidden="true">→</span></a>
-            <button class="btn btn-outline" type="button" data-account-modal>My account</button>
-          </div>
-          <p class="hero-note">
-            One connected experience for customers, businesses and service providers.
-          </p>
-        </div>
+          <a class="service-card" href="https://www.meidriveafrica.com/" target="_blank" rel="noopener noreferrer">
+            <span class="service-icon" aria-hidden="true">🎓</span>
+            <h3>Learning &amp; Driver Training</h3>
+            <p>Explore driver training and road-safety learning with MEI Drive Africa.</p>
+            <span class="service-status available">Available through MEI Drive</span>
+            <span class="service-arrow" aria-hidden="true">↗</span>
+          </a>
 
-        <div class="hero-panel" aria-label="MEI One connected services">
-          <div class="panel-orbit" aria-hidden="true"></div>
-          <div class="orbit-label label-a"><b>🚘</b> Vehicle care</div>
-          <div class="orbit-label label-b"><b>🛒</b> Shopping</div>
-          <div class="panel-core">
-            <span class="brand-mark">M</span>
-            <strong>MEI One</strong>
-            <span>Everyday services and opportunities, connected in one place.</span>
-          </div>
-        </div>
-      </div>
-    </section>
+          <article class="service-card coming-soon" aria-label="Towing, coming soon">
+            <span class="service-icon" aria-hidden="true">🛻</span>
+            <h3>Towing &amp; Recovery</h3>
+            <p>Vehicle recovery and towing assistance.</p>
+            <span class="service-status">Coming soon</span>
+          </article>
 
-    <section class="trust-strip" aria-label="MEI One benefits">
-      <div class="container trust-grid">
-        <div class="trust-item"><span class="trust-icon">◎</span><span><strong>Multiple services</strong>One convenient platform</span></div>
-        <div class="trust-item"><span class="trust-icon">↗</span><span><strong>Simple access</strong>Clear customer journeys</span></div>
-        <div class="trust-item"><span class="trust-icon">⌖</span><span><strong>Local connections</strong>Services for everyday needs</span></div>
-        <div class="trust-item"><span class="trust-icon">♡</span><span><strong>Customer focused</strong>Designed around convenience</span></div>
-      </div>
-    </section>
+          <article class="service-card coming-soon" aria-label="Roadside assistance, coming soon">
+            <span class="service-icon" aria-hidden="true">🧰</span>
+            <h3>Roadside Assistance</h3>
+            <p>Support for unexpected vehicle trouble on the road.</p>
+            <span class="service-status">Coming soon</span>
+          </article>
 
-    <section class="section services-section" id="services" aria-labelledby="servicesTitle">
+          <article class="servicees" aria-labelledby="servicesTitle">
       <div class="container">
         <div class="section-head">
           <div>
