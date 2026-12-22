@@ -87,7 +87,7 @@
       if (!response.ok || data.success === false) throw new Error(data.detail || data.error || "Supplier request failed.");
       return data;
     }
-    var pythonMutationActions = ["review_supplier_application", "update_account", "create_account", "save_credential", "create_manual_mapping", "link_product", "provision_approved_local_shops", "approve_dispatch", "reject_dispatch"];
+    var pythonMutationActions = ["review_supplier_application", "update_account", "create_account", "save_credential", "create_manual_mapping", "link_product", "provision_approved_local_shops", "approve_dispatch", "reject_dispatch", "sync_account", "submit_approved_dispatch"];
     if (pythonMutationActions.indexOf(action) >= 0) {
       if (!sb || !sb.auth || !sb.auth.getSession) throw new Error("Your administrator session is unavailable. Please sign in again.");
       var mutationSession = await sb.auth.getSession();
