@@ -1020,6 +1020,97 @@
   <script src="js/contact.js"></script>
 
   <script>
+    // Load approved providers independently of the homepage interaction scripts.
+    (function loadApprovedProvidersOnHome() {
+      "use strict";
+      const cfg = window.MEI_CONFIG || window.MEI_SUPABASE_CONFIG || {};
+      const base = String(cfg.SUPABASE_URL || cfg.url || cfg.supabaseUrl || "").replace(/\\/$/, "");
+      const key = cfg.SUPABASE_ANON_KEY || cfg.SUPABASE_PUBLISHABLE_KEY || cfg.anonKey || cfg.supabaseKey || "";
+      const target = document.getElementById("homeProviderList");
+      if (!target) return;
+      const showState = message => {
+        const state = document.createElement("div");
+        state.className = "home-network-state";
+        state.textContent = message;
+        target.replaceChildren(state);
+      };
+      if (!base || !key) {
+        showState("Approved provider listings are temporarily unavailable.");
+        console.error("MEI One homepage: Supabase public configuration is missing.");
+        return;
+      }
+      const headers = {
+        apikey: key,
+        Authorization: "Bearer " + key,
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      };
+      fetch(base + "/rest/v1/rpc/list_public_providers", {
+        method: "POST",
+        headers,
+        cache: "no-store",
+        body: JSON.stringify({ p_service_code: null, p_search: null, p_location: null })
+      })
+        .then(async response => {
+          if (!response.ok) {
+            const detail = await response.text().catch(() => "");
+            throw new Error("Provider request failed (" + response.status + "). " + detail.slice(0, 180));
+          }
+          return response.json();
+        })
+        .then(rows => {
+          target.replaceChildren();
+          if (!Array.isArray(rows) || rows.length === 0) {
+            showState("No approved service providers are listed yet. Newly approved providers will appear here automatically.");
+            return;
+          }
+          rows.slice(0, 4).forEach(provider => {
+            const card = document.createElement("article");
+            card.className = "home-network-card";
+            const top = document.createElement("div");
+            top.className = "home-network-card-top";
+            const avatar = document.createElement("div");
+            avatar.className = "home-network-avatar";
+            avatar.textContent = String(provider.business_name || provider.name || provider.full_name || "P").trim().charAt(0).toUpperCase();
+            const info = document.createElement("div");
+            const name = document.createElement("h4");
+            name.textContent = provider.business_name || provider.name || provider.full_name || "MEI One provider";
+            info.appendChild(name);
+            const meta = document.createElement("div");
+            meta.className = "home-network-meta";
+            const services = Array.isArray(provider.service_names) ? provider.service_names : [];
+            meta.textContent = [services.slice(0, 2).join(" · "), provider.location].filter(Boolean).join(" · ") || "MEI One service provider";
+            info.appendChild(meta);
+            top.append(avatar, info);
+            card.appendChild(top);
+            if (provider.description) {
+              const description = document.createElement("p");
+              const value = String(provider.description);
+              description.textContent = value.length > 105 ? value.slice(0, 102) + "…" : value;
+              card.appendChild(description);
+            }
+            if (provider.verified === true || provider.verified === "true" || provider.is_verified === true) {
+              const badge = document.createElement("span");
+              badge.className = "home-network-badge";
+              badge.textContent = "✓ Verified provider";
+              card.appendChild(badge);
+            }
+            const link = document.createElement("a");
+            link.className = "home-network-link";
+            link.href = "providers.html";
+            link.textContent = "View provider →";
+            card.appendChild(link);
+            target.appendChild(card);
+          });
+        })
+        .catch(error => {
+          console.error("MEI One homepage provider loading failed:", error);
+          showState("Approved provider listings are temporarily unavailable. Visit the provider directory.");
+        });
+    })();
+  </script>
+
+  <script>
     "use strict";
 
     (function () {
@@ -1164,56 +1255,7 @@
       });
 
 
-      // Public homepage directory: only approved providers and approved shops are queried.
-      (function loadApprovedHomeNetwork(){
-        const cfg=window.MEI_CONFIG||window.MEI_SUPABASE_CONFIG||{};
-        const base=String(cfg.SUPABASE_URL||cfg.url||"").replace(/\\/$/,"");
-        const key=cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_PUBLISHABLE_KEY||cfg.anonKey||"";
-        const providerList=document.getElementById("homeProviderList");
-        const shopList=document.getElementById("homeShopList");
-        if(!base||!key){providerList.textContent="Provider listings are temporarily unavailable.";shopList.textContent="Shop listings are temporarily unavailable.";return;}
-        const headers={apikey:key,Authorization:"Bearer "+key,Accept:"application/json","Content-Type":"application/json"};
-        function node(tag,className,text){const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=String(text);return n;}
-        function state(target,message){target.replaceChildren(node("div","home-network-state",message));}
-        function safeImage(url){try{const u=new URL(url);return u.protocol==="https:"?u.href:"";}catch(_){return"";}}
-        function providerCard(p){
-          const card=node("article","home-network-card"),top=node("div","home-network-card-top"),avatar=node("div","home-network-avatar",(p.name||p.business_name||"P").trim().charAt(0).toUpperCase());
-          const info=node("div","");info.appendChild(node("h4","",p.business_name||p.name||p.full_name||"MEI One provider"));
-          const services=Array.isArray(p.service_names)?p.service_names:[];
-          info.appendChild(node("div","home-network-meta",[services.slice(0,2).join(" · "),p.location].filter(Boolean).join(" · ")||"MEI One service provider"));
-          top.append(avatar,info);card.appendChild(top);
-          if(p.description)card.appendChild(node("p","",p.description.length>105?p.description.slice(0,102)+"…":p.description));
-          if(p.verified===true)card.appendChild(node("span","home-network-badge","✓ Verified provider"));
-          const link=node("a","home-network-link","View provider →");link.href="providers.html";card.appendChild(link);return card;
-        }
-        function shopCard(s){
-          const card=node("article","home-network-card"),top=node("div","home-network-card-top"),avatar=node("div","home-network-avatar","S");
-          const logo=safeImage(s.logo_url);if(logo){const img=document.createElement("img");img.src=logo;img.alt=(s.shop_name||"Shop")+" logo";img.loading="lazy";avatar.replaceChildren(img);}
-          const info=node("div","");info.appendChild(node("h4","",s.shop_name||"MEI One shop"));
-          info.appendChild(node("div","home-network-meta",[s.category,s.town,s.county].filter(Boolean).join(" · ")||"MEI One marketplace"));
-          top.append(avatar,info);card.appendChild(top);
-          if(s.description)card.appendChild(node("p","",s.description.length>105?s.description.slice(0,102)+"…":s.description));
-          card.appendChild(node("span","home-network-badge","✓ Approved shop"));
-          const link=node("a","home-network-link","Browse marketplace →");link.href="marketplace.html";card.appendChild(link);return card;
-        }
-        async function loadProviders(){
-          const response=await fetch(base+"/rest/v1/rpc/list_public_providers",{method:"POST",headers,body:JSON.stringify({p_service_code:null,p_search:null,p_location:null})});
-          if(!response.ok)throw new Error("Provider listing request failed ("+response.status+").");
-          const rows=await response.json();providerList.replaceChildren();
-          if(!Array.isArray(rows)||!rows.length){state(providerList,"No approved service providers are listed yet. Approved providers will appear here automatically.");return;}
-          rows.slice(0,4).forEach(p=>providerList.appendChild(providerCard(p)));
-        }
-        async function loadShops(){
-          const query="select=id,shop_name,description,category,town,county,logo_url,approved_at&status=eq.approved&order=approved_at.desc&limit=4";
-          const response=await fetch(base+"/rest/v1/marketplace_shops?"+query,{headers});
-          if(!response.ok)throw new Error("Shop listing request failed ("+response.status+").");
-          const rows=await response.json();shopList.replaceChildren();
-          if(!Array.isArray(rows)||!rows.length){state(shopList,"No approved shops are listed yet. Newly approved shops will appear here automatically.");return;}
-          rows.forEach(s=>shopList.appendChild(shopCard(s)));
-        }
-        loadProviders().catch(error=>{console.warn("Homepage providers:",error);state(providerList,"Approved provider listings are temporarily unavailable. Visit the provider directory.");});
-        loadShops().catch(error=>{console.warn("Homepage shops:",error);state(shopList,"Approved shop listings are temporarily unavailable. Visit the marketplace.");});
-      })();
+
 
       document.getElementById("year").textContent = new Date().getFullYear();
     })();
