@@ -146,3 +146,28 @@ with check (
       and ss.is_active = true
   )
 );
+
+-- Existing applications submitted under the former preliminary-review flow may
+-- still be in status='new' with provider_setup_payment_status='awaiting_payment'.
+-- Permit these already fee-snapshotted applications to use the same verified
+-- callback finalizer; the payment row, amount, currency, package and owner are
+-- still checked before approval.
+do $migration$
+declare
+  v_definition text;
+  v_updated text;
+begin
+  v_definition := pg_get_functiondef(
+    'public.finalize_provider_setup_payment(text,text,numeric,text)'::regprocedure
+  );
+  v_updated := replace(
+    v_definition,
+    'v_app.status not in (''awaiting_setup_payment'',''approved'')',
+    'v_app.status not in (''new'',''awaiting_setup_payment'',''approved'')'
+  );
+  if v_updated = v_definition then
+    raise exception 'Expected provider finalization status guard was not found';
+  end if;
+  execute v_updated;
+end;
+$migration$;
