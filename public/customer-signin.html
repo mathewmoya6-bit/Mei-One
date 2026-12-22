@@ -449,7 +449,13 @@
       if (params.get("next") === "seller-centre") {
         return "/seller-centre.html";
       }
+      const provider = params.get("provider");
       const service = params.get("service");
+      const subservice = params.get("subservice");
+      if (provider && service && subservice) {
+        const booking = new URLSearchParams({provider,service,subservice});
+        return "/customer-dashboard.html?" + booking.toString();
+      }
       return service
         ? "/customer-dashboard.html?service=" + encodeURIComponent(service)
         : "/customer-dashboard.html";
