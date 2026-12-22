@@ -72,30 +72,31 @@
 
   async function api(action, payload) {
     var sb = client();
-
-    if (!sb || !sb.functions || !sb.functions.invoke) {
-      throw new Error("Supabase client is unavailable. Check the existing admin configuration.");
+    var pythonReadActions = ["health", "list_supplier_applications", "list_accounts", "list_local_shops", "list_product_mappings", "list_dispatches"];
+    if (pythonReadActions.indexOf(action) >= 0) {
+      if (!sb || !sb.auth || !sb.auth.getSession) throw new Error("Your administrator session is unavailable. Please sign in again.");
+      var sessionResult = await sb.auth.getSession();
+      var token = sessionResult && sessionResult.data && sessionResult.data.session && sessionResult.data.session.access_token;
+      if (!token) throw new Error("Your administrator session has expired. Please sign in again.");
+      var response = await fetch("https://mei-one-backend.onrender.com/api/suppliers/admin/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+        body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+      });
+      var data = await response.json().catch(function () { return {}; });
+      if (!response.ok || data.success === false) throw new Error(data.detail || data.error || "Supplier request failed.");
+      return data;
     }
-
-    var result = await sb.functions.invoke(
-      "marketplace-supplier-engine",
-      {
-        body: Object.assign({ action: action }, payload || {})
-      }
-    );
-
+    if (!sb || !sb.functions || !sb.functions.invoke) throw new Error("Supabase client is unavailable. Check the existing admin configuration.");
+    var result = await sb.functions.invoke("marketplace-supplier-engine", { body: Object.assign({ action: action }, payload || {}) });
     if (result.error) {
       var message = result.error.message || "Supplier service request failed.";
       if (result.data && result.data.error) message = result.data.error;
       throw new Error(message);
     }
-
-    var data = result.data || {};
-    if (data.success === false) {
-      throw new Error(data.error || data.message || "The supplier request was not successful.");
-    }
-
-    return data;
+    var legacyData = result.data || {};
+    if (legacyData.success === false) throw new Error(legacyData.error || legacyData.message || "The supplier request was not successful.");
+    return legacyData;
   }
 
   function button(label, action, id, style) {
