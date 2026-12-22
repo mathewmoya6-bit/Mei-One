@@ -2,7 +2,7 @@ import re
 import secrets
 import httpx
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from auth import current_user
 from config import get_settings
@@ -302,6 +302,34 @@ async def setup_payment(body: SupplierSetupRequest, user: dict = Depends(current
     except Exception as exc:
         print("Supplier setup payment error:", str(exc))
         raise HTTPException(status_code=500, detail="Unable to initiate supplier setup payment.")
+
+
+@router.post("/internal/run-due")
+async def supplier_internal_run_due(request: Request):
+    """Private pg_cron entry point. Uses the existing Vault-held scheduler secret."""
+    supplied = request.headers.get("x-supplier-engine-secret", "")
+    if not supplied or len(supplied) > 4096:
+        raise HTTPException(status_code=401, detail="Invalid scheduler credential.")
+    client = db()
+    try:
+        expected = client.rpc(
+            "marketplace_supplier_read_secret",
+            {"p_secret_name": "marketplace_supplier_engine_cron_secret"},
+        ).execute().data
+        if not isinstance(expected, str) or not expected or not secrets.compare_digest(supplied, expected):
+            raise HTTPException(status_code=401, detail="Invalid scheduler credential.")
+        claimed = client.rpc(
+            "marketplace_supplier_claim_due_accounts", {"p_limit": 20}
+        ).execute().data or []
+        results = []
+        for account in claimed:
+            results.append(await _supplier_sync_account(client, account))
+        return {"success": True, "claimed": len(results), "results": results}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("Supplier scheduled sync failed:", str(exc))
+        raise HTTPException(status_code=503, detail="Scheduled supplier sync is temporarily unavailable.")
 
 
 # Administrator read APIs are served by the Python backend. Mutations are migrated
