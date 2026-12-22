@@ -4,8 +4,8 @@
    File: public/js/supplier-apply.js
 
    Uses:
-   - Shared Supabase client
-   - marketplace-supplier-engine Edge Function
+   - Shared Supabase client for login session
+   - MEI One Python FastAPI backend on Render
    - marketplace_supplier_applications table
 
    Does not activate supplier accounts or synchronisation.
@@ -185,9 +185,8 @@
     if (
       !sb ||
       !sb.auth ||
-      !sb.functions ||
       typeof sb.auth.getUser !== "function" ||
-      typeof sb.functions.invoke !== "function"
+      typeof sb.auth.getSession !== "function"
     ) {
       showNotice(
         "MEI One could not initialise the shared Supabase client. Please refresh and try again.",
@@ -218,8 +217,11 @@
       if (authError) throw authError;
 
       const user = authData && authData.user;
+      const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+      if (sessionError) throw sessionError;
+      const accessToken = sessionData && sessionData.session && sessionData.session.access_token;
 
-      if (!user) {
+      if (!user || !accessToken) {
         showNotice(
           "Please sign in to your MEI One account before applying.",
           "error"
@@ -335,8 +337,6 @@
          ------------------------------------------------------ */
 
       const payload = {
-        action: "apply_supplier",
-
         supplier_kind: supplierKind,
         business_name: businessName,
 
@@ -363,46 +363,35 @@
       };
 
       /* ------------------------------------------------------
-         CALL SUPABASE EDGE FUNCTION
+         CALL PYTHON BACKEND
          ------------------------------------------------------ */
 
-      const {
-        data,
-        error
-      } = await sb.functions.invoke(
-        "marketplace-supplier-engine",
+      const response = await fetch(
+        "https://mei-one-backend.onrender.com/api/suppliers/apply",
         {
-          body: payload
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + accessToken,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(payload)
         }
       );
 
-      if (error) {
-        let message =
-          error.message ||
-          "Supplier application could not be submitted.";
-
-        if (
-          error.context &&
-          typeof error.context.clone === "function"
-        ) {
-          try {
-            const response = error.context.clone();
-            const detail = await response.json();
-            if (detail && detail.error) message = detail.error;
-            if (detail && detail.application_id) retryApplicationId = detail.application_id;
-          } catch (_) {
-            // Retain the original error message.
-          }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.success !== true) {
+        const detail = data.detail;
+        if (detail && typeof detail === "object" && detail.application_id) {
+          retryApplicationId = detail.application_id;
+        } else if (data.application_id) {
+          retryApplicationId = data.application_id;
         }
-
+        const message = typeof detail === "string"
+          ? detail
+          : detail && detail.message
+            ? detail.message
+            : data.error || "Supplier application could not be submitted.";
         throw new Error(message);
-      }
-
-      if (!data || data.success !== true) {
-        throw new Error(
-          data?.error ||
-          "The supplier engine did not confirm the application."
-        );
       }
 
       /* ------------------------------------------------------
@@ -457,16 +446,29 @@
           retry.disabled = true;
           retry.textContent = "Requesting M-Pesa prompt...";
           try {
-            const { data, error: retryError } = await sb.functions.invoke(
-              "marketplace-supplier-engine",
-              { body: {
-                action: "retry_supplier_payment",
-                application_id: retryApplicationId,
-                contact_phone: value("contact_phone")
-              }}
+            const { data: retrySessionData, error: retrySessionError } = await sb.auth.getSession();
+            if (retrySessionError) throw retrySessionError;
+            const retryToken = retrySessionData && retrySessionData.session && retrySessionData.session.access_token;
+            if (!retryToken) throw new Error("Your login session has expired. Please sign in again.");
+            const retryResponse = await fetch(
+              "https://mei-one-backend.onrender.com/api/suppliers/setup-payment",
+              {
+                method: "POST",
+                headers: {
+                  "Authorization": "Bearer " + retryToken,
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                  application_id: retryApplicationId,
+                  phone_number: value("contact_phone")
+                })
+              }
             );
-            if (retryError) throw retryError;
-            if (!data || data.success !== true) throw new Error(data?.error || "Payment retry was not confirmed.");
+            const data = await retryResponse.json().catch(() => ({}));
+            if (!retryResponse.ok || data.success !== true) {
+              const detail = data.detail;
+              throw new Error(typeof detail === "string" ? detail : detail?.message || data.error || "Payment retry was not confirmed.");
+            }
             showNotice(
               "M-Pesa STK prompt sent to " + (data.payment?.phone || value("contact_phone")) +
               ". Enter your PIN. Your supplier application will be approved automatically after verified successful payment.",
