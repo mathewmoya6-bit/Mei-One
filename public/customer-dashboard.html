@@ -362,8 +362,8 @@
       const wantedService=(params.get("service")||"").toLowerCase();
       if(providerId){
         const {data:target,error:targetError}=await sb.from("partners")
-          .select("id,business_name,full_name,status,type,is_verified,location")
-          .eq("id",providerId).eq("type","service_provider").eq("status","approved").eq("is_verified",true).maybeSingle();
+          .select("id,user_id,business_name,full_name,status,type,is_verified,location")
+          .eq("user_id",providerId).eq("type","service_provider").eq("status","approved").eq("is_verified",true).maybeSingle();
         if(targetError)throw targetError;
         if(!target)throw new Error("This provider is no longer approved or listed.");
         const {data:links,error:linksError}=await sb.from("partner_subservices")
@@ -376,7 +376,7 @@
         const chosen=valid.find(row=>String(row.subservice_code).toLowerCase()===wantedCode)||valid[0];
         const service=findService(chosen.service_id);
         if(!service||externalUrl(svcKey(service)))throw new Error("This provider's service is not currently bookable through MEI One.");
-        providerTarget={id:target.id,name:target.business_name||target.full_name||"MEI One provider",serviceId:service.id,subserviceId:chosen.id,subserviceIds:valid.filter(row=>String(row.service_id)===String(service.id)).map(row=>String(row.id))};
+        providerTarget={id:target.id,userId:target.user_id,name:target.business_name||target.full_name||"MEI One provider",serviceId:service.id,subserviceId:chosen.id,subserviceIds:valid.filter(row=>String(row.service_id)===String(service.id)).map(row=>String(row.id))};
         openRequestForm(service);
         $("selectedSubservice").value=String(chosen.id);
         onSubChange();
@@ -559,7 +559,7 @@
       const requestId=createRequestId();let uploaded=[];
       if(matter.files.length){btn.textContent="Uploading documents…";uploaded=await uploadMatterFiles(authenticatedUser.id,requestId,matter.files);}
       const customerName=currentProfile?.full_name||authenticatedUser.user_metadata?.full_name||authenticatedUser.user_metadata?.name||"Customer";
-      const payload={...(requestId?{id:requestId}:{}),user_id:authenticatedUser.id,service_id:service.builtin?null:service.id,request_type:(providerTarget?(subservices.find(row=>String(row.id)===String($("selectedSubservice").value))?.subservice_code||""):code==="home"?(subservices.find(row=>String(row.id)===String($("selectedSubservice").value))?.subservice_code||"home"):code),service:code,status:"pending",provider_id:null,requested_provider_id:providerTarget?.id||null,title,details:details||null,notes:notes||null,pickup,dropoff:dropoff||null,pickup_address:pickup,destination_address:dropoff||null,customer_name:customerName,latitude:from?.lat??null,longitude:from?.lng??null,dropoff_latitude:to?.lat??null,dropoff_longitude:to?.lng??null};
+      const payload={...(requestId?{id:requestId}:{}),user_id:authenticatedUser.id,service_id:service.builtin?null:service.id,request_type:(providerTarget?(subservices.find(row=>String(row.id)===String($("selectedSubservice").value))?.subservice_code||""):code==="home"?(subservices.find(row=>String(row.id)===String($("selectedSubservice").value))?.subservice_code||"home"):code),service:code,status:"pending",provider_id:null,requested_provider_id:providerTarget?.userId||null,title,details:details||null,notes:notes||null,pickup,dropoff:dropoff||null,pickup_address:pickup,destination_address:dropoff||null,customer_name:customerName,latitude:from?.lat??null,longitude:from?.lng??null,dropoff_latitude:to?.lat??null,dropoff_longitude:to?.lng??null};
       btn.textContent="Submitting request…";const {data,error}=await sb.from("service_requests").insert(payload).select("id").single();
       if(error&&uploaded.length){try{await sb.storage.from(DOC_BUCKET).remove(uploaded);}catch{}}
       if(error){console.error("Customer request INSERT rejected:",{code:error.code,message:error.message,details:error.details,hint:error.hint,userId:authenticatedUser.id,payload});throw error;}
