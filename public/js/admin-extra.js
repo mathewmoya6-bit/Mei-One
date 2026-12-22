@@ -1189,41 +1189,32 @@
 
   /* ============================================================
      SUPPLIER CONNECTIONS
-
-     Private supplier data is accessed only through the
-     marketplace-supplier-engine Edge Function.
+     Private supplier data is served by the authenticated Python API.
   ============================================================ */
 
   async function loadSupplierAccounts() {
     var client = getSupabase();
-
-    if (!client || !client.functions) {
-      throw new Error("Supabase Edge Functions are unavailable.");
+    if (!client || !client.auth || !client.auth.getSession) {
+      throw new Error("Administrator session is unavailable.");
     }
+    var sessionResult = await client.auth.getSession();
+    var token = sessionResult && sessionResult.data && sessionResult.data.session &&
+      sessionResult.data.session.access_token;
+    if (!token) throw new Error("Administrator session expired. Please sign in again.");
 
-    var result = await client.functions.invoke(
-      "marketplace-supplier-engine",
-      {
-        body: {
-          action: "list_accounts"
-        }
-      }
-    );
-
-    if (result.error) throw result.error;
-
-    if (
-      !result.data ||
-      result.data.success === false
-    ) {
-      throw new Error(
-        result.data && result.data.error
-          ? result.data.error
-          : "Could not retrieve supplier accounts."
-      );
+    var response = await fetch("https://mei-one-backend.onrender.com/api/suppliers/admin/action", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      body: JSON.stringify({ action: "list_accounts" })
+    });
+    var data = await response.json().catch(function () { return {}; });
+    if (!response.ok || data.success === false) {
+      throw new Error(data.detail || data.error || "Could not retrieve supplier accounts.");
     }
-
-    return result.data.accounts || [];
+    return data.accounts || [];
   }
 
   function renderSupplierConnections(parent, accounts, error, reload) {
