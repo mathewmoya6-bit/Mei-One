@@ -625,12 +625,14 @@ dialog::backdrop{background:#071a2f88}
         '<button type="button" data-ws-tab="requests" aria-selected="true">New requests</button>' +
         '<button type="button" data-ws-tab="jobs" aria-selected="false">My jobs</button>' +
         '<button type="button" data-ws-tab="history" aria-selected="false">Work history</button>' +
+        '<button type="button" data-ws-tab="earnings" aria-selected="false">Earnings</button>' +
         '<button type="button" data-ws-tab="services" aria-selected="false">My services</button>' +
         '<button type="button" data-ws-tab="profile" aria-selected="false">Business profile</button>' +
       '</nav>' +
       '<div data-ws-panel="requests"><h2>Customer requests</h2><p class="note">New requests are matched to your approved service categories. Customer contact details are shown only after you accept a request.</p><div class="list" id="wsRequests"><div class="empty">Loading requests…</div></div></div>' +
       '<div data-ws-panel="jobs" hidden><h2>Confirmed jobs</h2><p class="note">Update each job as work progresses. Completion is recorded against the customer request.</p><div class="list" id="wsJobs"><div class="empty">Loading jobs…</div></div></div>' +
       '<div data-ws-panel="history" hidden><h2>Completed work</h2><p class="note">Your most recent completed service requests.</p><div class="list" id="wsHistory"><div class="empty">Loading history…</div></div></div>' +
+      '<div data-ws-panel="earnings" hidden><h2>Earnings &amp; settlement</h2><p class="note">Amounts are calculated from MEI One service financial records. A calculated earning is not proof that a payout has been transferred.</p><div class="summary" style="margin:12px 0"><div class="stat"><span>Calculated net earnings</span><strong id="wsNetEarnings">KES 0</strong></div><div class="stat"><span>Financial records</span><strong id="wsFinancialCount">0</strong></div></div><div class="list" id="wsFinancials"><div class="empty">Loading financial records…</div></div><div class="empty" style="margin-top:12px">Provider bank / M-Pesa payout processing is not yet enabled for this service-provider workflow. MEI One must confirm settlement arrangements before any amount is marked as paid.</div></div>' +
       '<div data-ws-panel="services" hidden><h2>Approved service categories</h2><p class="note">Only categories approved by MEI One and enabled in the service catalogue can receive requests and appear publicly.</p><div class="list" id="wsServices"><div class="empty">Loading services…</div></div></div>' +
       '<div data-ws-panel="profile" hidden><h2>Business profile</h2><div class="card"><dl class="kv">' +
         '<dt>Business name</dt><dd id="wsBusiness">—</dd><dt>Account contact</dt><dd id="wsContact">—</dd><dt>Phone</dt><dd id="wsPhone">—</dd><dt>Location</dt><dd id="wsLocation">—</dd><dt>Account approval</dt><dd id="wsApproval">—</dd><dt>Identity verification</dt><dd id="wsVerification">—</dd><dt>Customer rating</dt><dd id="wsRating">—</dd>' +
@@ -638,7 +640,7 @@ dialog::backdrop{background:#071a2f88}
     const hero = document.querySelector(".hero");
     if (hero) hero.after(section);
 
-    const wsState = { requests: [], jobs: [], history: [], categories: [], parentServices: [] };
+    const wsState = { requests: [], jobs: [], history: [], categories: [], parentServices: [], financials: [] };
     const setWsTab = (name) => {
       section.querySelectorAll("[data-ws-tab]").forEach(button => {
         const selected = button.dataset.wsTab === name;
@@ -659,7 +661,7 @@ dialog::backdrop{background:#071a2f88}
       return Number.isNaN(date.getTime()) ? "Date not available" : date.toLocaleString();
     };
     const loadWorkspace = async () => {
-      const [requestResult, jobResult, historyResult, categoryResult] = await Promise.all([
+      const [requestResult, jobResult, historyResult, categoryResult, financialResult] = await Promise.all([
         sb.from("service_requests")
           .select("id,title,service,request_type,pickup,created_at,price,status,service_id,requested_provider_id")
           .eq("status","pending").is("provider_id",null).order("created_at",{ascending:false}).limit(50),
@@ -671,7 +673,10 @@ dialog::backdrop{background:#071a2f88}
           .eq("provider_id",me.id).eq("status","completed").order("completed_at",{ascending:false}).limit(30),
         sb.from("partner_subservices")
           .select("id,status,service_subservices(subservice_code,subservice_name,category_group,service_id,is_active,provider_registration_enabled)")
-          .eq("partner_id",provider.id).order("created_at",{ascending:false})
+          .eq("partner_id",provider.id),
+        sb.from("service_request_financials")
+          .select("service_request_id,currency,provider_gross_earnings,provider_net_payout,financial_status,calculated_at,service_requests!inner(provider_id,title,status)")
+          .eq("service_requests.provider_id",me.id).order("calculated_at",{ascending:false}).limit(50)
       ]);
       if (requestResult.error) banner("ws-requests","error","Could not load new requests: "+requestResult.error.message);
       else { wsState.requests = requestResult.data || []; clearBanner("ws-requests"); }
@@ -681,6 +686,8 @@ dialog::backdrop{background:#071a2f88}
       else { wsState.history = historyResult.data || []; clearBanner("ws-history"); }
       if (categoryResult.error) banner("ws-services","error","Could not load your service categories: "+categoryResult.error.message);
       else { wsState.categories = categoryResult.data || []; clearBanner("ws-services"); }
+      if (financialResult.error) banner("ws-financials","error","Could not load earnings: "+financialResult.error.message);
+      else { wsState.financials = financialResult.data || []; clearBanner("ws-financials"); }
 
       const serviceIds = [...new Set(wsState.categories.map(row => row.service_subservices?.service_id).filter(Boolean))];
       if (serviceIds.length) {
@@ -721,6 +728,12 @@ dialog::backdrop{background:#071a2f88}
       };
       $("wsJobs").innerHTML = wsState.jobs.length ? wsState.jobs.map(row => renderOwnedJob(row,false)).join("") : emptyCard("You have no accepted or in-progress jobs.");
       $("wsHistory").innerHTML = wsState.history.length ? wsState.history.map(row => renderOwnedJob(row,true)).join("") : emptyCard("Completed jobs will appear here.");
+      const netTotal = wsState.financials.reduce((sum,row) => sum + (Number(row.provider_net_payout) || 0),0);
+      $("wsNetEarnings").textContent = "KES " + netTotal.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
+      $("wsFinancialCount").textContent = wsState.financials.length;
+      $("wsFinancials").innerHTML = wsState.financials.length ? wsState.financials.map(row =>
+        '<article class="card"><div class="top"><div><h3>'+esc(row.service_requests?.title || "Service request")+'</h3><div class="ref">#MEI-'+esc(String(row.service_request_id).slice(0,8).toUpperCase())+'</div></div><span class="badge">'+esc(String(row.financial_status || "calculated").replace(/_/g," "))+'</span></div><p><strong>Provider gross:</strong> '+esc(row.currency || "KES")+' '+esc(Number(row.provider_gross_earnings || 0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}))+'</p><p><strong>Estimated net:</strong> '+esc(row.currency || "KES")+' '+esc(Number(row.provider_net_payout || 0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}))+'</p><p><strong>Calculated:</strong> '+esc(dateLabel(row.calculated_at))+'</p></article>'
+      ).join("") : emptyCard("No service financial records have been calculated for your jobs yet.");
       $("wsServices").innerHTML = wsState.categories.length ? wsState.categories.map(row => {
         const sub = row.service_subservices || {};
         const parent = wsState.parentServices.find(s => s.id === sub.service_id);
