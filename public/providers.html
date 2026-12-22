@@ -185,6 +185,11 @@
     if(p.description)c.appendChild(el("p",{},p.description));
     if(p.services.length){const tags=el("div",{class:"tags"});p.services.slice(0,5).forEach(s=>tags.appendChild(el("span",{class:"tag"},s)));c.appendChild(tags);}
     const actions=el("div",{class:"card-actions"}),tel=kePhone(p.phone),wa=kePhone(p.whatsapp||p.phone);
+    const primaryCode=(p.serviceCodes||[]).find(Boolean);
+    if(p.id&&primaryCode){
+      const requestUrl="customer-dashboard.html?provider="+encodeURIComponent(p.id)+"&service=provider_network&subservice="+encodeURIComponent(primaryCode);
+      actions.appendChild(el("a",{class:"btn btn-primary btn-sm",href:requestUrl},"Request this provider"));
+    }
     if(tel)actions.appendChild(el("a",{class:"btn btn-dark btn-sm",href:"tel:+"+tel},"Call provider"));
     if(wa)actions.appendChild(el("a",{class:"btn btn-outline btn-sm",target:"_blank",rel:"noopener noreferrer",href:"https://wa.me/"+wa+"?text="+encodeURIComponent("Hello, I found your services on MEI One and would like to enquire.")},"WhatsApp"));
     if(actions.children.length)c.appendChild(actions);return c;
