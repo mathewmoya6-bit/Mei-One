@@ -702,9 +702,52 @@
             </div>
           </div>
         </details>
-      </div>
-    </section>
+      </nav>
 
+      <div class="nav-actions">
+        <a class="btn btn-outline" href="customer-signin.html">Sign in</a>
+        <button class="btn btn-primary" type="button" data-account-modal>Get started</button>
+      </div>
+      <button class="menu-toggle" id="menuToggle" type="button"
+        aria-label="Open navigation" aria-expanded="false" aria-controls="navLinks">☰</button>
+    </div>
+  </header>
+
+  <section class="hero" id="home" aria-labelledby="homeTitle">
+    <div class="container hero-grid">
+      <div class="hero-content">
+        <div class="eyebrow">One platform. Everyday solutions.</div>
+        <h1 id="homeTitle">Life’s easier when it’s all <span>connected.</span></h1>
+        <p class="hero-copy">Shop products, find trusted service providers and access specialist services through the MEI network — all from one convenient place.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="marketplace.html">Explore marketplace <span aria-hidden="true">→</span></a>
+          <a class="btn btn-outline" href="providers.html">Find a service provider <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="hero-note">Built for customers and businesses across Kenya.</p>
+      </div>
+      <div class="hero-panel" aria-label="MEI One connects shopping and services">
+        <div class="panel-orbit" aria-hidden="true"></div>
+        <div class="orbit-label label-a"><b aria-hidden="true">🛍️</b> Marketplace</div>
+        <div class="panel-core">
+          <span class="brand-mark" aria-hidden="true">M</span>
+          <strong>MEI ONE</strong>
+          <span>Everything you need, connected in one place.</span>
+        </div>
+        <div class="orbit-label label-b"><b aria-hidden="true">🧰</b> Services</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="trust-strip" aria-label="MEI One benefits">
+    <div class="container trust-grid">
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true">✓</span><span><strong>Approved network</strong>Reviewed businesses and providers</span></div>
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true">🔎</span><span><strong>Easy discovery</strong>Find services by category and town</span></div>
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true">🔐</span><span><strong>Secure accounts</strong>Manage your activity in one place</span></div>
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true">🇰🇪</span><span><strong>Kenya focused</strong>Made for local customers and businesses</span></div>
+    </div>
+  </section>
+
+  <main>
     <section class="section how-section" id="how">
       <div class="container how-grid">
         <div>
@@ -872,19 +915,6 @@
     </div>
   </footer>
 
-
-  <div class="modal-backdrop" id="providerModal" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle" aria-hidden="true">
-    <div class="modal provider-modal">
-      <div class="modal-head">
-        <h3 id="providerModalTitle">Sample providers</h3>
-        <button class="close" id="closeProviderModal" type="button" aria-label="Close provider profiles">×</button>
-      </div>
-      <p id="providerModalIntro">Explore sample profiles in this category.</p>
-      <div class="provider-list" id="providerList"></div>
-      <div class="profile-note"><strong>Demo only:</strong> Provider names, profiles, locations and prices below are illustrative examples. They are not real provider accounts or verified offers.</div>
-      <div class="provider-actions"><button class="btn btn-outline" id="backToCategories" type="button">Back to categories</button><button class="btn btn-dark" id="closeProviderAction" type="button">Close</button></div>
-    </div>
-  </div>
 
   <div class="modal-backdrop" id="accountModal" role="dialog"
     aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
@@ -1162,74 +1192,6 @@
           closeMenu();
         }
       });
-
-
-      const providerModal = document.getElementById("providerModal");
-      const providerList = document.getElementById("providerList");
-      const providerTitle = document.getElementById("providerModalTitle");
-      const providerIntro = document.getElementById("providerModalIntro");
-      const categoryData = {
-        plumbing: { title:"Plumbing", intro:"Sample plumbers for household plumbing jobs.", providers:[
-          {name:"Demo Provider 01", initials:"DP", area:"Kilimani, Nairobi", service:"Tap repairs, leaks and pipe fitting", price:"Illustrative from KES 1,500"},
-          {name:"Demo Provider 02", initials:"DP", area:"Kasarani, Nairobi", service:"Bathroom fittings and water systems", price:"Illustrative from KES 2,000"}]},
-        electrical: { title:"Electrical", intro:"Sample electricians for household electrical work.", providers:[
-          {name:"Demo Provider 03", initials:"DP", area:"Westlands, Nairobi", service:"Lighting, sockets and fault checks", price:"Illustrative from KES 1,800"},
-          {name:"Demo Provider 04", initials:"DP", area:"Rongai, Kajiado", service:"Wiring and small installations", price:"Illustrative from KES 2,500"}]},
-        cleaning: { title:"Cleaning & laundry", intro:"Sample home and laundry service profiles.", providers:[
-          {name:"Demo Provider 05", initials:"DP", area:"South B, Nairobi", service:"Home cleaning and deep cleaning", price:"Illustrative from KES 2,000"},
-          {name:"Demo Provider 06", initials:"DP", area:"Ruaka, Kiambu", service:"Laundry, ironing and home care", price:"Illustrative from KES 1,200"}]},
-        automotive: { title:"Automotive", intro:"Sample vehicle maintenance and car-care profiles.", providers:[
-          {name:"Demo Provider 07", initials:"DP", area:"Industrial Area, Nairobi", service:"Diagnostics and routine maintenance", price:"Illustrative from KES 3,000"},
-          {name:"Demo Provider 08", initials:"DP", area:"Thika Road, Nairobi", service:"Mobile mechanic and minor repairs", price:"Illustrative from KES 2,500"}]},
-        moving: { title:"Moving & errands", intro:"Sample moving and local errand profiles.", providers:[
-          {name:"Demo Provider 09", initials:"DP", area:"Embakasi, Nairobi", service:"Small house moves and pickups", price:"Illustrative from KES 4,000"},
-          {name:"Demo Provider 10", initials:"DP", area:"Kikuyu, Kiambu", service:"Furniture transport and errands", price:"Illustrative from KES 2,000"}]},
-        catering: { title:"Events & catering", intro:"Sample catering and private-chef profiles.", providers:[
-          {name:"Demo Provider 11", initials:"DP", area:"Lavington, Nairobi", service:"Small-event catering and buffet setup", price:"Illustrative from KES 650 per person"},
-          {name:"Demo Provider 12", initials:"DP", area:"Ruiru, Kiambu", service:"Snacks, cakes and event meals", price:"Illustrative from KES 500 per person"}]},
-        photography: { title:"Photography", intro:"Sample event and portrait photography profiles.", providers:[
-          {name:"Demo Provider 13", initials:"DP", area:"CBD, Nairobi", service:"Portraits and family sessions", price:"Illustrative from KES 5,000"},
-          {name:"Demo Provider 14", initials:"DP", area:"Syokimau, Machakos", service:"Event and product photography", price:"Illustrative from KES 8,000"}]},
-        beauty: { title:"Beauty & personal care", intro:"Sample beauty and grooming profiles.", providers:[
-          {name:"Demo Provider 15", initials:"DP", area:"Parklands, Nairobi", service:"Makeup and occasion styling", price:"Illustrative from KES 2,500"},
-          {name:"Demo Provider 16", initials:"DP", area:"Umoja, Nairobi", service:"Hair styling and grooming", price:"Illustrative from KES 1,500"}]}
-      };
-
-      function closeProviderModal() {
-        providerModal.classList.remove("open");
-        providerModal.setAttribute("aria-hidden", "true");
-        document.body.classList.remove("modal-open");
-      }
-
-      function openProviderCategory(key) {
-        const category = categoryData[key];
-        if (!category) return;
-        providerTitle.textContent = category.title + " — sample providers";
-        providerIntro.textContent = category.intro;
-        providerList.innerHTML = category.providers.map(function (provider) {
-          return '<article class="provider-card"><div class="provider-avatar" aria-hidden="true">' + provider.initials + '</div><div><h4>' + provider.name + ' <span class="demo-tag">DEMO</span></h4><p>' + provider.area + '<br>' + provider.service + '</p><span class="provider-price">' + provider.price + '</span></div></article>';
-        }).join("");
-        providerModal.classList.add("open");
-        providerModal.setAttribute("aria-hidden", "false");
-        document.body.classList.add("modal-open");
-        document.getElementById("closeProviderModal").focus();
-      }
-
-      document.getElementById("categoryGrid").addEventListener("click", function (event) {
-        const card = event.target.closest("[data-category]");
-        if (card) openProviderCategory(card.getAttribute("data-category"));
-      });
-      document.getElementById("closeProviderModal").addEventListener("click", closeProviderModal);
-      document.getElementById("closeProviderAction").addEventListener("click", closeProviderModal);
-      document.getElementById("backToCategories").addEventListener("click", closeProviderModal);
-      providerModal.addEventListener("click", function (event) {
-        if (event.target === providerModal) closeProviderModal();
-      });
-      document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && providerModal.classList.contains("open")) closeProviderModal();
-      });
-
-
 
 
       document.getElementById("year").textContent = new Date().getFullYear();
