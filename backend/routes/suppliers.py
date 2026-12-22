@@ -1,5 +1,6 @@
 import re
 import secrets
+import httpx
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -421,11 +422,28 @@ async def supplier_admin_mutation(body: dict, admin: dict = Depends(current_admi
             decision = str(body.get("decision") or "").strip()
             if not UUID_RE.fullmatch(app_id) or decision not in {"approved", "rejected"}:
                 raise HTTPException(status_code=400, detail="A valid application ID and approved/rejected decision are required.")
-            result = client.rpc("marketplace_supplier_review_application", {
+            settings = get_settings()
+            access_token = admin.get("_access_token")
+            if not access_token or not settings.supabase_url or not settings.supabase_anon_key:
+                raise HTTPException(status_code=503, detail="Secure application review authentication is unavailable.")
+            rpc_headers = {
+                "apikey": settings.supabase_anon_key,
+                "Authorization": "Bearer " + access_token,
+                "Content-Type": "application/json",
+            }
+            rpc_payload = {
                 "p_application_id": app_id, "p_decision": decision,
                 "p_admin_user_id": actor_id, "p_review_notes": str(body.get("review_notes") or "")[:2000] or None
-            }).execute()
-            return result.data
+            }
+            async with httpx.AsyncClient(timeout=20) as rpc_client:
+                rpc_response = await rpc_client.post(
+                    settings.supabase_url.rstrip("/") + "/rest/v1/rpc/marketplace_supplier_review_application",
+                    headers=rpc_headers, json=rpc_payload
+                )
+            if rpc_response.status_code >= 400:
+                print("Supplier application review RPC rejected:", rpc_response.status_code, rpc_response.text[:500])
+                raise HTTPException(status_code=409, detail="Supplier application review could not be completed. Refresh and verify the application status.")
+            return rpc_response.json()
         if action == "create_account":
             kind = str(body.get("supplier_kind") or "")
             provider = str(body.get("provider_code") or "")
