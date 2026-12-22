@@ -98,7 +98,7 @@ function render(){
   const refreshButton=el("button","","Refresh payment status");
   refreshButton.style.marginLeft="8px";
   refreshButton.addEventListener("click",async()=>{refreshButton.disabled=true;try{await load();show("Application and payment status refreshed.","ok");}catch(e){show(e.message,"error");}finally{refreshButton.disabled=false;}});
-  if(["new","awaiting_setup_payment"].includes(app.status) && ["awaiting_payment","failed"].includes(app.provider_setup_payment_status)){
+  if(app.status==="awaiting_setup_payment" && ["awaiting_payment","failed"].includes(app.provider_setup_payment_status)){
    const phoneLabel=el("label","","M-Pesa phone number");
    const phoneInput=el("input");phoneInput.type="tel";phoneInput.placeholder="07XXXXXXXX";phoneInput.autocomplete="tel";phoneInput.required=true;
    phoneLabel.appendChild(phoneInput);feeCard.appendChild(phoneLabel);
@@ -126,7 +126,7 @@ function render(){
   if(app.provider_setup_payment_status==="paid"){
    feeCard.appendChild(el("p","note","Payment has been confirmed and your provider application is automatically approved. Any required service-category verification may continue separately."));
   }else if(app.status!=="awaiting_setup_payment"){
-   feeCard.appendChild(el("p","note","If the initial STK prompt was not accepted or payment failed, use the retry button above. A successful Safaricom-confirmed payment automatically approves your provider application; service categories remain subject to evidence verification."));
+   feeCard.appendChild(el("p","note","This application is still in the earlier review state. New provider applications now trigger M-Pesa STK immediately after submission. Ask MEI One support to move this earlier application into payment, or submit a new application to use the updated flow."));
   }
   root.appendChild(feeCard);
  }
