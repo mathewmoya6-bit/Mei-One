@@ -132,7 +132,7 @@
   function normalise(p){
     const services=Array.isArray(p.service_names)?p.service_names:(Array.isArray(p.services)?p.services:(p.services?[String(p.services)]:[]));
     const serviceCodes=Array.isArray(p.service_codes)?p.service_codes:(p.service_code?[String(p.service_code)]:[]);
-    return {id:p.partner_id||p.id,name:p.business_name||p.company_name||p.full_name||p.name||"MEI One provider",category:categoryFor(Object.assign({},p,{services})),serviceCodes,location:p.town||p.location||p.city||p.area||"",description:p.description||p.details||p.about||"",phone:p.phone||p.phone_number||p.contact_phone||"",whatsapp:p.whatsapp||p.whatsapp_number||p.phone||p.phone_number||"",rating:p.rating??null,verified:p.is_verified===true||p.is_verified==="true"||p.verified===true||p.verification_status==="verified",services};
+    return {id:p.partner_id||p.id,bookingUserId:p.provider_user_id||"",name:p.business_name||p.company_name||p.full_name||p.name||"MEI One provider",category:categoryFor(Object.assign({},p,{services})),serviceCodes,location:p.town||p.location||p.city||p.area||"",description:p.description||p.details||p.about||"",phone:p.phone||p.phone_number||p.contact_phone||"",whatsapp:p.whatsapp||p.whatsapp_number||p.phone||p.phone_number||"",rating:p.rating??null,verified:p.is_verified===true||p.is_verified==="true"||p.verified===true||p.verification_status==="verified",services};
   }
   function populateDynamicCategories(rows){
     const known=new Set(CATEGORIES.map(c=>c[0]));
@@ -186,8 +186,8 @@
     if(p.services.length){const tags=el("div",{class:"tags"});p.services.slice(0,5).forEach(s=>tags.appendChild(el("span",{class:"tag"},s)));c.appendChild(tags);}
     const actions=el("div",{class:"card-actions"}),tel=kePhone(p.phone),wa=kePhone(p.whatsapp||p.phone);
     const primaryCode=(p.serviceCodes||[]).find(Boolean);
-    if(p.id&&primaryCode){
-      const requestUrl="customer-dashboard.html?provider="+encodeURIComponent(p.id)+"&service=provider_network&subservice="+encodeURIComponent(primaryCode);
+    if(p.bookingUserId&&primaryCode){
+      const requestUrl="customer-dashboard.html?provider="+encodeURIComponent(p.bookingUserId)+"&service=provider_network&subservice="+encodeURIComponent(primaryCode);
       actions.appendChild(el("a",{class:"btn btn-primary btn-sm",href:requestUrl},"Request this provider"));
     }
     if(tel)actions.appendChild(el("a",{class:"btn btn-dark btn-sm",href:"tel:+"+tel},"Call provider"));
