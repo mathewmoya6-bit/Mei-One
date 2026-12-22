@@ -463,6 +463,7 @@
         <button type="button" data-admin-section="customers"><span class="admin-nav-icon" aria-hidden="true">🧑</span>Customers</button>
         <button type="button" data-admin-section="requests"><span class="admin-nav-icon" aria-hidden="true">🧾</span>Service Requests</button>
         <button type="button" data-admin-section="providers"><span class="admin-nav-icon" aria-hidden="true">🤝</span>Providers</button>
+        <button type="button" data-admin-section="leads"><span class="admin-nav-icon" aria-hidden="true">🎯</span>Growth &amp; lead discovery</button>
         <button type="button" data-admin-section="services"><span class="admin-nav-icon" aria-hidden="true">💲</span>Services &amp; prices</button>
         <button type="button" data-admin-section="catalogue"><span class="admin-nav-icon" aria-hidden="true">▤</span>Service catalogue</button>
         <button type="button" data-admin-section="apps"><span class="admin-nav-icon" aria-hidden="true">📋</span>Applications</button>
@@ -764,7 +765,7 @@
         name === "towing" || name === "roadside" || name === "auto" ||
         name === "marketplace" || name === "home" || name === "learn" ||
         name === "accident" || name === "providers" || name === "services" || name === "catalogue" ||
-        name === "customers" || name === "requests" || name === "complaints" || name === "reviews" || name === "reports");
+        name === "customers" || name === "requests" || name === "complaints" || name === "reviews" || name === "reports" || name === "leads");
 
       // Update sidebar active state
       $$(".admin-nav button, .admin-nav a").forEach(function (btn) {
@@ -1025,6 +1026,7 @@
         reviews: "Reviews and ratings",
         reports: "Reports and analytics",
         providers: "Service providers",
+        leads: "Growth & lead discovery",
         services: "Services and prices",
         catalogue: "Current service catalogue",
         auto: "MEI Auto",
@@ -1454,6 +1456,7 @@
   <script src="js/admin-extra.js"></script>
 <script src="js/admin-provider-review.js"></script>
 <script src="js/admin-suppliers.js"></script>
+<script src="js/admin-leads.js"></script>
 
 </body>
 </html>
