@@ -58,7 +58,7 @@ async def setup_payment(body: ProviderSetupRequest, user: dict = Depends(current
                 active = client.table("provider_setup_payments").select("id").eq("application_id", application_id).in_("payment_status", ["pending", "processing"]).limit(1).execute().data or []
             if active:
                 raise HTTPException(status_code=409, detail="An earlier provider STK checkout is still active with Safaricom. No duplicate prompt was sent; wait for the final result or callback.")
-        reference = "PSET" + secrets.token_hex(6).upper()
+        reference = "PSET" + secrets.token_hex(4).upper()  # Safaricom AccountReference limit: 12 characters
         now = datetime.now(timezone.utc).isoformat()
         inserted = client.table("provider_setup_payments").insert({
             "application_id": application_id, "user_id": user["id"],
