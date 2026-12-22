@@ -400,3 +400,174 @@ async def supplier_admin_read_action(body: dict, admin: dict = Depends(current_a
     except Exception as exc:
         print("Supplier administrator read error:", action, str(exc))
         raise HTTPException(status_code=503, detail="Unable to load supplier management data.")
+
+
+@router.post("/admin/mutate")
+async def supplier_admin_mutation(body: dict, admin: dict = Depends(current_admin)):
+    action = str(body.get("action") or "").strip()
+    role = str(admin.get("role") or "").upper()
+    actor_id = admin.get("user_id")
+    if not actor_id:
+        raise HTTPException(status_code=403, detail="Administrator identity is unavailable.")
+    # Supplier operations are restricted to active operational administrators.
+    allowed_roles = {"SUPER_ADMIN", "ADMIN", "OPERATIONS"}
+    if role not in allowed_roles:
+        raise HTTPException(status_code=403, detail="Your administrator role cannot change supplier records.")
+    client = db()
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        if action == "review_supplier_application":
+            app_id = str(body.get("application_id") or "").strip()
+            decision = str(body.get("decision") or "").strip()
+            if not UUID_RE.fullmatch(app_id) or decision not in {"approved", "rejected"}:
+                raise HTTPException(status_code=400, detail="A valid application ID and approved/rejected decision are required.")
+            result = client.rpc("marketplace_supplier_review_application", {
+                "p_application_id": app_id, "p_decision": decision,
+                "p_admin_user_id": actor_id, "p_review_notes": str(body.get("review_notes") or "")[:2000] or None
+            }).execute()
+            return result.data
+        if action == "create_account":
+            kind = str(body.get("supplier_kind") or "")
+            provider = str(body.get("provider_code") or "")
+            name = str(body.get("display_name") or "").strip()[:160]
+            country = str(body.get("country_code") or "").upper()
+            currency = str(body.get("currency_code") or "").upper()
+            mode = str(body.get("connection_mode") or "api")
+            shop_id = str(body.get("marketplace_shop_id") or "").strip() or None
+            if kind not in {"local_shop", "kenyan_supplier", "international_supplier"} or provider not in {"local_shop", "manual", "json_feed", "aliexpress", "custom_api"} or not name or not re.fullmatch(r"[A-Z]{2}", country) or not re.fullmatch(r"[A-Z]{3}", currency) or mode not in {"manual", "api", "feed", "csv", "webhook"}:
+                raise HTTPException(status_code=400, detail="Supplier connection details are invalid.")
+            if (kind == "local_shop") != (provider == "local_shop") or (kind == "local_shop" and not shop_id):
+                raise HTTPException(status_code=400, detail="Local shops must reference an existing approved shop.")
+            initial_status, initial_approval = "pending", "pending"
+            if kind == "local_shop":
+                shop = client.table("marketplace_shops").select("id,status,shop_name").eq("id", shop_id).maybe_single().execute().data
+                if not shop or shop.get("status") != "approved":
+                    raise HTTPException(status_code=409, detail="Only an approved MEI One shop can be connected.")
+                existing = client.table("marketplace_supplier_accounts").select("id").eq("marketplace_shop_id", shop_id).eq("supplier_kind", "local_shop").maybe_single().execute().data
+                if existing:
+                    return {"success": True, "account": existing, "already_onboarded": True}
+                initial_status, initial_approval = "active", "approved"
+            config = body.get("config") or {}
+            if not isinstance(config, dict) or any(any(word in str(k).lower() for word in ("key", "secret", "token", "password", "credential")) for k in config):
+                raise HTTPException(status_code=400, detail="Credentials must be stored separately in Vault.")
+            inserted = client.table("marketplace_supplier_accounts").insert({
+                "supplier_kind": kind, "provider_code": provider, "display_name": name,
+                "marketplace_shop_id": shop_id, "country_code": country, "currency_code": currency,
+                "connection_mode": mode, "connection_status": initial_status, "approval_status": initial_approval,
+                "config": config, "created_by": actor_id, "auto_sync_enabled": False, "order_requires_approval": True
+            }).execute().data
+            return {"success": True, "account": (inserted or [None])[0], "message": "Supplier account created; external suppliers remain pending approval."}
+        if action == "update_account":
+            account_id = str(body.get("supplier_account_id") or "").strip()
+            if not UUID_RE.fullmatch(account_id):
+                raise HTTPException(status_code=400, detail="A valid supplier account ID is required.")
+            patch = {"updated_at": now}
+            if "approval_status" in body:
+                if body["approval_status"] not in {"pending", "approved", "suspended"}: raise HTTPException(status_code=400, detail="Invalid approval status.")
+                patch["approval_status"] = body["approval_status"]
+            if "connection_status" in body:
+                if body["connection_status"] not in {"pending", "active", "paused", "error", "reauth_required"}: raise HTTPException(status_code=400, detail="Invalid connection status.")
+                patch["connection_status"] = body["connection_status"]
+            if "auto_sync_enabled" in body: patch["auto_sync_enabled"] = body["auto_sync_enabled"] is True
+            if "sync_interval_minutes" in body:
+                interval = int(body["sync_interval_minutes"])
+                if interval < 5 or interval > 1440: raise HTTPException(status_code=400, detail="Sync interval must be 5–1440 minutes.")
+                patch["sync_interval_minutes"] = interval
+            current = client.table("marketplace_supplier_accounts").select("approval_status,connection_status").eq("id", account_id).maybe_single().execute().data
+            if not current: raise HTTPException(status_code=404, detail="Supplier account not found.")
+            if patch.get("auto_sync_enabled") is True and patch.get("approval_status", current["approval_status"]) != "approved":
+                raise HTTPException(status_code=409, detail="Approve the supplier before enabling automatic sync.")
+            updated = client.table("marketplace_supplier_accounts").update(patch).eq("id", account_id).execute().data
+            return {"success": True, "account": (updated or [None])[0]}
+        if action == "provision_approved_local_shops":
+            shops = client.table("marketplace_shops").select("id,shop_name,owner_user_id").eq("status", "approved").limit(500).execute().data or []
+            created = existing = 0
+            for shop in shops:
+                current = client.table("marketplace_supplier_accounts").select("id").eq("marketplace_shop_id", shop["id"]).eq("supplier_kind", "local_shop").maybe_single().execute().data
+                if current: existing += 1; continue
+                client.table("marketplace_supplier_accounts").insert({
+                    "supplier_kind": "local_shop", "provider_code": "local_shop", "display_name": shop.get("shop_name"),
+                    "marketplace_shop_id": shop["id"], "country_code": "KE", "currency_code": "KES",
+                    "connection_mode": "manual", "connection_status": "active", "approval_status": "approved",
+                    "auto_sync_enabled": False, "order_requires_approval": True, "created_by": shop.get("owner_user_id")
+                }).execute()
+                created += 1
+            return {"success": True, "approved_shops": len(shops), "created": created, "created_count": created, "already_onboarded": existing}
+        if action == "create_manual_mapping":
+            account_id = str(body.get("supplier_account_id") or "").strip()
+            external_id = str(body.get("external_product_id") or "").strip()[:250]
+            title = str(body.get("source_title") or "").strip()[:500]
+            variant = str(body.get("external_variant_id") or "").strip()[:250]
+            if not UUID_RE.fullmatch(account_id) or not external_id or not title:
+                raise HTTPException(status_code=400, detail="Supplier account, external product ID and title are required.")
+            account = client.table("marketplace_supplier_accounts").select("id,supplier_kind,approval_status,connection_status,currency_code").eq("id", account_id).maybe_single().execute().data
+            if not account: raise HTTPException(status_code=404, detail="Supplier account not found.")
+            if account["supplier_kind"] == "local_shop": raise HTTPException(status_code=409, detail="Local shops use their existing MEI One catalogue.")
+            if account["approval_status"] != "approved" or account["connection_status"] != "active": raise HTTPException(status_code=409, detail="Supplier must be approved and active.")
+            currency = str(body.get("source_currency") or account.get("currency_code") or "").upper()
+            price_raw, stock_raw = body.get("source_unit_price"), body.get("source_stock_quantity")
+            price = None if price_raw in (None, "") else float(price_raw)
+            stock = None if stock_raw in (None, "") else int(stock_raw)
+            if not re.fullmatch(r"[A-Z]{3}", currency) or (price is not None and (price < 0 or not __import__("math").isfinite(price))) or (stock is not None and stock < 0):
+                raise HTTPException(status_code=400, detail="Invalid currency, price or stock quantity.")
+            source_url = str(body.get("source_url") or "").strip()[:2048] or None
+            if source_url:
+                from urllib.parse import urlparse
+                u = urlparse(source_url)
+                if u.scheme != "https" or not u.hostname or u.username or u.password or u.port not in (None, 443): raise HTTPException(status_code=400, detail="Product URL must be HTTPS.")
+            existing = client.table("marketplace_supplier_product_mappings").select("id").eq("supplier_account_id", account_id).eq("external_product_id", external_id).eq("external_variant_id", variant).maybe_single().execute().data
+            if existing: raise HTTPException(status_code=409, detail="This supplier product variant is already registered.")
+            row = client.table("marketplace_supplier_product_mappings").insert({
+                "supplier_account_id": account_id, "external_product_id": external_id, "external_variant_id": variant,
+                "supplier_sku": str(body.get("supplier_sku") or "")[:160] or None, "source_url": source_url,
+                "source_title": title, "source_description": str(body.get("source_description") or "")[:5000] or None,
+                "source_category": str(body.get("source_category") or "")[:200] or None, "source_currency": currency,
+                "source_unit_price": price, "source_stock_quantity": stock, "source_stock_status": str(body.get("source_stock_status") or "")[:80] or None,
+                "mapping_status": "new", "source_payload": {"source": "manual_admin_entry", "created_by": actor_id}, "source_updated_at": now
+            }).execute().data
+            return {"success": True, "mapping": (row or [None])[0], "message": "Supplier product recorded for review."}
+        if action == "link_product":
+            mapping_id = str(body.get("mapping_id") or "").strip()
+            product_id = str(body.get("marketplace_product_id") or "").strip()
+            if not UUID_RE.fullmatch(mapping_id) or not UUID_RE.fullmatch(product_id): raise HTTPException(status_code=400, detail="Valid mapping and product IDs are required.")
+            mapping = client.table("marketplace_supplier_product_mappings").select("id,supplier_account_id").eq("id", mapping_id).maybe_single().execute().data
+            if not mapping: raise HTTPException(status_code=404, detail="Supplier mapping not found.")
+            account = client.table("marketplace_supplier_accounts").select("supplier_kind,marketplace_shop_id").eq("id", mapping["supplier_account_id"]).single().execute().data
+            product = client.table("marketplace_products").select("id,shop_id").eq("id", product_id).maybe_single().execute().data
+            if not product: raise HTTPException(status_code=404, detail="Marketplace product not found.")
+            if account["supplier_kind"] == "local_shop" and account.get("marketplace_shop_id") != product.get("shop_id"): raise HTTPException(status_code=403, detail="Local supplier products must belong to their own shop.")
+            changed = client.table("marketplace_supplier_product_mappings").update({"marketplace_product_id": product_id, "mapping_status": "linked", "last_error": None, "updated_at": now}).eq("id", mapping_id).execute().data
+            return {"success": True, "mapping": (changed or [None])[0], "message": "Product mapping linked."}
+        if action in {"approve_dispatch", "reject_dispatch"}:
+            dispatch_id = str(body.get("dispatch_id") or "").strip()
+            if not UUID_RE.fullmatch(dispatch_id): raise HTTPException(status_code=400, detail="A valid dispatch ID is required.")
+            dispatch = client.table("marketplace_supplier_order_dispatches").select("id,order_id,dispatch_status").eq("id", dispatch_id).maybe_single().execute().data
+            if not dispatch: raise HTTPException(status_code=404, detail="Supplier dispatch not found.")
+            if dispatch["dispatch_status"] != "awaiting_approval": raise HTTPException(status_code=409, detail="Only pending dispatches can be approved or rejected.")
+            order = client.table("marketplace_orders").select("payment_status").eq("id", dispatch["order_id"]).single().execute().data
+            approved = action == "approve_dispatch"
+            if approved and order.get("payment_status") != "paid": raise HTTPException(status_code=409, detail="Customer payment must be verified before dispatch approval.")
+            changed = client.table("marketplace_supplier_order_dispatches").update({
+                "dispatch_status": "approved" if approved else "rejected", "approved_by": actor_id if approved else None,
+                "approved_at": now if approved else None, "updated_at": now
+            }).eq("id", dispatch_id).eq("dispatch_status", "awaiting_approval").execute().data
+            if not changed: raise HTTPException(status_code=409, detail="Dispatch state changed; refresh and retry.")
+            return {"success": True, "dispatch": changed[0], "message": "Dispatch approved; submission remains separate." if approved else "Dispatch rejected."}
+        if action == "save_credential":
+            if role != "SUPER_ADMIN": raise HTTPException(status_code=403, detail="Only a SUPER_ADMIN can store supplier credentials.")
+            secret_name = str(body.get("secret_name") or "").strip()
+            secret_value = body.get("secret_value")
+            if not re.fullmatch(r"marketplace_supplier_[a-z0-9_]{3,100}", secret_name) or not isinstance(secret_value, str) or len(secret_value) < 12 or len(secret_value) > 4096:
+                raise HTTPException(status_code=400, detail="Valid Vault secret name and credential are required.")
+            result = client.rpc("marketplace_supplier_store_secret", {"p_secret_name": secret_name, "p_secret_value": secret_value}).execute()
+            account_id = str(body.get("supplier_account_id") or "").strip()
+            if account_id:
+                if not UUID_RE.fullmatch(account_id): raise HTTPException(status_code=400, detail="Invalid supplier account ID.")
+                client.table("marketplace_supplier_accounts").update({"credential_secret_name": secret_name, "updated_at": now}).eq("id", account_id).execute()
+            return {"success": True, "secret_name": secret_name, "secret_id": result.data, "message": "Credential stored in Vault; the secret value is never returned."}
+        raise HTTPException(status_code=400, detail="Unsupported supplier mutation.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("Supplier administrator mutation failed:", action, str(exc))
+        raise HTTPException(status_code=503, detail="Supplier administrator operation failed.")
