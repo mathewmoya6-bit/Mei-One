@@ -41,6 +41,7 @@
     good_conduct_certificate: "Certificate of good conduct",
     professional_registration: "Professional registration evidence",
     professional_certificate: "Professional certificate",
+    trade_or_professional_certificate: "Trade or professional certificate",
     first_aid_or_care_certificate: "First aid / care certificate",
     driving_licence: "Driving licence",
     vehicle_registration: "Vehicle registration document",
