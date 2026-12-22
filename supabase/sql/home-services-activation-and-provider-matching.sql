@@ -35,6 +35,63 @@ as $function$
   ) approved;
 $function$;
 
+-- Public provider directory: exclude inactive categories and inactive parent services.
+create or replace function public.list_public_providers(
+  p_service_code text default null,
+  p_search text default null,
+  p_location text default null
+)
+returns table(
+  partner_id uuid,
+  name text,
+  business_name text,
+  full_name text,
+  phone text,
+  location text,
+  description text,
+  rating numeric,
+  verified boolean,
+  service_codes text[],
+  service_names text[]
+)
+language sql
+stable
+set search_path = ''
+as $function$
+  select
+    p.id,
+    coalesce(nullif(p.business_name,''), nullif(p.full_name,''), 'MEI One provider'),
+    p.business_name,
+    p.full_name,
+    p.phone,
+    p.location,
+    p.description,
+    p.rating,
+    p.is_verified,
+    array_agg(distinct ss.subservice_code order by ss.subservice_code),
+    array_agg(distinct ss.subservice_name order by ss.subservice_name)
+  from public.partners p
+  join public.partner_subservices ps
+    on ps.partner_id = p.id and ps.status = 'approved'
+  join public.service_subservices ss
+    on ss.id = ps.subservice_id
+   and ss.provider_registration_enabled = true
+   and ss.is_active = true
+  join public.services s
+    on s.id = ss.service_id and s.is_active = true
+  where p.status = 'approved'
+    and p.type = 'service_provider'
+    and (p_service_code is null or ss.subservice_code = p_service_code)
+    and (p_location is null or p.location ilike '%' || p_location || '%')
+    and (
+      p_search is null
+      or coalesce(p.business_name,p.full_name,'') ilike '%' || p_search || '%'
+      or ss.subservice_name ilike '%' || p_search || '%'
+    )
+  group by p.id,p.business_name,p.full_name,p.phone,p.location,p.description,p.rating,p.is_verified
+  order by coalesce(p.business_name,p.full_name,'');
+$function$;
+
 -- Publish Home Services and the 25 non-clinical customer request categories.
 -- Keep nursing, elderly/disability care, maternal care, physiotherapy and
 -- childcare closed pending the relevant regulated-provider checks.
