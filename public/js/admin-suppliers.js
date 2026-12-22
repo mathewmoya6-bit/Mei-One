@@ -87,6 +87,21 @@
       if (!response.ok || data.success === false) throw new Error(data.detail || data.error || "Supplier request failed.");
       return data;
     }
+    var pythonMutationActions = ["review_supplier_application", "update_account", "create_account", "save_credential", "create_manual_mapping", "link_product", "provision_approved_local_shops", "approve_dispatch", "reject_dispatch"];
+    if (pythonMutationActions.indexOf(action) >= 0) {
+      if (!sb || !sb.auth || !sb.auth.getSession) throw new Error("Your administrator session is unavailable. Please sign in again.");
+      var mutationSession = await sb.auth.getSession();
+      var mutationToken = mutationSession && mutationSession.data && mutationSession.data.session && mutationSession.data.session.access_token;
+      if (!mutationToken) throw new Error("Your administrator session has expired. Please sign in again.");
+      var mutationResponse = await fetch("https://mei-one-backend.onrender.com/api/suppliers/admin/mutate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mutationToken },
+        body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+      });
+      var mutationData = await mutationResponse.json().catch(function () { return {}; });
+      if (!mutationResponse.ok || mutationData.success === false) throw new Error(mutationData.detail || mutationData.error || "Supplier action failed.");
+      return mutationData;
+    }
     if (!sb || !sb.functions || !sb.functions.invoke) throw new Error("Supabase client is unavailable. Check the existing admin configuration.");
     var result = await sb.functions.invoke("marketplace-supplier-engine", { body: Object.assign({ action: action }, payload || {}) });
     if (result.error) {
