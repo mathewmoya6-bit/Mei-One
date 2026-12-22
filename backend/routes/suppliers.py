@@ -46,11 +46,14 @@ def db():
 def supplier_config() -> dict:
     cfg = main_config()
     callback = str(cfg.get("callback_url") or "").strip()
-    if "/api/callbacks/" in callback:
-        base = callback.split("/api/callbacks/", 1)[0]
-    else:
-        base = callback.rsplit("/", 1)[0]
-    cfg["callback_url"] = base.rstrip("/") + "/api/callbacks/supplier"
+    from urllib.parse import urlsplit
+    parsed = urlsplit(callback)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+        raise HTTPException(status_code=503, detail="Supplier M-Pesa callback must be configured with the HTTPS Python backend origin.")
+    # Always target this FastAPI service, even if the legacy environment value
+    # still contains an old Edge Function or another callback path.
+    base = f"{parsed.scheme}://{parsed.netloc}"
+    cfg["callback_url"] = base + "/api/callbacks/supplier"
     return cfg
 
 
