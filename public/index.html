@@ -573,7 +573,7 @@
     }
   
     .home-network-section{padding:68px 0;background:#fff;border-top:1px solid var(--line)}
-    .home-network-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+    .home-network-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
     .home-network-panel{min-width:0;padding:22px;border:1px solid var(--line);border-radius:18px;background:#fbfcfd}
     .home-network-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
     .home-network-panel-head h3{margin:0;color:var(--navy);font-size:18px;letter-spacing:-.5px}
@@ -589,7 +589,7 @@
     .home-network-badge{display:inline-flex;margin-top:9px;padding:4px 7px;border-radius:20px;background:#e7f9f1;color:#087b59;font-size:8px;font-weight:850}
     .home-network-link{display:inline-flex;margin-top:11px;color:var(--green-dark);font-size:10px;font-weight:850}
     .home-network-state{grid-column:1/-1;padding:18px;border:1px dashed #cbd8e1;border-radius:12px;color:var(--muted);background:#fff;font-size:11px;line-height:1.6}
-    @media(max-width:760px){.home-network-grid{grid-template-columns:1fr}.home-network-list{grid-template-columns:1fr 1fr}}
+    @media(max-width:980px){.home-network-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}\n    @media(max-width:760px){.home-network-grid{grid-template-columns:1fr}.home-network-list{grid-template-columns:1fr 1fr}}
     @media(max-width:430px){.home-network-list{grid-template-columns:1fr}.home-network-panel{padding:15px}}
 </style>
 </head>
@@ -838,17 +838,21 @@
     <section class="home-network-section" id="approved-network" aria-labelledby="approvedNetworkTitle">
       <div class="container">
         <div class="section-head">
-          <div><div class="kicker">MEI One community</div><h2 id="approvedNetworkTitle">Meet approved providers and shops.</h2></div>
-          <p class="section-intro">Discover businesses and service professionals approved to be listed on MEI One. New approved accounts appear here automatically.</p>
+          <div><div class="kicker">MEI One community</div><h2 id="approvedNetworkTitle">Meet our approved network.</h2></div>
+          <p class="section-intro">A live preview of approved service providers, shops and suppliers. New approvals are published here automatically.</p>
         </div>
         <div class="home-network-grid">
           <section class="home-network-panel" aria-labelledby="homeProvidersTitle">
-            <div class="home-network-panel-head"><div><h3 id="homeProvidersTitle">Service providers</h3><p>Professionals ready to help with everyday jobs.</p></div><a class="home-network-link" href="providers.html">View all ↗</a></div>
+            <div class="home-network-panel-head"><div><h3 id="homeProvidersTitle">Service providers</h3><p>Approved professionals and service businesses.</p></div><a class="home-network-link" href="providers.html">Provider directory ↗</a></div>
             <div class="home-network-list" id="homeProviderList" aria-live="polite"><div class="home-network-state">Loading approved providers…</div></div>
           </section>
           <section class="home-network-panel" aria-labelledby="homeShopsTitle">
-            <div class="home-network-panel-head"><div><h3 id="homeShopsTitle">Approved shops</h3><p>Retail and wholesale businesses on the marketplace.</p></div><a class="home-network-link" href="marketplace.html">Shop marketplace ↗</a></div>
+            <div class="home-network-panel-head"><div><h3 id="homeShopsTitle">Approved shops</h3><p>Retail and wholesale businesses.</p></div><a class="home-network-link" href="marketplace.html">Open marketplace ↗</a></div>
             <div class="home-network-list" id="homeShopList" aria-live="polite"><div class="home-network-state">Loading approved shops…</div></div>
+          </section>
+          <section class="home-network-panel" aria-labelledby="homeSuppliersTitle">
+            <div class="home-network-panel-head"><div><h3 id="homeSuppliersTitle">Approved suppliers</h3><p>Connected suppliers serving the marketplace.</p></div><a class="home-network-link" href="supplier-apply.html">Supplier information ↗</a></div>
+            <div class="home-network-list" id="homeSupplierList" aria-live="polite"><div class="home-network-state">Loading approved suppliers…</div></div>
           </section>
         </div>
       </div>
@@ -1020,93 +1024,128 @@
   <script src="js/contact.js"></script>
 
   <script>
-    // Load approved providers independently of the homepage interaction scripts.
-    (function loadApprovedProvidersOnHome() {
+    // Homepage public network: approved providers, shops and connected suppliers only.
+    (function loadApprovedHomeNetwork() {
       "use strict";
       const cfg = window.MEI_CONFIG || window.MEI_SUPABASE_CONFIG || {};
       const base = String(cfg.SUPABASE_URL || cfg.url || cfg.supabaseUrl || "").replace(/\/$/, "");
       const key = cfg.SUPABASE_ANON_KEY || cfg.SUPABASE_PUBLISHABLE_KEY || cfg.anonKey || cfg.supabaseKey || "";
-      const target = document.getElementById("homeProviderList");
-      if (!target) return;
-      const showState = message => {
+      const headers = { apikey:key, Authorization:"Bearer " + key, Accept:"application/json", "Content-Type":"application/json" };
+      const targets = {
+        providers:document.getElementById("homeProviderList"),
+        shops:document.getElementById("homeShopList"),
+        suppliers:document.getElementById("homeSupplierList")
+      };
+      const setState = (target,message) => {
+        if (!target) return;
         const state = document.createElement("div");
         state.className = "home-network-state";
         state.textContent = message;
         target.replaceChildren(state);
       };
+      const makeCard = ({name,meta,description,image,badge,href,action}) => {
+        const card = document.createElement("article");
+        card.className = "home-network-card";
+        const top = document.createElement("div");
+        top.className = "home-network-card-top";
+        const avatar = document.createElement("div");
+        avatar.className = "home-network-avatar";
+        if (image) {
+          const img = document.createElement("img");
+          img.src = image;
+          img.alt = "";
+          img.loading = "lazy";
+          img.onerror = () => { avatar.textContent = String(name || "M").trim().charAt(0).toUpperCase(); };
+          avatar.appendChild(img);
+        } else avatar.textContent = String(name || "M").trim().charAt(0).toUpperCase();
+        const info = document.createElement("div");
+        const heading = document.createElement("h4");
+        heading.textContent = name || "MEI One network member";
+        const detail = document.createElement("div");
+        detail.className = "home-network-meta";
+        detail.textContent = meta || "";
+        info.append(heading,detail);
+        top.append(avatar,info);
+        card.appendChild(top);
+        if (description) {
+          const p = document.createElement("p");
+          const value = String(description);
+          p.textContent = value.length > 100 ? value.slice(0,97) + "…" : value;
+          card.appendChild(p);
+        }
+        if (badge) {
+          const tag = document.createElement("span");
+          tag.className = "home-network-badge";
+          tag.textContent = badge;
+          card.appendChild(tag);
+        }
+        const link = document.createElement("a");
+        link.className = "home-network-link";
+        link.href = href;
+        link.textContent = action + " →";
+        card.appendChild(link);
+        return card;
+      };
+      const loadFeed = async (target,request,render,emptyMessage,errorMessage) => {
+        if (!target) return;
+        try {
+          const response = await fetch(request.url,{
+            method:request.method || "GET",
+            headers,
+            cache:"no-store",
+            ...(request.body ? {body:JSON.stringify(request.body)} : {})
+          });
+          if (!response.ok) throw new Error("HTTP " + response.status + " " + (await response.text()).slice(0,160));
+          const rows = await response.json();
+          target.replaceChildren();
+          if (!Array.isArray(rows) || rows.length === 0) return setState(target,emptyMessage);
+          rows.slice(0,4).forEach(row => target.appendChild(render(row)));
+        } catch (error) {
+          console.error("MEI One homepage network feed failed:",error);
+          setState(target,errorMessage);
+        }
+      };
       if (!base || !key) {
-        showState("Approved provider listings are temporarily unavailable.");
+        Object.values(targets).forEach(target => setState(target,"Approved listings are temporarily unavailable."));
         console.error("MEI One homepage: Supabase public configuration is missing.");
         return;
       }
-      const headers = {
-        apikey: key,
-        Authorization: "Bearer " + key,
-        Accept: "application/json",
-        "Content-Type": "application/json"
-      };
-      fetch(base + "/rest/v1/rpc/list_public_providers", {
-        method: "POST",
-        headers,
-        cache: "no-store",
-        body: JSON.stringify({ p_service_code: null, p_search: null, p_location: null })
-      })
-        .then(async response => {
-          if (!response.ok) {
-            const detail = await response.text().catch(() => "");
-            throw new Error("Provider request failed (" + response.status + "). " + detail.slice(0, 180));
-          }
-          return response.json();
-        })
-        .then(rows => {
-          target.replaceChildren();
-          if (!Array.isArray(rows) || rows.length === 0) {
-            showState("No approved service providers are listed yet. Newly approved providers will appear here automatically.");
-            return;
-          }
-          rows.slice(0, 4).forEach(provider => {
-            const card = document.createElement("article");
-            card.className = "home-network-card";
-            const top = document.createElement("div");
-            top.className = "home-network-card-top";
-            const avatar = document.createElement("div");
-            avatar.className = "home-network-avatar";
-            avatar.textContent = String(provider.business_name || provider.name || provider.full_name || "P").trim().charAt(0).toUpperCase();
-            const info = document.createElement("div");
-            const name = document.createElement("h4");
-            name.textContent = provider.business_name || provider.name || provider.full_name || "MEI One provider";
-            info.appendChild(name);
-            const meta = document.createElement("div");
-            meta.className = "home-network-meta";
-            const services = Array.isArray(provider.service_names) ? provider.service_names : [];
-            meta.textContent = [services.slice(0, 2).join(" · "), provider.location].filter(Boolean).join(" · ") || "MEI One service provider";
-            info.appendChild(meta);
-            top.append(avatar, info);
-            card.appendChild(top);
-            if (provider.description) {
-              const description = document.createElement("p");
-              const value = String(provider.description);
-              description.textContent = value.length > 105 ? value.slice(0, 102) + "…" : value;
-              card.appendChild(description);
-            }
-            if (provider.verified === true || provider.verified === "true" || provider.is_verified === true) {
-              const badge = document.createElement("span");
-              badge.className = "home-network-badge";
-              badge.textContent = "✓ Verified provider";
-              card.appendChild(badge);
-            }
-            const link = document.createElement("a");
-            link.className = "home-network-link";
-            link.href = "providers.html";
-            link.textContent = "View provider →";
-            card.appendChild(link);
-            target.appendChild(card);
+      const refresh = () => {
+        loadFeed(targets.providers,{
+          url:base + "/rest/v1/rpc/list_public_providers",method:"POST",
+          body:{p_service_code:null,p_search:null,p_location:null}
+        },p => {
+          const services = Array.isArray(p.service_names) ? p.service_names.slice(0,2).join(" · ") : "";
+          return makeCard({
+            name:p.business_name || p.name || p.full_name || "MEI One provider",
+            meta:[services,p.location].filter(Boolean).join(" · ") || "Service provider",
+            description:p.description,
+            badge:(p.verified === true || p.verified === "true" || p.is_verified === true) ? "✓ Verified provider" : "Approved provider",
+            href:"providers.html",action:"View provider"
           });
-        })
-        .catch(error => {
-          console.error("MEI One homepage provider loading failed:", error);
-          showState("Approved provider listings are temporarily unavailable. Visit the provider directory.");
-        });
+        },"No approved service providers are listed yet. Newly approved providers will appear here automatically.","Provider listings are temporarily unavailable. Please visit the provider directory.");
+        loadFeed(targets.shops,{
+          url:base + "/rest/v1/marketplace_shops?select=id,shop_name,shop_type,description,category,town,county,logo_url,cover_image_url&status=eq.approved&order=approved_at.desc&limit=4"
+        },shop => makeCard({
+          name:shop.shop_name,
+          meta:[shop.category || shop.shop_type,shop.town || shop.county].filter(Boolean).join(" · ") || "MEI One marketplace shop",
+          description:shop.description,
+          image:shop.logo_url || shop.cover_image_url,
+          badge:"✓ Approved shop",
+          href:"marketplace.html",action:"Visit marketplace"
+        }),"No approved shops are listed yet. Newly approved shops will appear here automatically.","Approved shops are temporarily unavailable. Please visit the marketplace.");
+        loadFeed(targets.suppliers,{
+          url:base + "/rest/v1/rpc/list_public_marketplace_suppliers",method:"POST",body:{}
+        },supplier => makeCard({
+          name:supplier.display_name,
+          meta:[supplier.supplier_kind === "kenyan_supplier" ? "Kenyan supplier" : supplier.supplier_kind,supplier.country_code].filter(Boolean).join(" · "),
+          badge:"✓ Approved supplier",
+          href:"marketplace.html",action:"Explore products"
+        }),"No connected suppliers are listed yet. Newly approved and connected suppliers will appear here automatically.","Supplier listings are temporarily unavailable. Please visit the marketplace.");
+      };
+      refresh();
+      // Refresh while the homepage is open so new approvals appear without a manual reload.
+      window.setInterval(() => { if (!document.hidden) refresh(); },60000);
     })();
   </script>
 
