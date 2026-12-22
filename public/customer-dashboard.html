@@ -337,7 +337,7 @@
   async function getVerifiedUser(){const {data,error}=await sb.auth.getUser();if(error)throw error;if(!data?.user?.id)throw new Error("Your sign-in session is no longer valid. Please sign in again.");return data.user;}
   async function initialize(){
     if(!window.supabase||!window.MEI_SUPABASE||typeof window.MEI_SUPABASE.from!=="function"){document.body.innerHTML='<main style="max-width:700px;margin:60px auto;padding:25px;font-family:Arial"><h2>MEI One configuration error</h2><p>Supabase did not initialize. Check the Supabase CDN and /js/config.js.</p></main>';return;}
-    sb=window.MEI_SUPABASE;const {data:sessionData,error:sessionError}=await sb.auth.getSession();if(sessionError)throw sessionError;if(!sessionData?.session){window.location.replace(SIGNIN_PATH);return;}
+    sb=window.MEI_SUPABASE;const {data:sessionData,error:sessionError}=await sb.auth.getSession();if(sessionError)throw sessionError;if(!sessionData?.session){const query=window.location.search||"";window.location.replace(SIGNIN_PATH+query);return;}
     currentUser=await getVerifiedUser();
     const {data:profile,error:profileError}=await sb.from("profiles").select("id,full_name,phone,email,account_status").eq("id",currentUser.id).maybeSingle();
     if(profileError){console.error("Customer profile query failed:",profileError);throw new Error("Could not load your customer profile: "+profileError.message);}
