@@ -16,7 +16,7 @@
   ],
   "routes": [
     {
-      "src": "/(?:\\.git|\\.vercel|\\.env(?:\\.[^/]*)?|node_modules|\.well-known/\\.git)(?:/.*)?$",
+      "src": "/(?:\\.git|\\.vercel|\\.env(?:\\.[^/]*)?|node_modules)(?:/.*)?$",
       "status": 404
     },
     {
