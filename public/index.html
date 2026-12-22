@@ -562,7 +562,27 @@
         animation-duration:.01ms !important;
       }
     }
-  </style>
+  
+    .home-network-section{padding:68px 0;background:#fff;border-top:1px solid var(--line)}
+    .home-network-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+    .home-network-panel{min-width:0;padding:22px;border:1px solid var(--line);border-radius:18px;background:#fbfcfd}
+    .home-network-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+    .home-network-panel-head h3{margin:0;color:var(--navy);font-size:18px;letter-spacing:-.5px}
+    .home-network-panel-head p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
+    .home-network-list{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+    .home-network-card{min-width:0;padding:14px;border:1px solid #e8edf1;border-radius:13px;background:#fff}
+    .home-network-card-top{display:flex;align-items:center;gap:10px;min-width:0}
+    .home-network-avatar{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;overflow:hidden;border-radius:12px;background:#eaf8f2;color:var(--navy);font-size:17px;font-weight:850}
+    .home-network-avatar img{width:100%;height:100%;object-fit:cover}
+    .home-network-card h4{margin:0;color:var(--navy);font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+    .home-network-meta{margin-top:4px;color:var(--muted);font-size:9px;line-height:1.45}
+    .home-network-card p{margin:10px 0 0;color:#657587;font-size:10px;line-height:1.55}
+    .home-network-badge{display:inline-flex;margin-top:9px;padding:4px 7px;border-radius:20px;background:#e7f9f1;color:#087b59;font-size:8px;font-weight:850}
+    .home-network-link{display:inline-flex;margin-top:11px;color:var(--green-dark);font-size:10px;font-weight:850}
+    .home-network-state{grid-column:1/-1;padding:18px;border:1px dashed #cbd8e1;border-radius:12px;color:var(--muted);background:#fff;font-size:11px;line-height:1.6}
+    @media(max-width:760px){.home-network-grid{grid-template-columns:1fr}.home-network-list{grid-template-columns:1fr 1fr}}
+    @media(max-width:430px){.home-network-list{grid-template-columns:1fr}.home-network-panel{padding:15px}}
+</style>
 </head>
 
 <body>
@@ -816,6 +836,26 @@
             <a class="btn btn-dark" href="marketplace.html">Shop the marketplace ↗</a>
             <span class="explore-symbol" aria-hidden="true">🛒</span>
           </article>
+        </div>
+      </div>
+    </section>
+
+
+    <section class="home-network-section" id="approved-network" aria-labelledby="approvedNetworkTitle">
+      <div class="container">
+        <div class="section-head">
+          <div><div class="kicker">MEI One community</div><h2 id="approvedNetworkTitle">Meet approved providers and shops.</h2></div>
+          <p class="section-intro">Discover businesses and service professionals approved to be listed on MEI One. New approved accounts appear here automatically.</p>
+        </div>
+        <div class="home-network-grid">
+          <section class="home-network-panel" aria-labelledby="homeProvidersTitle">
+            <div class="home-network-panel-head"><div><h3 id="homeProvidersTitle">Service providers</h3><p>Professionals ready to help with everyday jobs.</p></div><a class="home-network-link" href="providers.html">View all ↗</a></div>
+            <div class="home-network-list" id="homeProviderList" aria-live="polite"><div class="home-network-state">Loading approved providers…</div></div>
+          </section>
+          <section class="home-network-panel" aria-labelledby="homeShopsTitle">
+            <div class="home-network-panel-head"><div><h3 id="homeShopsTitle">Approved shops</h3><p>Retail and wholesale businesses on the marketplace.</p></div><a class="home-network-link" href="marketplace.html">Shop marketplace ↗</a></div>
+            <div class="home-network-list" id="homeShopList" aria-live="polite"><div class="home-network-state">Loading approved shops…</div></div>
+          </section>
         </div>
       </div>
     </section>
@@ -1128,6 +1168,58 @@
       document.addEventListener("keydown", function (event) {
         if (event.key === "Escape" && providerModal.classList.contains("open")) closeProviderModal();
       });
+
+
+      // Public homepage directory: only approved providers and approved shops are queried.
+      (function loadApprovedHomeNetwork(){
+        const cfg=window.MEI_CONFIG||window.MEI_SUPABASE_CONFIG||{};
+        const base=String(cfg.SUPABASE_URL||cfg.url||"").replace(/\\/$/,"");
+        const key=cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_PUBLISHABLE_KEY||cfg.anonKey||"";
+        const providerList=document.getElementById("homeProviderList");
+        const shopList=document.getElementById("homeShopList");
+        if(!base||!key){providerList.textContent="Provider listings are temporarily unavailable.";shopList.textContent="Shop listings are temporarily unavailable.";return;}
+        const headers={apikey:key,Authorization:"Bearer "+key,Accept:"application/json","Content-Type":"application/json"};
+        function node(tag,className,text){const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=String(text);return n;}
+        function state(target,message){target.replaceChildren(node("div","home-network-state",message));}
+        function safeImage(url){try{const u=new URL(url);return u.protocol==="https:"?u.href:"";}catch(_){return"";}}
+        function providerCard(p){
+          const card=node("article","home-network-card"),top=node("div","home-network-card-top"),avatar=node("div","home-network-avatar",(p.name||p.business_name||"P").trim().charAt(0).toUpperCase());
+          const info=node("div","");info.appendChild(node("h4","",p.business_name||p.name||p.full_name||"MEI One provider"));
+          const services=Array.isArray(p.service_names)?p.service_names:[];
+          info.appendChild(node("div","home-network-meta",[services.slice(0,2).join(" · "),p.location].filter(Boolean).join(" · ")||"MEI One service provider"));
+          top.append(avatar,info);card.appendChild(top);
+          if(p.description)card.appendChild(node("p","",p.description.length>105?p.description.slice(0,102)+"…":p.description));
+          if(p.verified===true)card.appendChild(node("span","home-network-badge","✓ Verified provider"));
+          const link=node("a","home-network-link","View provider →");link.href="providers.html";card.appendChild(link);return card;
+        }
+        function shopCard(s){
+          const card=node("article","home-network-card"),top=node("div","home-network-card-top"),avatar=node("div","home-network-avatar","S");
+          const logo=safeImage(s.logo_url);if(logo){const img=document.createElement("img");img.src=logo;img.alt=(s.shop_name||"Shop")+" logo";img.loading="lazy";avatar.replaceChildren(img);}
+          const info=node("div","");info.appendChild(node("h4","",s.shop_name||"MEI One shop"));
+          info.appendChild(node("div","home-network-meta",[s.category,s.town,s.county].filter(Boolean).join(" · ")||"MEI One marketplace"));
+          top.append(avatar,info);card.appendChild(top);
+          if(s.description)card.appendChild(node("p","",s.description.length>105?s.description.slice(0,102)+"…":s.description));
+          card.appendChild(node("span","home-network-badge","✓ Approved shop"));
+          const link=node("a","home-network-link","Browse marketplace →");link.href="marketplace.html";card.appendChild(link);return card;
+        }
+        async function loadProviders(){
+          const response=await fetch(base+"/rest/v1/rpc/list_public_providers",{method:"POST",headers,body:JSON.stringify({p_service_code:null,p_search:null,p_location:null})});
+          if(!response.ok)throw new Error("Provider listing request failed ("+response.status+").");
+          const rows=await response.json();providerList.replaceChildren();
+          if(!Array.isArray(rows)||!rows.length){state(providerList,"No approved service providers are listed yet. Approved providers will appear here automatically.");return;}
+          rows.slice(0,4).forEach(p=>providerList.appendChild(providerCard(p)));
+        }
+        async function loadShops(){
+          const query="select=id,shop_name,description,category,town,county,logo_url,approved_at&status=eq.approved&order=approved_at.desc&limit=4";
+          const response=await fetch(base+"/rest/v1/marketplace_shops?"+query,{headers});
+          if(!response.ok)throw new Error("Shop listing request failed ("+response.status+").");
+          const rows=await response.json();shopList.replaceChildren();
+          if(!Array.isArray(rows)||!rows.length){state(shopList,"No approved shops are listed yet. Newly approved shops will appear here automatically.");return;}
+          rows.forEach(s=>shopList.appendChild(shopCard(s)));
+        }
+        loadProviders().catch(error=>{console.warn("Homepage providers:",error);state(providerList,"Approved provider listings are temporarily unavailable. Visit the provider directory.");});
+        loadShops().catch(error=>{console.warn("Homepage shops:",error);state(shopList,"Approved shop listings are temporarily unavailable. Visit the marketplace.");});
+      })();
 
       document.getElementById("year").textContent = new Date().getFullYear();
     })();
