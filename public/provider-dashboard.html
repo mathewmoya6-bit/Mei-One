@@ -556,7 +556,7 @@ dialog::backdrop{background:#071a2f88}
   async function loadProvider() {
     const { data, error } = await sb
       .from("partners")
-      .select("id,user_id,type,business_name,phone,status,is_online,rating")
+      .select("id,user_id,type,business_name,full_name,email,phone,status,is_verified,is_online,rating,location,description")
       .eq("user_id", me.id)
       .maybeSingle();
     if (error) throw new Error("Unable to load provider profile: " + error.message);
@@ -613,42 +613,172 @@ dialog::backdrop{background:#071a2f88}
     const section = document.createElement("section");
     section.className = "panel";
     section.style.display = "block";
-    section.innerHTML = '<h2>Your MEI One service categories</h2><p class="note">Each category is listed publicly only after MEI One approves its required verification documents and the category itself.</p><div class="list" id="providerCategoryList"><div class="empty">Loading your category approvals…</div></div><p class="note" style="margin-top:16px"><a href="/providers.html">View the public provider directory</a></p>';
+    section.innerHTML =
+      '<div class="hero-row" style="align-items:center;margin-bottom:12px"><div><h2 style="margin:0">Your provider workspace</h2><p class="note" style="margin:5px 0 0">Manage service enquiries, confirmed jobs, completed work and your approved MEI One categories.</p></div><button class="btn no" id="wsRefresh" type="button">↻ Refresh</button></div>' +
+      '<div class="summary" style="margin:12px 0 18px">' +
+        '<div class="stat"><span>New requests</span><strong id="wsNewCount">0</strong></div>' +
+        '<div class="stat"><span>Active jobs</span><strong id="wsActiveCount">0</strong></div>' +
+        '<div class="stat"><span>Completed</span><strong id="wsDoneCount">0</strong></div>' +
+        '<div class="stat"><span>Live services</span><strong id="wsServiceCount">0</strong></div>' +
+      '</div>' +
+      '<nav class="tabs" id="wsTabs" aria-label="Provider workspace sections">' +
+        '<button type="button" data-ws-tab="requests" aria-selected="true">New requests</button>' +
+        '<button type="button" data-ws-tab="jobs" aria-selected="false">My jobs</button>' +
+        '<button type="button" data-ws-tab="history" aria-selected="false">Work history</button>' +
+        '<button type="button" data-ws-tab="services" aria-selected="false">My services</button>' +
+        '<button type="button" data-ws-tab="profile" aria-selected="false">Business profile</button>' +
+      '</nav>' +
+      '<div data-ws-panel="requests"><h2>Customer requests</h2><p class="note">New requests are matched to your approved service categories. Customer contact details are shown only after you accept a request.</p><div class="list" id="wsRequests"><div class="empty">Loading requests…</div></div></div>' +
+      '<div data-ws-panel="jobs" hidden><h2>Confirmed jobs</h2><p class="note">Update each job as work progresses. Completion is recorded against the customer request.</p><div class="list" id="wsJobs"><div class="empty">Loading jobs…</div></div></div>' +
+      '<div data-ws-panel="history" hidden><h2>Completed work</h2><p class="note">Your most recent completed service requests.</p><div class="list" id="wsHistory"><div class="empty">Loading history…</div></div></div>' +
+      '<div data-ws-panel="services" hidden><h2>Approved service categories</h2><p class="note">Only categories approved by MEI One and enabled in the service catalogue can receive requests and appear publicly.</p><div class="list" id="wsServices"><div class="empty">Loading services…</div></div></div>' +
+      '<div data-ws-panel="profile" hidden><h2>Business profile</h2><div class="card"><dl class="kv">' +
+        '<dt>Business name</dt><dd id="wsBusiness">—</dd><dt>Account contact</dt><dd id="wsContact">—</dd><dt>Phone</dt><dd id="wsPhone">—</dd><dt>Location</dt><dd id="wsLocation">—</dd><dt>Account approval</dt><dd id="wsApproval">—</dd><dt>Identity verification</dt><dd id="wsVerification">—</dd><dt>Customer rating</dt><dd id="wsRating">—</dd>' +
+      '</dl><p class="note" style="margin-top:12px">To change verified business details or compliance documents, contact MEI One support. Never share your sign-in password or one-time codes.</p></div></div>';
     const hero = document.querySelector(".hero");
     if (hero) hero.after(section);
 
-    const list = section.querySelector("#providerCategoryList");
-    const { data, error } = await sb
-      .from("partner_subservices")
-      .select("status,service_subservices(subservice_name,category_group,required_documents)")
-      .eq("partner_id", provider.id);
-    if (error) throw new Error("Unable to load your approved service categories: " + error.message);
+    const wsState = { requests: [], jobs: [], history: [], categories: [], parentServices: [] };
+    const setWsTab = (name) => {
+      section.querySelectorAll("[data-ws-tab]").forEach(button => {
+        const selected = button.dataset.wsTab === name;
+        button.setAttribute("aria-selected", selected ? "true" : "false");
+        button.style.background = selected ? "var(--navy)" : "transparent";
+        button.style.color = selected ? "#fff" : "var(--muted)";
+      });
+      section.querySelectorAll("[data-ws-panel]").forEach(panel => { panel.hidden = panel.dataset.wsPanel !== name; });
+    };
+    const emptyCard = (message) => '<div class="empty">' + esc(message) + '</div>';
+    const serviceName = (code) => {
+      const row = wsState.categories.find(item => item.service_subservices?.subservice_code === code);
+      return row?.service_subservices?.subservice_name || String(code || "Service").replace(/[_-]/g," ");
+    };
+    const dateLabel = (value) => {
+      if (!value) return "Date not available";
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? "Date not available" : date.toLocaleString();
+    };
+    const loadWorkspace = async () => {
+      const [requestResult, jobResult, historyResult, categoryResult] = await Promise.all([
+        sb.from("service_requests")
+          .select("id,title,service,request_type,pickup,created_at,price,status,service_id,requested_provider_id")
+          .eq("status","pending").is("provider_id",null).order("created_at",{ascending:false}).limit(50),
+        sb.from("service_requests")
+          .select("id,title,details,pickup,dropoff,notes,status,service,request_type,customer_name,price,created_at,accepted_at,completed_at")
+          .eq("provider_id",me.id).in("status",["accepted","in_progress"]).order("accepted_at",{ascending:false}).limit(50),
+        sb.from("service_requests")
+          .select("id,title,service,request_type,customer_name,price,completed_at,created_at")
+          .eq("provider_id",me.id).eq("status","completed").order("completed_at",{ascending:false}).limit(30),
+        sb.from("partner_subservices")
+          .select("id,status,service_subservices(subservice_code,subservice_name,category_group,service_id,is_active,provider_registration_enabled)")
+          .eq("partner_id",provider.id).order("created_at",{ascending:false})
+      ]);
+      if (requestResult.error) banner("ws-requests","error","Could not load new requests: "+requestResult.error.message);
+      else { wsState.requests = requestResult.data || []; clearBanner("ws-requests"); }
+      if (jobResult.error) banner("ws-jobs","error","Could not load active jobs: "+jobResult.error.message);
+      else { wsState.jobs = jobResult.data || []; clearBanner("ws-jobs"); }
+      if (historyResult.error) banner("ws-history","error","Could not load completed work: "+historyResult.error.message);
+      else { wsState.history = historyResult.data || []; clearBanner("ws-history"); }
+      if (categoryResult.error) banner("ws-services","error","Could not load your service categories: "+categoryResult.error.message);
+      else { wsState.categories = categoryResult.data || []; clearBanner("ws-services"); }
 
-    const rows = data || [];
-    list.replaceChildren();
-    if (!rows.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty";
-      empty.textContent = "Your provider profile is approved. Your service categories are awaiting administrator review.";
-      list.appendChild(empty);
-      return;
-    }
-    rows.forEach(row => {
-      const item = document.createElement("article");
-      item.className = "card";
-      const title = document.createElement("h3");
-      title.textContent = row.service_subservices?.subservice_name || "Service category";
-      const group = document.createElement("p");
-      group.className = "note";
-      group.textContent = row.service_subservices?.category_group || "MEI One service";
-      const state = document.createElement("span");
-      state.className = "pill " + (row.status === "approved" ? "on" : "off");
-      state.textContent = String(row.status || "pending").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
-      item.append(title,group,state);
-      list.appendChild(item);
+      const serviceIds = [...new Set(wsState.categories.map(row => row.service_subservices?.service_id).filter(Boolean))];
+      if (serviceIds.length) {
+        const parentResult = await sb.from("services").select("id,service_name,is_active").in("id",serviceIds);
+        wsState.parentServices = parentResult.data || [];
+      } else wsState.parentServices = [];
+
+      $("wsNewCount").textContent = wsState.requests.length;
+      $("wsActiveCount").textContent = wsState.jobs.length;
+      $("wsDoneCount").textContent = wsState.history.length;
+      const liveCount = wsState.categories.filter(row => {
+        const sub = row.service_subservices || {};
+        const parent = wsState.parentServices.find(s => s.id === sub.service_id);
+        return row.status === "approved" && sub.is_active === true && sub.provider_registration_enabled === true && parent?.is_active === true;
+      }).length;
+      $("wsServiceCount").textContent = liveCount;
+
+      $("wsRequests").innerHTML = wsState.requests.length ? wsState.requests.map(row =>
+        '<article class="card"><div class="top"><div><span class="svc-tag">'+esc(serviceName(row.request_type))+'</span><h3>'+esc(row.title || serviceName(row.request_type))+'</h3><div class="ref">#MEI-'+esc(String(row.id).slice(0,8).toUpperCase())+'</div></div><span class="badge warn">New request</span></div>' +
+        '<p><strong>Service location:</strong> '+esc(row.pickup || "To be confirmed")+'</p><p><strong>Received:</strong> '+esc(dateLabel(row.created_at))+'</p>' +
+        (row.price != null ? '<p><strong>Indicative price:</strong> KES '+esc(Number(row.price).toLocaleString("en-KE"))+'</p>' : '<p><strong>Price:</strong> To be agreed with customer</p>') +
+        '<p class="note">Customer contact details will be available after acceptance.</p><div class="actions"><button class="btn go" data-ws-accept="'+esc(row.id)+'" type="button">Accept request</button></div></article>'
+      ).join("") : emptyCard("No matching customer requests at the moment. Keep your service categories and profile up to date.");
+
+      const renderOwnedJob = (row, completed) => {
+        const next = row.status === "accepted" ? "in_progress" : "completed";
+        const label = row.status === "accepted" ? "Start work" : "Mark completed";
+        const phone = findPhone(row.details,"Customer contact phone");
+        const phoneAction = phone ? '<a class="btn call" href="tel:'+esc(phone)+'">Call customer</a>' : "";
+        return '<article class="card"><div class="top"><div><span class="svc-tag">'+esc(serviceName(row.request_type))+'</span><h3>'+esc(row.title || serviceName(row.request_type))+'</h3><div class="ref">#MEI-'+esc(String(row.id).slice(0,8).toUpperCase())+'</div></div><span class="badge '+(row.status==="in_progress"?"info":"")+'">'+esc(row.status.replace(/_/g," "))+'</span></div>' +
+          '<p><strong>Customer:</strong> '+esc(row.customer_name || "MEI One customer")+'</p><p><strong>Location:</strong> '+esc(row.pickup || "—")+'</p>' +
+          (row.dropoff ? '<p><strong>Destination:</strong> '+esc(row.dropoff)+'</p>' : '') +
+          (row.details ? '<p><strong>Work details:</strong> '+esc(hideCustomerPhone(row.details))+'</p>' : '') +
+          (row.notes ? '<p><strong>Customer notes:</strong> '+esc(row.notes)+'</p>' : '') +
+          (row.price != null ? '<p><strong>Request value:</strong> KES '+esc(Number(row.price).toLocaleString("en-KE"))+'</p>' : '') +
+          '<p><strong>Accepted:</strong> '+esc(dateLabel(row.accepted_at))+'</p>' +
+          '<div class="actions">'+phoneAction+(completed ? '' : '<button class="btn go" data-ws-status="'+next+'" data-ws-id="'+esc(row.id)+'" type="button">'+label+'</button>')+'</div></article>';
+      };
+      $("wsJobs").innerHTML = wsState.jobs.length ? wsState.jobs.map(row => renderOwnedJob(row,false)).join("") : emptyCard("You have no accepted or in-progress jobs.");
+      $("wsHistory").innerHTML = wsState.history.length ? wsState.history.map(row => renderOwnedJob(row,true)).join("") : emptyCard("Completed jobs will appear here.");
+      $("wsServices").innerHTML = wsState.categories.length ? wsState.categories.map(row => {
+        const sub = row.service_subservices || {};
+        const parent = wsState.parentServices.find(s => s.id === sub.service_id);
+        const live = row.status === "approved" && sub.is_active === true && sub.provider_registration_enabled === true && parent?.is_active === true;
+        const status = live ? "Live on public directory" : row.status === "approved" ? "Approved — service not currently active" : String(row.status || "pending").replace(/_/g," ");
+        return '<article class="card"><div class="top"><div><h3>'+esc(sub.subservice_name || "Service category")+'</h3><p>'+esc((parent?.service_name || sub.category_group || "MEI One service"))+'</p></div><span class="badge '+(live?"":"warn")+'">'+esc(status)+'</span></div></article>';
+      }).join("") : emptyCard("No service categories are attached to your provider account yet.");
+      $("wsBusiness").textContent = provider.business_name || provider.full_name || "—";
+      $("wsContact").textContent = provider.full_name || me.email || "—";
+      $("wsPhone").textContent = provider.phone || "—";
+      $("wsLocation").textContent = provider.location || "—";
+      $("wsApproval").textContent = provider.status || "—";
+      $("wsVerification").textContent = provider.is_verified ? "Verified" : "Pending verification";
+      $("wsRating").textContent = provider.rating != null ? Number(provider.rating).toFixed(1) : "No ratings yet";
+    };
+
+    section.querySelector("#wsTabs").addEventListener("click", event => {
+      const button = event.target.closest("[data-ws-tab]");
+      if (button) setWsTab(button.dataset.wsTab);
     });
-  }
+    section.querySelector("#wsRefresh").addEventListener("click", async event => {
+      const button = event.currentTarget; button.disabled = true; button.textContent = "Refreshing…";
+      try { await loadWorkspace(); } finally { button.disabled = false; button.textContent = "↻ Refresh"; }
+    });
+    section.addEventListener("click", async event => {
+      const accept = event.target.closest("[data-ws-accept]");
+      const status = event.target.closest("[data-ws-status]");
+      if (!accept && !status) return;
+      const button = accept || status;
+      if (button.disabled) return;
+      button.disabled = true;
+      const original = button.textContent;
+      button.textContent = "Please wait…";
+      try {
+        if (accept) {
+          const { error } = await sb.rpc("claim_provider_service_request",{p_request_id:accept.dataset.wsAccept});
+          if (error) throw error;
+          banner("ws-action","success","Customer request accepted. It is now in your jobs list.",{ttl:5000});
+        } else {
+          const { error } = await sb.rpc("set_request_status",{p_request_id:status.dataset.wsId,p_status:status.dataset.wsStatus});
+          if (error) throw error;
+          banner("ws-action","success",status.dataset.wsStatus === "completed" ? "Job marked completed." : "Work marked as started.",{ttl:5000});
+        }
+        await loadWorkspace();
+      } catch (error) {
+        banner("ws-action","error","Could not update this request: "+(error?.message || "Please refresh and try again."));
+        button.disabled = false; button.textContent = original;
+      }
+    });
 
+    setWsTab("requests");
+    await loadWorkspace();
+    pollTimer = setInterval(() => { if (!document.hidden) loadWorkspace().catch(error => console.warn("Provider workspace refresh:",error)); },30000);
+    channel = sb.channel("provider-service-workspace-"+me.id)
+      .on("postgres_changes",{event:"*",schema:"public",table:"service_requests",filter:"provider_id=eq."+me.id},()=>loadWorkspace())
+      .on("postgres_changes",{event:"*",schema:"public",table:"service_requests",filter:"requested_provider_id=eq."+provider.id},()=>loadWorkspace())
+      .subscribe();
+  }
   // ---------- SERVICE LABELS ----------
   // Only services currently active in MEI One are named here.
   // Marketplace, Auto-D valuation and MEI Drive Africa remain external/catalogue
