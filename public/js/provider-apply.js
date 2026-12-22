@@ -317,15 +317,30 @@
 
       await uploadEvidence(user,applicationId);
 
-      // Payment is deliberately deferred until an administrator completes preliminary review.
-      const paymentMessage = " Your one-off setup payment will become available after preliminary review. Check your application status page for the M-Pesa payment prompt.";
+      // Start the one-off setup payment immediately after the application and
+      // required private evidence have been saved. The backend reads the fee
+      // snapshot from the database and prevents duplicate active STK attempts.
+      const {data:sessionData,error:sessionError}=await sb.auth.getSession();
+      if(sessionError) throw sessionError;
+      if(!sessionData?.session?.access_token) throw new Error("Your sign-in session expired. Sign in again to start the setup payment.");
+      const paymentResponse=await fetch("https://mei-one-backend.onrender.com/api/providers/setup-payment",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":"Bearer "+sessionData.session.access_token},
+        body:JSON.stringify({application_id:applicationId,phone_number:phone})
+      });
+      const paymentData=await paymentResponse.json().catch(()=>({}));
+      if(!paymentResponse.ok||paymentData.success!==true){
+        throw new Error(paymentData.detail||paymentData.message||paymentData.error||"The application was saved, but the M-Pesa prompt could not be started. Use the application status page to retry.");
+      }
 
-form.hidden = true;
+      form.hidden = true;
       document.querySelector(".steps").hidden = true;
       $("successPanel").classList.add("visible");
       $("successPanel").querySelector("p").textContent =
-        "Your application and private evidence have been received." + paymentMessage + " Your selected setup package is a one-off fee; no commission is deducted from completed service earnings. Final profile activation follows verified payment and required category checks.";
-      notify("Application submitted successfully. Your application is awaiting preliminary review; no payment prompt is sent until it is approved for setup payment.","success");
+        "Your application and required evidence have been received. An M-Pesa STK prompt for KES " +
+        Number(paymentData.amount||0).toLocaleString("en-KE") +
+        " has been sent to " + phone + ". Enter your M-Pesa PIN to complete payment. Your provider application will be automatically approved only after Safaricom confirms successful payment. Selected service categories remain pending until their required evidence is verified and approved. No commission is deducted from completed service earnings.";
+      notify("Application submitted. M-Pesa STK Push sent — complete the payment on your phone.","success");
     } catch(error) {
       console.error("MEI One provider application:",error);
       const ref = applicationId ? " Application reference: " + applicationId + "." : "";
