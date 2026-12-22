@@ -126,7 +126,7 @@ function render(){
   if(app.provider_setup_payment_status==="paid"){
    feeCard.appendChild(el("p","note","Payment has been confirmed and your provider application is automatically approved. Any required service-category verification may continue separately."));
   }else if(app.status!=="awaiting_setup_payment"){
-   feeCard.appendChild(el("p","note","Payment is requested only after preliminary review. When your application moves to Awaiting setup payment, the Pay button will appear here."));
+   feeCard.appendChild(el("p","note","If the initial STK prompt was not accepted or payment failed, use the retry button above. A successful Safaricom-confirmed payment automatically approves your provider application; service categories remain subject to evidence verification."));
   }
   root.appendChild(feeCard);
  }
