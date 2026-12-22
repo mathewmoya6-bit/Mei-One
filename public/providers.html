@@ -116,7 +116,6 @@
     const group=norm(p.category_group||p.service_group||"");
     const services=Array.isArray(p.service_names)?p.service_names:(Array.isArray(p.services)?p.services:[p.services||""]);
     const codes=Array.isArray(p.service_codes)?p.service_codes:(p.service_code?[String(p.service_code)]:[]);
-    if(codes.some(code=>HOME_SERVICE_CODES.has(String(code).toLowerCase())))return "home";
     const hay=[raw,group,...services,...codes].map(norm).join(" ");
     if(/vehicle|garage|transport|mobility|towing/.test(hay))return "vehicle";
     if(/cleaning|laundry|housekeeping|domestic|moving|waste|errand/.test(hay))return "cleaning";
