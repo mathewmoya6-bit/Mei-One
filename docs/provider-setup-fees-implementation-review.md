@@ -8,7 +8,7 @@ This branch stages implementation code only. It has not been merged, deployed, o
 - BUSINESS: KES 2,500 one-off.
 - 0% service commission. Admin service pricing no longer offers a commission editor; database triggers force service commission to zero.
 - Applicant selects package at submission. Server-side trigger snapshots the authoritative package amount.
-- Payment is requested only after an administrator's preliminary review.
+- Provider application submission immediately starts the one-off M-Pesa STK payment after required application fields and evidence are saved.
 - A Safaricom-verified successful setup payment automatically approves and provisions the provider account. Each selected service category remains pending until its required evidence is reviewed and the category is separately approved.
 
 ## Changed files
