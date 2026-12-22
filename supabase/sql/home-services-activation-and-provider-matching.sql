@@ -196,3 +196,76 @@ from public.services s
 left join public.service_subservices ss on ss.service_id = s.id
 where s.service_code = 'home'
 group by s.service_code, s.is_active;
+
+
+-- Home requests carry the selected subservice code in request_type while
+-- service remains 'home'. dispatch_request_offers matches request_type against
+-- provider_profiles.service_codes, which the sync trigger maintains from
+-- approved provider category assignments.
+
+-- Prevent a provider approved for one Home Services category from reading or
+-- claiming requests in a different category.
+drop policy if exists mei_provider_read_requests on public.service_requests;
+create policy mei_provider_read_requests
+on public.service_requests
+for select
+to authenticated
+using (
+  provider_id = (select auth.uid())
+  or (
+    provider_id is null
+    and status <> all (array['proposed'::text,'cancelled'::text])
+    and service_id in (select public.my_approved_services())
+    and ((requested_provider_id is null) or (requested_provider_id = public.my_partner_id()))
+    and (
+      service is distinct from 'home'
+      or exists (
+        select 1
+        from public.partners p
+        join public.partner_subservices ps on ps.partner_id = p.id
+        join public.service_subservices ss on ss.id = ps.subservice_id
+        join public.services s on s.id = ss.service_id
+        where p.user_id = (select auth.uid())
+          and p.type = 'service_provider'
+          and ps.status = 'approved'
+          and ss.is_active = true
+          and ss.provider_registration_enabled = true
+          and s.is_active = true
+          and lower(ss.subservice_code) = lower(service_requests.request_type)
+      )
+    )
+  )
+);
+
+drop policy if exists mei_provider_claim_update_request on public.service_requests;
+create policy mei_provider_claim_update_request
+on public.service_requests
+for update
+to authenticated
+using (
+  provider_id = (select auth.uid())
+  or (
+    provider_id is null
+    and status <> all (array['proposed'::text,'cancelled'::text])
+    and service_id in (select public.my_approved_services())
+    and ((requested_provider_id is null) or (requested_provider_id = public.my_partner_id()))
+    and (
+      service is distinct from 'home'
+      or exists (
+        select 1
+        from public.partners p
+        join public.partner_subservices ps on ps.partner_id = p.id
+        join public.service_subservices ss on ss.id = ps.subservice_id
+        join public.services s on s.id = ss.service_id
+        where p.user_id = (select auth.uid())
+          and p.type = 'service_provider'
+          and ps.status = 'approved'
+          and ss.is_active = true
+          and ss.provider_registration_enabled = true
+          and s.is_active = true
+          and lower(ss.subservice_code) = lower(service_requests.request_type)
+      )
+    )
+  )
+)
+with check (provider_id = (select auth.uid()));
