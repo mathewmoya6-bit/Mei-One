@@ -591,6 +591,18 @@
     .home-network-state{grid-column:1/-1;padding:18px;border:1px dashed #cbd8e1;border-radius:12px;color:var(--muted);background:#fff;font-size:11px;line-height:1.6}
     @media(max-width:980px){.home-network-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}\n    @media(max-width:760px){.home-network-grid{grid-template-columns:1fr}.home-network-list{grid-template-columns:1fr 1fr}}
     @media(max-width:430px){.home-network-list{grid-template-columns:1fr}.home-network-panel{padding:15px}}
+
+    .catalogue-disclosure{border:1px solid var(--line,#dce4ec);border-radius:18px;background:#fff;overflow:hidden}
+    .catalogue-disclosure-summary{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;cursor:pointer;list-style:none}
+    .catalogue-disclosure-summary::-webkit-details-marker{display:none}
+    .catalogue-disclosure-summary>span:first-child{display:grid;gap:5px}
+    .catalogue-disclosure-title{font-size:clamp(1.1rem,2vw,1.4rem);font-weight:750;color:var(--ink,#10243a)}
+    .catalogue-disclosure-hint{font-size:.9rem;color:var(--muted,#64748b)}
+    .catalogue-disclosure-indicator{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:50%;background:#eef4f8;color:#10243a;font-size:1.5rem;transition:transform .2s ease}
+    .catalogue-disclosure[open] .catalogue-disclosure-indicator{transform:rotate(45deg)}
+    .catalogue-disclosure-content{padding:0 24px 24px}
+    .catalogue-disclosure-content .section-head{margin:0 0 18px}
+    @media(max-width:600px){.catalogue-disclosure-summary{padding:18px}.catalogue-disclosure-content{padding:0 18px 18px}}
 </style>
 </head>
 
@@ -746,26 +758,34 @@
 
     <section class="section discover-section" id="discover" aria-labelledby="discoverTitle">
       <div class="container">
-        <div class="section-head">
-          <div>
-            <div class="kicker">MEI One provider network</div>
-            <h2 id="discoverTitle">Explore all provider service categories.</h2>
+        <details class="catalogue-disclosure">
+          <summary class="catalogue-disclosure-summary">
+            <span>
+              <span class="kicker">MEI One provider network</span>
+              <span class="catalogue-disclosure-title" id="discoverTitle">Explore all provider service categories.</span>
+              <span class="catalogue-disclosure-hint">Open to browse the full provider-registration catalogue.</span>
+            </span>
+            <span class="catalogue-disclosure-indicator" aria-hidden="true">+</span>
+          </summary>
+          <div class="catalogue-disclosure-content">
+            <div class="section-head">
+              <p class="section-intro">The live catalogue includes every category currently accepting provider applications. Customer booking availability is shown separately and remains subject to operational launch and approval.</p>
+            </div>
+            <div class="catalogue-controls">
+              <label class="catalogue-search-label" for="catalogueSearch">Search provider categories</label>
+              <input id="catalogueSearch" type="search" placeholder="Search by service, skill or category…" autocomplete="off">
+              <p id="catalogueSummary" class="catalogue-summary" role="status" aria-live="polite">Loading live catalogue…</p>
+            </div>
+            <div class="catalogue-legend" aria-label="Catalogue status key">
+              <span class="catalogue-badge registration">Provider applications open</span>
+              <span class="catalogue-badge verification">Verification required where indicated</span>
+              <span class="catalogue-legend-note">Application does not mean a provider is approved or bookable.</span>
+            </div>
+            <div class="category-grid catalogue-live-groups" id="categoryGrid" aria-live="polite">
+              <p class="catalogue-empty">Loading live provider categories…</p>
+            </div>
           </div>
-          <p class="section-intro">The live catalogue includes every category currently accepting provider applications. Customer booking availability is shown separately and remains subject to operational launch and approval.</p>
-        </div>
-        <div class="catalogue-controls">
-          <label class="catalogue-search-label" for="catalogueSearch">Search provider categories</label>
-          <input id="catalogueSearch" type="search" placeholder="Search by service, skill or category…" autocomplete="off">
-          <p id="catalogueSummary" class="catalogue-summary" role="status" aria-live="polite">Loading live catalogue…</p>
-        </div>
-        <div class="catalogue-legend" aria-label="Catalogue status key">
-          <span class="catalogue-badge registration">Provider applications open</span>
-          <span class="catalogue-badge verification">Verification required where indicated</span>
-          <span class="catalogue-legend-note">Application does not mean a provider is approved or bookable.</span>
-        </div>
-        <div class="category-grid catalogue-live-groups" id="categoryGrid" aria-live="polite">
-          <p class="catalogue-empty">Loading live provider categories…</p>
-        </div>
+        </details>
       </div>
     </section>
 
