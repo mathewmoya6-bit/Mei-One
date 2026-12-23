@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from config import get_settings
-from routes import admin, callbacks, marketplace, mpesa, providers, shops, suppliers
+from routes import admin, callbacks, growth, marketplace, mpesa, providers, shops, suppliers
 
 settings = get_settings()
 logger = logging.getLogger("mei_one.api")
@@ -213,4 +213,4 @@ app.include_router(shops.router, prefix="/api/shops", tags=["Shops"])
 app.include_router(providers.router, prefix="/api/providers", tags=["Providers"])
 app.include_router(suppliers.router, prefix="/api/suppliers", tags=["Suppliers"])
 app.include_router(marketplace.router, prefix="/api/marketplace", tags=["Marketplace"])
-app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
+app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])\napp.include_router(growth.router, prefix="/api/admin/growth", tags=["Growth & Lead Discovery"])
