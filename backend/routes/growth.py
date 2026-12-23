@@ -156,9 +156,16 @@ async def update_lead(lead_id: uuid.UUID, body: LeadPatch, admin: dict = Depends
 async def create_event(lead_id: uuid.UUID, body: EventInput, admin: dict = Depends(admin_roles(*WRITE_ROLES))):
     client = db()
     try:
-        lead = client.table("growth_prospect_leads").select("id").eq("id", str(lead_id)).limit(1).execute().data or []
+        lead = client.table("growth_prospect_leads").select("id,consent_status,email").eq("id", str(lead_id)).limit(1).execute().data or []
         if not lead:
             raise HTTPException(status_code=404, detail="Prospect not found.")
+        if body.event_type == "email_sent":
+            consent = lead[0].get("consent_status")
+            if consent == "do_not_contact" or consent not in ("public_business_contact", "explicit_opt_in", "not_required"):
+                raise HTTPException(status_code=409, detail="This prospect is not eligible for outreach. Check contact permission first.")
+            saved_email = (lead[0].get("email") or "").strip().lower()
+            if body.recipient_email and saved_email and body.recipient_email.strip().lower() != saved_email:
+                raise HTTPException(status_code=409, detail="The outreach recipient must match the prospect's recorded business email.")
         record = body.model_dump(exclude_none=True)
         record.update({"lead_id": str(lead_id), "created_by": admin["user_id"]})
         if body.event_type == "opt_out" or body.classification == "unsubscribe":
