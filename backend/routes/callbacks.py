@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timezone
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, Request, HTTPException, Depends
+from auth import current_admin
 from config import get_settings
 from services.mpesa import main_config, marketplace_config, provider_config, stk_query, normalize_phone
 from supabase import create_client
@@ -458,6 +459,97 @@ async def marketplace_callback(request: Request):
     except Exception as exc:
         print("Marketplace callback requires reconciliation:", str(exc))
         raise HTTPException(status_code=503, detail="Marketplace payment verification pending.")
+
+@router.post("/reconcile")
+async def reconcile_stale_payments(admin: dict = __import__("fastapi").Depends(__import__("auth").current_admin)):
+    """Admin-triggered Daraja reconciliation. Never assumes a payment succeeded."""
+    client = db()
+    report = {"checked": 0, "failed": 0, "paid": 0, "still_processing": 0, "held_for_metadata": 0, "errors": []}
+    now = datetime.now(timezone.utc).isoformat()
+
+    # Marketplace attempts: use the stored callback if available; otherwise
+    # construct only the reference envelope needed for a Daraja status query.
+    market_rows = client.table("payments").select(
+        "id,external_reference,mpesa_merchant_request_id,payment_status"
+    ).eq("payment_method", "mpesa").eq("payment_status", "processing").limit(50).execute().data or []
+    for payment in market_rows:
+        checkout = clean(payment.get("external_reference"))
+        if not checkout or checkout.startswith("STK_INIT:"):
+            continue
+        report["checked"] += 1
+        try:
+            inbox = client.table("marketplace_mpesa_callback_inbox").select("payload").eq(
+                "checkout_request_id", checkout
+            ).limit(1).execute().data or []
+            payload = inbox[0].get("payload") if inbox else None
+            if not isinstance(payload, dict):
+                payload = {"Body": {"stkCallback": {
+                    "CheckoutRequestID": checkout,
+                    "MerchantRequestID": payment.get("mpesa_merchant_request_id"),
+                    "ResultCode": 4999,
+                    "ResultDesc": "Admin reconciliation status check",
+                }}}
+            await process_marketplace_callback(payload)
+            fresh = client.table("payments").select("payment_status").eq("id", payment["id"]).limit(1).execute().data or []
+            status = fresh[0].get("payment_status") if fresh else None
+            if status == "paid": report["paid"] += 1
+            elif status == "failed": report["failed"] += 1
+            else: report["still_processing"] += 1
+        except Exception as exc:
+            message = str(exc)[:300]
+            if "still processing" in message.lower():
+                report["still_processing"] += 1
+            elif "callback amount is missing" in message.lower() or "callback amount" in message.lower() or "receipt" in message.lower():
+                report["held_for_metadata"] += 1
+            else:
+                report["errors"].append({"type": "marketplace", "checkout": checkout, "error": message})
+            client.table("marketplace_mpesa_callback_inbox").update({
+                "last_error": message,
+                "processing_attempts": 1,
+            }).eq("checkout_request_id", checkout).is_("processed_at", "null").execute()
+
+    shop_rows = client.table("marketplace_shop_setup_payments").select(
+        "id,checkout_request_id,merchant_request_id,payment_status"
+    ).eq("payment_status", "processing").limit(50).execute().data or []
+    for payment in shop_rows:
+        checkout = clean(payment.get("checkout_request_id"))
+        merchant = clean(payment.get("merchant_request_id"))
+        if not checkout or not merchant:
+            continue
+        report["checked"] += 1
+        try:
+            inbox = client.table("marketplace_shop_mpesa_callback_inbox").select("payload").eq(
+                "checkout_request_id", checkout
+            ).limit(1).execute().data or []
+            payload = inbox[0].get("payload") if inbox else None
+            if not isinstance(payload, dict):
+                payload = {"Body": {"stkCallback": {
+                    "CheckoutRequestID": checkout,
+                    "MerchantRequestID": merchant,
+                    "ResultCode": 4999,
+                    "ResultDesc": "Admin reconciliation status check",
+                }}}
+            await process_shop_callback(payload)
+            fresh = client.table("marketplace_shop_setup_payments").select("payment_status").eq("id", payment["id"]).limit(1).execute().data or []
+            status = fresh[0].get("payment_status") if fresh else None
+            if status == "paid": report["paid"] += 1
+            elif status == "failed": report["failed"] += 1
+            else: report["still_processing"] += 1
+        except Exception as exc:
+            message = str(exc)[:300]
+            if "still processing" in message.lower():
+                report["still_processing"] += 1
+            elif "callback amount" in message.lower() or "receipt" in message.lower():
+                report["held_for_metadata"] += 1
+            else:
+                report["errors"].append({"type": "shop_setup", "checkout": checkout, "error": message})
+            client.table("marketplace_shop_mpesa_callback_inbox").update({
+                "last_error": message,
+                "processing_attempts": 1,
+            }).eq("checkout_request_id", checkout).is_("processed_at", "null").execute()
+
+    return {"success": True, "message": "Daraja reconciliation completed; ambiguous attempts remain locked.", "report": report, "completed_at": now}
+
 @router.get("/status")
 async def callback_status():
     return {"success": True, "service": "MEI One M-Pesa callbacks", "status": "ready", "callbacks": {"shop": "/api/callbacks/shop", "provider": "/api/callbacks/provider", "supplier": "/api/callbacks/supplier", "marketplace": "/api/callbacks/marketplace"}, "shopCallbackRuntime": "FastAPI direct"}
