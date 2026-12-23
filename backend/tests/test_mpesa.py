@@ -117,6 +117,7 @@ def test_marketplace_failed_stk_callback_releases_active_attempt(monkeypatch):
     payment = {
         "id": "payment-1",
         "marketplace_order_id": "order-1",
+        "checkout_id": "checkout-parent-1",
         "user_id": "user-1",
         "amount": 500,
         "currency": "KES",
