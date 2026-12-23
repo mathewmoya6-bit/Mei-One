@@ -48,7 +48,7 @@ class LeadPatch(BaseModel):
 
 
 class EventInput(BaseModel):
-    event_type: Literal["email_sent", "email_received", "follow_up_scheduled", "reply_classified", "opt_out", "note"]
+    event_type: Literal["email_sent", "email_received", "delivery_failed", "follow_up_scheduled", "reply_classified", "opt_out", "note"]
     channel: Literal["email", "phone", "sms", "web", "other"] = "email"
     recipient_email: str | None = Field(default=None, max_length=254)
     subject: str | None = Field(default=None, max_length=300)
@@ -169,7 +169,11 @@ async def create_event(lead_id: uuid.UUID, body: EventInput, admin: dict = Depen
                 raise HTTPException(status_code=409, detail="The outreach recipient must match the prospect's recorded business email.")
         record = body.model_dump(exclude_none=True)
         record.update({"lead_id": str(lead_id), "created_by": admin["user_id"]})
-        if body.event_type == "opt_out" or body.classification == "unsubscribe":
+        if body.event_type == "delivery_failed":
+            record["event_type"] = "delivery_failed"
+            record["classification"] = "other"
+            client.table("growth_prospect_leads").update({"consent_status": "do_not_contact", "lead_status": "dismissed", "next_follow_up_at": None}).eq("id", str(lead_id)).execute()
+        elif body.event_type == "opt_out" or body.classification == "unsubscribe":
             record["event_type"] = "opt_out"
             client.table("growth_prospect_leads").update({"consent_status": "do_not_contact", "lead_status": "dismissed", "next_follow_up_at": None}).eq("id", str(lead_id)).execute()
         elif body.classification in ("not_interested", "complaint"):
