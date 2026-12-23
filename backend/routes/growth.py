@@ -82,7 +82,8 @@ async def overview(limit: int = Query(default=500, ge=1, le=500), admin: dict = 
         leads = client.table("growth_prospect_leads").select("*").order("created_at", desc=True).limit(limit).execute().data or []
         runs = client.table("growth_lead_discovery_runs").select("*").order("created_at", desc=True).limit(30).execute().data or []
         events = client.table("growth_outreach_events").select("*").order("occurred_at", desc=True).limit(100).execute().data or []
-        counts = {"all": len(leads), "provider": sum(x.get("lead_type") == "provider" for x in leads), "shop": sum(x.get("lead_type") == "shop" for x in leads), "buyer": sum(x.get("lead_type") == "buyer" for x in leads), "new": sum(x.get("lead_status") == "new" for x in leads)}
+        now = datetime.now(timezone.utc).isoformat()
+        counts = {"all": len(leads), "provider": sum(x.get("lead_type") == "provider" for x in leads), "shop": sum(x.get("lead_type") == "shop" for x in leads), "buyer": sum(x.get("lead_type") == "buyer" for x in leads), "new": sum(x.get("lead_status") == "new" for x in leads), "follow_up_due": sum(bool(x.get("next_follow_up_at")) and x["next_follow_up_at"] <= now and x.get("lead_status") not in ("converted", "dismissed") for x in leads)}
         return {"success": True, "counts": counts, "leads": leads, "runs": runs, "events": events}
     except Exception as exc:
         print("Growth overview failed:", str(exc))
