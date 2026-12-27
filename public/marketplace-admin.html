@@ -1436,7 +1436,7 @@
           .select("id,external_account_ref,display_name")
           .like("external_account_ref", "public-catalog:%"),
         sb.from("marketplace_products")
-          .select("id,product_name,category,sku,description,supplier_name,supplier_reference_price,supplier_source_url,retail_price,unit")
+          .select("id,product_name,category,sku,slug,description,supplier_name,supplier_reference_price,supplier_source_url,retail_price,unit")
           .eq("shop_id", "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6")
           .not("supplier_source_url", "is", null)
           .not("supplier_reference_price", "is", null)
@@ -1468,7 +1468,7 @@
         mappings.push({
           supplier_account_id: account.id,
           marketplace_product_id: product.id,
-          external_product_id: product.supplier_source_url,
+          external_product_id: product.sku || product.slug || product.id,
           external_variant_id: "",
           supplier_sku: product.sku || null,
           source_url: product.supplier_source_url,
