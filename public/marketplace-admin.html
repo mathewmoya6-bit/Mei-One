@@ -1470,11 +1470,20 @@
       ["5625ecb7-d62d-43f1-a904-19719646d971","https://mkulimajovial.co.ke/wp-content/uploads/2023/06/Capture-25.jpg"],
       ["657ac6f7-cd8a-4c28-9727-a393592cff5e","https://mkulimajovial.co.ke/wp-content/uploads/2023/12/automatic-cup-drinkers-poultry-bucket.jpg"]
     ];
-    const productIds = new Set(state.products.filter(p => p.shop_id === "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6" && p.product_status === "active").map(p => p.id));
+    const verifiedIds = verified.map(([id]) => id);
+    const { data: matchedProducts, error: matchError } = await sb
+      .from("marketplace_products")
+      .select("id,shop_id,product_status")
+      .eq("shop_id", "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6")
+      .eq("product_status", "active")
+      .in("id", verifiedIds);
+    if (matchError) throw new Error("Could not verify approved catalogue products: " + matchError.message);
+    const productIds = new Set((matchedProducts || []).map(product => product.id));
     const candidates = verified.filter(([id]) => productIds.has(id));
     if (!candidates.length) {
-      throw new Error("No verified photo matches are present in the loaded approved catalogue. Refresh the Product Catalogue tab.");
+      throw new Error("The live database returned no active matches for the verified photo list. Check product IDs and administrator access.");
     }
+    if (status) status.textContent = `Found ${candidates.length} approved products with verified photo matches.`;
     if (!confirm("Apply " + candidates.length + " verified supplier product photos to approved MEI One listings? Existing product photos will be left unchanged. No product status, price or stock will change.")) return;
     const button = $("applyVerifiedImagesBtn");
     const status = $("imageActionStatus");
