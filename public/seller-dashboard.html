@@ -156,7 +156,16 @@ th{color:var(--muted);font-size:11px}
           <input type="hidden" id="editProductId">
           <div class="grid">
             <div class="field"><label>Product name *</label><input id="productName" maxlength="180" required></div>
-            <div class="field"><label for="productCategory">Category</label><input id="productCategory" maxlength="120" list="productCategoryOptions" placeholder="Choose or type a category"><datalist id="productCategoryOptions"><option value="Agriculture"></option><option value="Apparel"></option><option value="Auto Spares"></option><option value="Bookshop"></option><option value="Building & Construction"></option><option value="Clothing & Uniforms"></option><option value="Electrical"></option><option value="Electronics"></option><option value="School Supplies"></option></datalist></div>
+            <div class="field"><label for="productCategory">Category</label><input id="productCategory" maxlength="120" list="productCategoryOptions" placeholder="Choose or type a category"><datalist id="productCategoryOptions">
+              <option value="Agriculture &amp; Farm Supplies"></option><option value="Agriculture"></option>
+              <option value="Auto Spares &amp; Accessories"></option><option value="Auto Spares"></option>
+              <option value="Building Materials &amp; Construction"></option><option value="Building &amp; Construction"></option>
+              <option value="Hardware &amp; Tools"></option><option value="Hardware"></option>
+              <option value="Electrical"></option><option value="Electronics &amp; Appliances"></option><option value="Electronics"></option>
+              <option value="Fashion &amp; Clothing"></option><option value="Apparel"></option><option value="Clothing &amp; Uniforms"></option>
+              <option value="Home &amp; Living"></option>
+              <option value="Stationery &amp; Books"></option><option value="Bookshop"></option><option value="School Supplies"></option>
+            </datalist></div>
             <div class="field"><label>SKU</label><input id="productSku" maxlength="100"></div>
             <div class="field"><label>Unit</label>
               <select id="productUnit">
