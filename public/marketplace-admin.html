@@ -514,7 +514,12 @@
           </select>
         </div>
 
-        <span class="meta" id="resultCount">Loading records…</span>
+        <div class="toolbar-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <button class="btn green small" id="bulkApproveBtn" type="button" hidden>
+            Approve all eligible (0)
+          </button>
+          <span class="meta" id="resultCount">Loading records…</span>
+        </div>
       </div>
 
       <div class="content" id="content">
@@ -974,14 +979,19 @@
     }).join("");
   }
 
+  function isProductEligibleForApproval(product) {
+    const supplier = String(product?.supplier_name || "").trim();
+    const hasSupplier = supplier && supplier.toLowerCase() !== "supplier sourcing required";
+    const hasPrice = Number(product?.retail_price) > 0;
+    const hasAvailability = Number(product?.stock_quantity) > 0 || product?.allow_backorders === true;
+    const pendingReview = ["pending", "draft"].includes(String(product?.product_status || "").toLowerCase());
+    return Boolean(pendingReview && hasSupplier && hasPrice && hasAvailability && product?.quote_only !== true);
+  }
+
   function productCards(rows) {
     return rows.map((product) => {
       const supplier = String(product.supplier_name || "").trim();
-      const hasSupplier = supplier && supplier.toLowerCase() !== "supplier sourcing required";
-      const hasPrice = Number(product.retail_price) > 0;
-      const hasAvailability = Number(product.stock_quantity) > 0 || product.allow_backorders === true;
-      const canApprove = ["pending", "draft"].includes(String(product.product_status || "").toLowerCase())
-        && hasSupplier && hasPrice && hasAvailability && product.quote_only !== true;
+      const canApprove = isProductEligibleForApproval(product);
 
       const fields = [
         ["Retail price", money(product.retail_price)],
@@ -1118,6 +1128,14 @@
 
     $("resultCount").textContent =
       `${rows.length} record${rows.length === 1 ? "" : "s"}`;
+
+    const bulkApproveButton = $("bulkApproveBtn");
+    if (bulkApproveButton) {
+      const eligibleCount = state.products.filter(isProductEligibleForApproval).length;
+      bulkApproveButton.hidden = state.tab !== "products";
+      bulkApproveButton.textContent = `Approve all eligible (${eligibleCount})`;
+      bulkApproveButton.disabled = eligibleCount === 0;
+    }
 
     $("content").innerHTML = rows.length
       ? `<div class="cards">${config.draw(rows)}</div>`
@@ -1306,16 +1324,8 @@
     const product = state.products.find((item) => item.id === id);
     if (!product) throw new Error("Product not found. Refresh the page.");
 
-    const supplier = String(product.supplier_name || "").trim();
-    const ready = supplier && supplier.toLowerCase() !== "supplier sourcing required"
-      && Number(product.retail_price) > 0
-      && (Number(product.stock_quantity) > 0 || product.allow_backorders === true)
-      && product.quote_only !== true;
-    if (!ready) {
-      throw new Error("Complete the supplier, selling price and stock/backorder details before approval. Quote-only products cannot be approved.");
-    }
-    if (!["pending", "draft"].includes(String(product.product_status || "").toLowerCase())) {
-      throw new Error("Only pending or draft products can be approved.");
+    if (!isProductEligibleForApproval(product)) {
+      throw new Error("Approval blocked. Confirm the supplier, positive selling price and stock/backorder availability. Quote-only products cannot be approved.");
     }
     if (!confirm(`Approve ${product.product_name} for the marketplace?`)) return;
 
@@ -1329,6 +1339,68 @@
     }
     notify(`Product approved: ${product.product_name}.`);
     await loadAll();
+  }
+
+  async function approveAllEligibleProducts() {
+    const eligible = state.products.filter(isProductEligibleForApproval);
+    if (!eligible.length) {
+      notify("There are no eligible pending or draft products to approve.", true);
+      return;
+    }
+
+    const confirmed = confirm(
+      `Approve ${eligible.length} eligible products across the catalogue? Only products with a named supplier, positive retail price, available stock or backorders enabled, and quote-only disabled will be submitted. Each approval will still be checked by the administrator-only database RPC.`
+    );
+    if (!confirmed) return;
+
+    const button = $("bulkApproveBtn");
+    const refresh = $("refreshBtn");
+    button.disabled = true;
+    refresh.disabled = true;
+    let approved = 0;
+    const failures = [];
+
+    try {
+      for (let index = 0; index < eligible.length; index += 1) {
+        const product = eligible[index];
+        button.textContent = `Approving ${index + 1}/${eligible.length}…`;
+
+        try {
+          // Re-check the current in-memory record immediately before each RPC.
+          if (!isProductEligibleForApproval(product)) {
+            throw new Error("Product no longer meets approval requirements.");
+          }
+          const { data, error } = await sb.rpc("admin_review_marketplace_product", {
+            p_product_id: product.id,
+            p_status: "active"
+          });
+          if (error) throw error;
+          if (!data || data.success !== true) {
+            throw new Error(data?.message || "Approval was not confirmed.");
+          }
+          approved += 1;
+        } catch (error) {
+          failures.push({
+            name: product.product_name || product.id,
+            message: error?.message || "Approval failed."
+          });
+        }
+      }
+
+      await loadAll();
+      const failed = failures.length;
+      const summary = `Bulk approval finished: ${approved} approved, ${failed} failed.`;
+      if (failed) {
+        console.error("Bulk product approval failures:", failures);
+        notify(`${summary} Check the browser console for failed product details; failed items remain unchanged.`, true);
+      } else {
+        notify(summary);
+      }
+    } finally {
+      button.disabled = false;
+      refresh.disabled = false;
+      render();
+    }
   }
 
   async function reviewSupplier(id, decision) {
@@ -1404,6 +1476,18 @@
     $("mpesaEditor").hidden = true;
     editingShopId = null;
     $("mpesaNumberInput").value = "";
+  });
+
+  $("bulkApproveBtn").addEventListener("click", async () => {
+    try {
+      await approveAllEligibleProducts();
+    } catch (error) {
+      console.error("Bulk product approval failed:", error);
+      notify(error.message || "Bulk approval failed.", true);
+      $("bulkApproveBtn").disabled = false;
+      $("refreshBtn").disabled = false;
+      render();
+    }
   });
 
   $("searchInput").addEventListener("input", render);
