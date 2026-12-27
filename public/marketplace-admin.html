@@ -1470,6 +1470,9 @@
       ["5625ecb7-d62d-43f1-a904-19719646d971","https://mkulimajovial.co.ke/wp-content/uploads/2023/06/Capture-25.jpg"],
       ["657ac6f7-cd8a-4c28-9727-a393592cff5e","https://mkulimajovial.co.ke/wp-content/uploads/2023/12/automatic-cup-drinkers-poultry-bucket.jpg"]
     ];
+    const button = $("applyVerifiedImagesBtn");
+    const status = $("imageActionStatus");
+    if (!button) throw new Error("Photo action button was not found. Refresh the admin page.");
     const verifiedIds = verified.map(([id]) => id);
     const { data: matchedProducts, error: matchError } = await sb
       .from("marketplace_products")
@@ -1485,8 +1488,6 @@
     }
     if (status) status.textContent = `Found ${candidates.length} approved products with verified photo matches.`;
     if (!confirm("Apply " + candidates.length + " verified supplier product photos to approved MEI One listings? Existing product photos will be left unchanged. No product status, price or stock will change.")) return;
-    const button = $("applyVerifiedImagesBtn");
-    const status = $("imageActionStatus");
     button.disabled = true;
     button.textContent = "Applying photos…";
     if (status) status.textContent = `Checking ${candidates.length} exact product matches…`;
