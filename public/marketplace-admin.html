@@ -1151,6 +1151,11 @@
       mappingButton.textContent = `Sync sourced catalogue (${sourceCount})`;
       mappingButton.disabled = sourceCount === 0;
     }
+    const imageButton = $("applyVerifiedImagesBtn");
+    if (imageButton) {
+      imageButton.hidden = state.tab !== "products";
+      imageButton.textContent = "Apply verified product photos (26)";
+    }
 
     $("content").innerHTML = rows.length
       ? `<div class="cards">${config.draw(rows)}</div>`
