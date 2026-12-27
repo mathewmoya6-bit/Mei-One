@@ -31,10 +31,15 @@
   const $ = (id) => document.getElementById(id);
 
   const departmentFilters = {
-    "building-construction": "building|hardware",
+    "building-construction": "building|construction",
+    "hardware-tools": "hardware|tools",
     "electrical": "electrical",
-    "electronics": "electronics",
-    "bookshop": "bookshop|stationery"
+    "electronics": "electronics|appliances",
+    "fashion-clothing": "fashion|apparel|clothing|uniform",
+    "home-living": "home|living|furniture",
+    "stationery-books": "bookshop|stationery|school supplies|books",
+    "agriculture": "agriculture|farm",
+    "auto-spares": "auto|spares|accessories"
   };
 
   const requestedDepartment = new URLSearchParams(window.location.search)
