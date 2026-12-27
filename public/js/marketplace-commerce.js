@@ -164,7 +164,7 @@
       "",
       "Please confirm the current supplier price, availability and delivery cost for:",
       `Product: ${product.product_name}`,
-      `Category: ${product.category || "Not specified"}`,
+      `Category: ${displayCategory(product.category)}`,
       `Shop: ${getShop(product.shop_id)?.shop_name || "MEI One Store"}`,
       "",
       "Quantity required:",
@@ -183,6 +183,19 @@
 
   function getShop(shopId) {
     return state.shops.find(shop => shop.id === shopId);
+  }
+
+  function displayCategory(value) {
+    const raw = String(value || "").trim();
+    const category = raw.toLowerCase();
+    if (["bookshop", "school supplies", "stationery"].includes(category)) return "Stationery & Books";
+    if (["building & construction", "building and construction"].includes(category)) return "Building Materials & Construction";
+    if (["clothing & uniforms", "apparel", "fashion"].includes(category)) return "Fashion & Clothing";
+    if (["electronics", "electronics and appliances"].includes(category)) return "Electronics & Appliances";
+    if (category === "agriculture") return "Agriculture & Farm Supplies";
+    if (["auto spares", "automotive"].includes(category)) return "Auto Spares & Accessories";
+    if (category === "hardware") return "Hardware & Tools";
+    return raw || "Marketplace";
   }
 
   function getProductImage(productId) {
@@ -583,7 +596,7 @@
 
         <div class="product-detail-info">
           <p class="eyebrow">
-            ${escapeHTML(product.category || "MARKETPLACE")}
+            ${escapeHTML(displayCategory(product.category))}
           </p>
 
           <h2>${escapeHTML(product.product_name)}</h2>
