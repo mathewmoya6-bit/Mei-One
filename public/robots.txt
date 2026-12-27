@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /customer-dashboard
+Disallow: /provider-dashboard
+Disallow: /seller-dashboard
+Disallow: /marketplace-admin
+Disallow: /marketplace-orders
+Disallow: /order-detail
+Disallow: /seller-orders
+Disallow: /seller-order-detail
+Disallow: /customer-signin
+Disallow: /provider-signin
+Disallow: /marketplace-payment-status
+Sitemap: https://mei-one.com/sitemap.xml
