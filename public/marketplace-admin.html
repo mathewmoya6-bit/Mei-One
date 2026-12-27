@@ -730,7 +730,7 @@
         sb
           .from("marketplace_products")
           .select(
-            "id,shop_id,product_name,category,retail_price,product_status,stock_quantity,unit,created_at"
+            "id,shop_id,product_name,category,retail_price,product_status,stock_quantity,allow_backorders,unit,created_at,supplier_name,quote_only"
           )
           .order("created_at", { ascending: false })
           .limit(250)
@@ -976,20 +976,34 @@
 
   function productCards(rows) {
     return rows.map((product) => {
+      const supplier = String(product.supplier_name || "").trim();
+      const hasSupplier = supplier && supplier.toLowerCase() !== "supplier sourcing required";
+      const hasPrice = Number(product.retail_price) > 0;
+      const hasAvailability = Number(product.stock_quantity) > 0 || product.allow_backorders === true;
+      const canApprove = ["pending", "draft"].includes(String(product.product_status || "").toLowerCase())
+        && hasSupplier && hasPrice && hasAvailability && product.quote_only !== true;
+
       const fields = [
         ["Retail price", money(product.retail_price)],
         ["Stock", product.stock_quantity ?? "—"],
+        ["Supplier", supplier || "Not assigned"],
+        ["Quote only", product.quote_only ? "Yes" : "No"],
         ["Product status", product.product_status],
         ["Product ID", product.id],
-        ["Shop ID", product.shop_id],
         ["Created", date(product.created_at)]
       ];
+
+      const actions = canApprove
+        ? `<button class="btn green small" data-action="product-approve" data-id="${esc(product.id)}">Approve product</button>`
+        : (["pending", "draft"].includes(String(product.product_status || "").toLowerCase())
+          ? '<span class="meta">Approval blocked: supplier, selling price and stock/backorder availability must be completed; quote-only items cannot be approved.</span>'
+          : "");
 
       return card(
         product.product_name,
         `${product.category || "Uncategorised"} · ${product.unit || "Unit"}`,
         fields,
-        "",
+        actions,
         product.product_status
       );
     }).join("");
@@ -1288,6 +1302,35 @@
     await loadAll();
   }
 
+  async function reviewProduct(id) {
+    const product = state.products.find((item) => item.id === id);
+    if (!product) throw new Error("Product not found. Refresh the page.");
+
+    const supplier = String(product.supplier_name || "").trim();
+    const ready = supplier && supplier.toLowerCase() !== "supplier sourcing required"
+      && Number(product.retail_price) > 0
+      && (Number(product.stock_quantity) > 0 || product.allow_backorders === true)
+      && product.quote_only !== true;
+    if (!ready) {
+      throw new Error("Complete the supplier, selling price and stock/backorder details before approval. Quote-only products cannot be approved.");
+    }
+    if (!["pending", "draft"].includes(String(product.product_status || "").toLowerCase())) {
+      throw new Error("Only pending or draft products can be approved.");
+    }
+    if (!confirm(`Approve ${product.product_name} for the marketplace?`)) return;
+
+    const { data, error } = await sb.rpc("admin_review_marketplace_product", {
+      p_product_id: id,
+      p_status: "active"
+    });
+    if (error) throw error;
+    if (!data || data.success !== true) {
+      throw new Error(data?.message || "Product approval was not confirmed.");
+    }
+    notify(`Product approved: ${product.product_name}.`);
+    await loadAll();
+  }
+
   async function reviewSupplier(id, decision) {
     const application = state.applications.find(
       (item) => item.id === id
@@ -1403,6 +1446,10 @@
 
       if (action === "supplier-reject") {
         await reviewSupplier(id, "rejected");
+      }
+
+      if (action === "product-approve") {
+        await reviewProduct(id);
       }
 
     } catch (error) {
