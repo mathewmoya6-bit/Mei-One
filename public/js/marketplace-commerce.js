@@ -39,7 +39,7 @@
     "home-living": "home|living|furniture",
     "stationery-books": "bookshop|stationery|school supplies|books",
     "agriculture": "agriculture|farm",
-    "auto-spares": "auto|spares|accessories"
+    "auto-spares": "auto|spares|accessories|vehicle tyres|vehicle tires|tyres|tires|tyre|tire"
   };
 
   const requestedDepartment = new URLSearchParams(window.location.search)
