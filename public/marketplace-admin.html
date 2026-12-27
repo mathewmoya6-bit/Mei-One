@@ -741,7 +741,7 @@
             "id,shop_id,product_name,category,retail_price,product_status,stock_quantity,allow_backorders,unit,created_at,supplier_name,quote_only,supplier_reference_price,supplier_source_url,sku"
           )
           .order("created_at", { ascending: false })
-          .limit(250)
+          .limit(1000)
       ]);
 
       if (products.error) {
