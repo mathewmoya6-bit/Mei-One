@@ -515,6 +515,9 @@
         </div>
 
         <div class="toolbar-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <button class="btn light small" id="syncSupplierMappingsBtn" type="button" hidden>
+            Sync sourced catalogue (0)
+          </button>
           <button class="btn green small" id="bulkApproveBtn" type="button" hidden>
             Approve all eligible (0)
           </button>
@@ -735,7 +738,7 @@
         sb
           .from("marketplace_products")
           .select(
-            "id,shop_id,product_name,category,retail_price,product_status,stock_quantity,allow_backorders,unit,created_at,supplier_name,quote_only"
+            "id,shop_id,product_name,category,retail_price,product_status,stock_quantity,allow_backorders,unit,created_at,supplier_name,quote_only,supplier_reference_price,supplier_source_url,sku"
           )
           .order("created_at", { ascending: false })
           .limit(250)
@@ -1136,6 +1139,15 @@
       bulkApproveButton.textContent = `Approve all eligible (${eligibleCount})`;
       bulkApproveButton.disabled = eligibleCount === 0;
     }
+    const mappingButton = $("syncSupplierMappingsBtn");
+    if (mappingButton) {
+      const sourceCount = state.products.filter(
+        product => product.supplier_source_url && Number(product.supplier_reference_price) > 0
+      ).length;
+      mappingButton.hidden = state.tab !== "products";
+      mappingButton.textContent = `Sync sourced catalogue (${sourceCount})`;
+      mappingButton.disabled = sourceCount === 0;
+    }
 
     $("content").innerHTML = rows.length
       ? `<div class="cards">${config.draw(rows)}</div>`
@@ -1403,6 +1415,111 @@
     }
   }
 
+
+  async function syncSupplierMappings() {
+    if (!state.user || !state.admin || !ADMIN_ROLES.includes(String(state.admin.role || "").toUpperCase())) {
+      throw new Error("An authenticated MEI One administrator session is required.");
+    }
+    if (!confirm(
+      "Create or refresh source mappings for priced catalogue products?\n\nThis only records public source links and reference prices. It will NOT approve suppliers, enable auto-sync, confirm stock, publish products or activate checkout."
+    )) return;
+
+    const button = $("syncSupplierMappingsBtn");
+    const refresh = $("refreshBtn");
+    button.disabled = true;
+    refresh.disabled = true;
+    button.textContent = "Syncing source mappings…";
+
+    try {
+      const [accountsResult, productsResult] = await Promise.all([
+        sb.from("marketplace_supplier_accounts")
+          .select("id,external_account_ref,display_name")
+          .like("external_account_ref", "public-catalog:%"),
+        sb.from("marketplace_products")
+          .select("id,product_name,category,sku,description,supplier_name,supplier_reference_price,supplier_source_url,retail_price,unit")
+          .eq("shop_id", "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6")
+          .not("supplier_source_url", "is", null)
+          .not("supplier_reference_price", "is", null)
+      ]);
+      if (accountsResult.error) throw accountsResult.error;
+      if (productsResult.error) throw productsResult.error;
+
+      const accounts = new Map(
+        (accountsResult.data || []).map(account => [account.external_account_ref, account])
+      );
+      const observedAt = new Date().toISOString();
+      const mappings = [];
+      let skipped = 0;
+
+      for (const product of (productsResult.data || [])) {
+        let domain = "";
+        try {
+          domain = new URL(product.supplier_source_url).hostname.replace(/^www\./i, "").toLowerCase();
+        } catch (_) {
+          skipped += 1;
+          continue;
+        }
+        const account = accounts.get("public-catalog:" + domain);
+        if (!account) {
+          skipped += 1;
+          continue;
+        }
+
+        mappings.push({
+          supplier_account_id: account.id,
+          marketplace_product_id: product.id,
+          external_product_id: product.supplier_source_url,
+          external_variant_id: "",
+          supplier_sku: product.sku || null,
+          source_url: product.supplier_source_url,
+          source_title: product.product_name,
+          source_description: product.description || null,
+          source_category: product.category || null,
+          source_image_urls: [],
+          source_currency: "KES",
+          source_unit_price: Number(product.supplier_reference_price),
+          source_stock_quantity: null,
+          source_stock_status: "Public listing only; stock and fulfilment not confirmed by MEI One.",
+          mapping_status: "review_required",
+          source_payload: {
+            observed_at: observedAt,
+            supplier_name: product.supplier_name,
+            unit: product.unit || "piece",
+            mapped_marketplace_category: product.category,
+            suggested_retail_price: Number(product.retail_price),
+            markup_percent: 10,
+            supplier_verification: "pending",
+            stock_verification: "pending",
+            auto_sync_enabled: false
+          },
+          source_updated_at: observedAt,
+          last_synced_at: observedAt
+        });
+      }
+
+      if (!mappings.length) {
+        notify("No priced catalogue records matched the pending public-source accounts. " + skipped + " records were skipped.", true);
+        return;
+      }
+
+      const { error } = await sb
+        .from("marketplace_supplier_product_mappings")
+        .upsert(mappings, {
+          onConflict: "supplier_account_id,external_product_id,external_variant_id"
+        });
+      if (error) throw error;
+
+      notify(
+        mappings.length + " supplier catalogue mappings saved; " + skipped +
+        " skipped. All mappings remain review_required. Supplier accounts remain pending and product listings remain unpublished/quote-only."
+      );
+    } finally {
+      button.disabled = false;
+      refresh.disabled = false;
+      render();
+    }
+  }
+
   async function reviewSupplier(id, decision) {
     const application = state.applications.find(
       (item) => item.id === id
@@ -1487,6 +1604,15 @@
       $("bulkApproveBtn").disabled = false;
       $("refreshBtn").disabled = false;
       render();
+    }
+  });
+
+  $("syncSupplierMappingsBtn").addEventListener("click", async () => {
+    try {
+      await syncSupplierMappings();
+    } catch (error) {
+      console.error("Supplier catalogue mapping sync failed:", error);
+      notify(error.message || "Supplier catalogue mapping sync failed.", true);
     }
   });
 
