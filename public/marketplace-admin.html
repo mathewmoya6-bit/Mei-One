@@ -521,6 +521,7 @@
           <button class="btn light small" id="applyVerifiedImagesBtn" type="button" hidden>
             Apply verified product photos
           </button>
+          <span class="meta" id="imageActionStatus" role="status" aria-live="polite"></span>
           <button class="btn green small" id="bulkApproveBtn" type="button" hidden>
             Approve all eligible (0)
           </button>
@@ -1154,7 +1155,7 @@
     const imageButton = $("applyVerifiedImagesBtn");
     if (imageButton) {
       imageButton.hidden = state.tab !== "products";
-      imageButton.textContent = "Apply verified product photos (26)";
+      imageButton.textContent = "Apply verified product photos";
     }
 
     $("content").innerHTML = rows.length
@@ -1476,8 +1477,10 @@
     }
     if (!confirm("Apply " + candidates.length + " verified supplier product photos to approved MEI One listings? Existing product photos will be left unchanged. No product status, price or stock will change.")) return;
     const button = $("applyVerifiedImagesBtn");
+    const status = $("imageActionStatus");
     button.disabled = true;
     button.textContent = "Applying photos…";
+    if (status) status.textContent = `Checking ${candidates.length} exact product matches…`;
     try {
       const ids = candidates.map(([id]) => id);
       const { data: existing, error: readError } = await sb.from("marketplace_product_images").select("product_id").in("product_id", ids);
@@ -1485,13 +1488,25 @@
       const already = new Set((existing || []).map(row => row.product_id));
       const rows = candidates.filter(([id]) => !already.has(id)).map(([product_id,image_url]) => ({ product_id, image_url, is_primary: true, display_order: 0 }));
       if (!rows.length) {
-        notify("All " + candidates.length + " matched products already have an image. No duplicate photos added.");
+        const message = "All " + candidates.length + " matched products already have an image. No duplicate photos added.";
+        notify(message);
+        if (status) status.textContent = message;
         return;
       }
+      if (status) status.textContent = `Saving ${rows.length} new photo records…`;
       const { error } = await sb.from("marketplace_product_images").insert(rows);
       if (error) throw error;
-      notify(rows.length + " verified product photos added. " + already.size + " products already had images and were left unchanged.");
+      const { data: saved, error: verifyError } = await sb.from("marketplace_product_images").select("product_id").in("product_id", rows.map(row => row.product_id));
+      if (verifyError) throw verifyError;
+      const savedIds = new Set((saved || []).map(row => row.product_id));
+      const confirmed = rows.filter(row => savedIds.has(row.product_id)).length;
+      const message = `Confirmed ${confirmed} of ${rows.length} new product photos saved. ${already.size} existing products were left unchanged.`;
+      notify(message);
+      if (status) status.textContent = message;
       await loadAll();
+    } catch (error) {
+      if (status) status.textContent = `Photo action failed: ${error.message || "Unknown error"}`;
+      throw error;
     } finally {
       button.disabled = false;
       button.textContent = "Apply verified product photos";
@@ -1690,11 +1705,14 @@
   });
 
   $("applyVerifiedImagesBtn").addEventListener("click", async () => {
+    const status = $("imageActionStatus");
+    if (status) status.textContent = "Photo action started. Checking administrator session…";
     try {
       await applyVerifiedProductImages();
     } catch (error) {
       console.error("Apply verified product photos failed:", error);
       notify(error.message || "Could not apply verified product photos.", true);
+      if (status) status.textContent = `Photo action failed: ${error.message || "Unknown error"}`;
     }
   });
 
