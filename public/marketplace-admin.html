@@ -518,6 +518,9 @@
           <button class="btn light small" id="syncSupplierMappingsBtn" type="button" hidden>
             Sync sourced catalogue (0)
           </button>
+          <button class="btn light small" id="applyVerifiedImagesBtn" type="button" hidden>
+            Apply verified product photos
+          </button>
           <button class="btn green small" id="bulkApproveBtn" type="button" hidden>
             Approve all eligible (0)
           </button>
@@ -1416,6 +1419,73 @@
   }
 
 
+  async function applyVerifiedProductImages() {
+    if (!state.user || !state.admin || !ADMIN_ROLES.includes(String(state.admin.role || "").toUpperCase())) {
+      throw new Error("An authenticated MEI One administrator session is required.");
+    }
+    const verified = [
+      // Mkulima Jovial — exact product photos from matching product pages
+      ["2f0de468-5bb9-4628-a7d1-887df43b2c0b","https://mkulimajovial.co.ke/wp-content/uploads/2024/04/1.5-ltrs-chicken-drinker.jpeg"],
+      ["7841089f-9a76-48c3-acc0-3444dffb92ff","https://mkulimajovial.co.ke/wp-content/uploads/2025/05/64-egg-incubator-kukumom.jpg"],
+      ["0c734ac1-0622-4368-ac24-386310c874bf","https://mkulimajovial.co.ke/wp-content/uploads/2026/10/256-egg-automatic-incubator-kukumom.jpg"],
+      ["6e068a5a-b2a6-48b1-a295-4dfc3928677e","https://mkulimajovial.co.ke/wp-content/uploads/2024/04/6-ltrs-chicken-drinker.jpeg"],
+      ["7fc845e4-de3c-4e4b-a6d8-2d99bef41027","https://mkulimajovial.co.ke/wp-content/uploads/2024/04/6kgs-chicken-feeder-400x400.jpeg"],
+      // PartsPoa — exact matching part images
+      ["34d90516-b828-4750-9815-2ad51487ce9b","https://partspoa.com/uploads/files/mazda-demio-2019-side-mirror.jpg"],
+      ["16953448-6337-4199-b92e-72f9ac473548","https://partspoa.com/uploads/files/Suzuki_Alto_lens_2017.png"],
+      ["7ea475f4-9ad8-451e-9ee1-a5908e09db59","https://partspoa.com/uploads/files/suzuki-alto-tail-light.jpg"],
+      ["1aa565f7-c832-4e48-aea7-b385f019f6dd","https://partspoa.com/uploads/files/WAGON_R_ecu.jpg"],
+      ["5552f7b3-4e2c-4a8c-8355-b2060292fa11","https://partspoa.com/uploads/files/clutch-master-cylinder.jpg"],
+      ["d50b69ed-6db0-4ca7-bdd7-356c1d1e05b3","https://partspoa.com/uploads/files/toyota-prado-land-cruiser-150-brake-booster.jpg"],
+      // School uniforms — exact product page photos
+      ["788ca27a-e4df-428e-ba9f-87fe55ab1882","https://xltilcnbgbeygxwjekih.supabase.co/storage/v1/object/public/product-images/woo-82-0.png"],
+      ["a7bd544c-3412-43ba-9fc1-6fafd46eea0b","https://xltilcnbgbeygxwjekih.supabase.co/storage/v1/object/public/product-images/woo-108-0.png"],
+      ["345f6a98-4237-490a-99ca-6d058c4be42a","https://xltilcnbgbeygxwjekih.supabase.co/storage/v1/object/public/product-images/woo-76-0.png"],
+      ["5368f40e-27a7-4aac-b4a7-8abd879bc217","https://xltilcnbgbeygxwjekih.supabase.co/storage/v1/object/public/product-images/woo-99-0.png"],
+      ["cf5cb03d-0f6b-41f1-a73c-b7d76d802766","https://xltilcnbgbeygxwjekih.supabase.co/storage/v1/object/public/product-images/woo-96-0.png"],
+      ["2219ab80-f9af-402a-8817-2ecfcf80829b","https://xltilcnbgbeygxwjekih.supabase.co/storage/v1/object/public/product-images/woo-94-0.png"],
+      // Stationery — exact Devireen product photos
+      ["e662ac20-6b1f-46fa-94b8-454a19eddfb9","https://okcunpjlwisxiwqhecrk.supabase.co/storage/v1/object/public/products/39b45d67-3f10-469d-91dd-8e16d1fd8570/7677dbef-d55e-4ce8-a2c4-fdd342d68b01.jpg"],
+      ["0e4cf542-6d39-40d3-9f85-4d6cac5143aa","https://okcunpjlwisxiwqhecrk.supabase.co/storage/v1/object/public/products/4258ebea-b149-4f49-b224-79154c2d88b0/5fab703d-9691-4831-b6bd-cdbed0f1ecfa.jpg"],
+      ["3efbbffb-f074-4d47-a9cb-43af5b1f3b10","https://okcunpjlwisxiwqhecrk.supabase.co/storage/v1/object/public/products/d69a2a71-2dde-492e-8974-bd9aa13c67bf/45f61bdb-cee4-464f-9175-69c70a7d17cc.jpg"],
+      ["40293e20-c89a-4466-9574-edf0553032d0","https://okcunpjlwisxiwqhecrk.supabase.co/storage/v1/object/public/products/1a96165f-c15d-43d7-b08e-3cc7f8fa8f91/190135cc-7e86-4621-9e2b-9c9d1949ebea.jpg"],
+      ["d58bb7c5-c112-465c-8fd4-52c197b9678c","https://okcunpjlwisxiwqhecrk.supabase.co/storage/v1/object/public/products/d6f28cc9-3d96-4934-abac-5a7008e3e8ef/d4396765-a7c1-42e2-acf5-5c39a4dc64c2.jpg"],
+      ["92de4d68-d8c9-4e2d-968f-ed122e92191e","https://okcunpjlwisxiwqhecrk.supabase.co/storage/v1/object/public/products/ba132703-dfbd-429c-bf8a-7c7e2c2964c1/8c0a1d1e-ea70-4e1f-862c-59fbe75d09a0.jpg"],
+      // Electronics — exact matching model/product photos
+      ["4c875447-6c4f-4e06-a68c-d3d64b14df25","https://hotpoint.co.ke/_next/image/?url=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F1020%2F7658%2F0123%2Ffiles%2FHisense_32A4Q_FHD_VIDAA_Smart_TV.webp%3Fv%3D1779691182&w=1920&q=75"],
+      ["4d93b96a-8b40-4630-8849-9b4e21fb05b5","https://kenyatronics.com/product-images/phpda8b1r85ktarbNWfQqP_800.png"],
+      ["be4e207b-1d0d-40a2-88a6-09d2f1d82af2","https://kenyatronics.com/product-images/phpr27qj1pnb9t25pRpQ7O_800.png"],
+      ["3e031ce2-2b40-44cd-b527-bae66a787a78","https://kenyatronics.com/product-images/phpjet1pj94itq6cLguYiA_800.png"]
+    ];
+    const productIds = new Set(state.products.filter(p => p.shop_id === "09b9f848-0c7d-465f-b6c1-7cb4d16ccee6" && p.product_status === "active").map(p => p.id));
+    const candidates = verified.filter(([id]) => productIds.has(id));
+    if (!candidates.length) {
+      throw new Error("No verified photo matches are present in the loaded approved catalogue. Refresh the Product Catalogue tab.");
+    }
+    if (!confirm("Apply " + candidates.length + " verified supplier product photos to approved MEI One listings? Existing product photos will be left unchanged. No product status, price or stock will change.")) return;
+    const button = $("applyVerifiedImagesBtn");
+    button.disabled = true;
+    button.textContent = "Applying photos…";
+    try {
+      const ids = candidates.map(([id]) => id);
+      const { data: existing, error: readError } = await sb.from("marketplace_product_images").select("product_id").in("product_id", ids);
+      if (readError) throw readError;
+      const already = new Set((existing || []).map(row => row.product_id));
+      const rows = candidates.filter(([id]) => !already.has(id)).map(([product_id,image_url]) => ({ product_id, image_url, is_primary: true, display_order: 0 }));
+      if (!rows.length) {
+        notify("All " + candidates.length + " matched products already have an image. No duplicate photos added.");
+        return;
+      }
+      const { error } = await sb.from("marketplace_product_images").insert(rows);
+      if (error) throw error;
+      notify(rows.length + " verified product photos added. " + already.size + " products already had images and were left unchanged.");
+      await loadAll();
+    } finally {
+      button.disabled = false;
+      button.textContent = "Apply verified product photos";
+    }
+  }
+
   async function syncSupplierMappings() {
     if (!state.user || !state.admin || !ADMIN_ROLES.includes(String(state.admin.role || "").toUpperCase())) {
       throw new Error("An authenticated MEI One administrator session is required.");
@@ -1604,6 +1674,15 @@
       $("bulkApproveBtn").disabled = false;
       $("refreshBtn").disabled = false;
       render();
+    }
+  });
+
+  $("applyVerifiedImagesBtn").addEventListener("click", async () => {
+    try {
+      await applyVerifiedProductImages();
+    } catch (error) {
+      console.error("Apply verified product photos failed:", error);
+      notify(error.message || "Could not apply verified product photos.", true);
     }
   });
 
