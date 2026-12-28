@@ -193,7 +193,7 @@
     if (["clothing & uniforms", "apparel", "fashion"].includes(category)) return "Fashion & Clothing";
     if (["electronics", "electronics and appliances"].includes(category)) return "Electronics & Appliances";
     if (category === "agriculture") return "Agriculture & Farm Supplies";
-    if (["vehicle tyres", "vehicle tires", "tyres", "tires", "tyre", "tire"].includes(category)) return "Auto Spares & Accessories · Vehicle Tyres";
+    if (["vehicle tyres", "vehicle tires", "tyres", "tires", "tyre", "tire"].includes(category)) return "Auto Spares & Accessories";
     if (["auto spares", "automotive"].includes(category)) return "Auto Spares & Accessories";
     if (category === "hardware") return "Hardware & Tools";
     return raw || "Marketplace";
